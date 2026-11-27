@@ -1,0 +1,2 @@
+ALTER TABLE empresas ADD COLUMN IF NOT EXISTS numero text;
+ALTER TABLE empresas ADD COLUMN IF NOT EXISTS bairro text;
