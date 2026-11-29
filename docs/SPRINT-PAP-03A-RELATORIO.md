@@ -19,8 +19,12 @@ Decisao arquitetural mantida: uma empresa/CNPJ por instalacao. O CNPJ destinatar
 - `package-lock.json`
 - `drizzle.config.ts` (novo; carrega `DATABASE_URL` de `.env.local`)
 - `drizzle.config.json` (removido; continha uma URL separada)
+- `scripts/db/bootstrap.mjs`
 - `src/db/schema.ts`
+- `src/db/migrations/0000_initial_schema.sql`
 - `src/db/migrations/0008_central_entradas_nfe.sql`
+- `src/db/migrations/0004_recebimentos_transacionais.sql` (escopo isolado corrigido no schema e namespace)
+- `src/db/migrations/0005_recebimentos_integridade.sql` (escopo isolado corrigido no schema e namespace)
 - `src/lib/nfe-xml.ts`
 - `src/lib/central-entradas-permissions.ts`
 - `src/lib/central-entradas-nfe.ts`
@@ -33,6 +37,8 @@ Decisao arquitetural mantida: uma empresa/CNPJ por instalacao. O CNPJ destinatar
 
 - `tests/central-entradas-nfe.test.mjs`
 - `tests/central-entradas-nfe-postgres.test.mjs`
+- `tests/central-entradas-nfe-http.test.mjs`
+- `tests/db-bootstrap.test.mjs`
 - `docs/SPRINT-PAP-03A-RELATORIO.md`
 - `docs/SPRINT-PAP-03-PLANEJAMENTO-CENTRAL-ENTRADAS-NFE.md` foi alinhado a empresa unica por instalacao.
 - `.env.local` foi atualizado localmente para PostgreSQL nativo; e ignorado pelo Git e sua senha nao e reproduzida neste relatorio.
@@ -62,12 +68,15 @@ Consistencia confirmada entre o schema Drizzle e a migration 0008.
 
 - Conexao confirmada: PostgreSQL 18.7 nativo em `127.0.0.1:5432`, banco `app_db`, usuario `postgres`, encoding UTF-8 e proprietario `postgres`.
 - Runtime e Drizzle Kit usam `DATABASE_URL` de `.env.local`; o teste de conexao do driver e `drizzle-kit export --config drizzle.config.ts` foram aprovados.
-- `app_db` estava ausente e foi criado vazio. Nenhum dado antigo do Docker foi importado.
-- O projeto nao possui migration inicial, journal nem script oficial de aplicacao. As migrations numeradas pressupõem tabelas existentes. Para preparar o banco novo sem aplicar apenas a 0008, o schema Drizzle atual foi exportado como baseline e as migrations `0001` a `0008` foram executadas em ordem, na mesma transacao.
-- Na primeira tentativa, a ordem de indices e FKs do export causou uma falha de constraint. A transacao foi revertida integralmente e a contagem confirmou zero tabelas. A ordem foi corrigida apenas no script temporario; a segunda execucao foi concluida.
-- Verificacao final: 34 tabelas no schema `public`; `documentos_entrada_nfe` com 7 constraints de negocio/relacionamento e 3 indices; zero empresas e zero documentos. O seed nao foi executado.
-- Os testes PostgreSQL criaram um schema aleatorio dentro de `app_db` e o removeram ao final. Nenhum banco temporario adicional foi criado.
-- A ausencia de uma migration-base e de um runner persistente continua sendo uma pendencia de manutencao: a inicializacao deste banco precisou do bootstrap descrito acima, que nao foi adicionado como migration versionada.
+- Foi criada a migration-base versionada `src/db/migrations/0000_initial_schema.sql`, compatível com o schema Drizzle atual e com 34 tabelas.
+- O bootstrap oficial esta em `scripts/db/bootstrap.mjs`, publicado pelos comandos `npm run db:check` e `npm run db:bootstrap`.
+- A sequencia oficial e `0000` seguida por `0001` a `0008`; cada migration recebe SHA-256 em `cds_schema_migrations`. Reaplicacao usa o journal, lock transacional e rejeita schema parcial ou divergente.
+- Instalacao nova: configurar `DATABASE_URL` para `app_db`, executar `npm run db:check`, depois `npm run db:bootstrap`. O bootstrap cria apenas o schema vazio solicitado e aplica todas as migrations atomicamente.
+- Instalacao ja inicializada: `db:check` reconhece o `public` legado completo e a existencia do journal; `db:apply` nao reaplica migrations pendentes ja registradas.
+- Validacao nao destrutiva foi feita no schema isolado `pap03a_bootstrap_*` dentro de `app_db`; o test validator criou o schema vazio, aplicou todas as migrations, conferiu journal e rerun sem novas aplicacoes, e removeu o schema ao final.
+- Foi incluida verificacao de rejeicao: schema parcial e marcado criado por fixture nao foi modificado pelo bootstrap.
+- A validacao final confirmou zero schemas `pap03a_*`, zero fixtures HTTP e nenhum documento preexistente removido.
+- Verificacao final do `public`: 34 tabelas, `documentos_entrada_nfe` com 7 constraints de negocio/relacionamento e 3 indices. O banco publico permaneceu com seus dados preexistentes e nao recebeu seed.
 
 ## Validacao XML
 
@@ -163,6 +172,41 @@ Resultado PostgreSQL:
 - O teste valida o contrato PostgreSQL e as operacoes SQL em schema isolado dentro de `app_db`; nao inicia a aplicacao nem executa a rota HTTP autenticada.
 - A suite inteira PAP-03A terminou com 15 aprovados, 0 reprovados e 0 ignorados.
 
+### Bootstrap oficial
+
+Comandos:
+
+- `npm run db:check`
+- `npm run test:db:bootstrap`
+
+Resultado:
+
+- 1 teste aprovado, 0 reprovado.
+- `public` legado completo reconhecido read-only sem alteracoes.
+- schema isolado vazio preparado com 34 tabelas e 9 entradas de journal.
+- rerun confirmado sem reaplicar migrations.
+- schema parcial recusado sem destruir o marcador criado pelo teste.
+
+### Integração HTTP autenticada
+
+Comando: `npm run test:pap03a:http`
+
+Resultado:
+
+- 6 testes aprovados, 0 reprovados.
+- GET sem autenticacao: 401.
+- POST sem autenticacao: 401.
+- GET e POST com permissao insuficiente: 403.
+- GET autorizado: 200 e sem XML original na resposta.
+- POST autorizado importou XML valido: 201.
+- CNPJ destinatario veio do contexto fiscal da empresa fixture no backend; um CNPJ divergente enviado pelo cliente foi ignorado.
+- Repeticao do mesmo XML: 200 com `resultado=duplicado`.
+- Mesma chave com XML alterado: 409 sem alterar o documento original.
+- GET recuperou o documento importado pela API.
+- O teste usou login real via Server Action `/login`, cookies HTTP reais e as rotas reais Next.
+- Dados fixtures foram limitados por empresa, usuarios e chave de acesso identificaveis; usuarios, sessoes, auditoria, documentos e empresa foram removidos ao final.
+- Depois da limpeza foram confirmados zero empresas fixture, zero usuarios fixture, zero sessoes fixture, zero documentos importados por fixture e zero schemas isolados.
+
 ### Typecheck
 
 Comando: `npm run typecheck`
@@ -172,6 +216,7 @@ Resultado: aprovado.
 ### Lint PAP-03A
 
 Resultado: aprovado nos arquivos novos e diretamente alterados.
+Arquivos SQL foram ignorados pelo ESLint por nao terem configuração de linguagem correspondente; a auditoria de conteúdo foi feita pelas migrations e pelos testes PostgreSQL.
 
 ### Lint completo
 
@@ -185,10 +230,9 @@ Resultado: 3 erros fora do escopo PAP-03A:
 
 ### Regressao PAP-02
 
-Comandos tentados:
+Comando:
 
-- `node --experimental-strip-types --test tests/estoque-papelaria.test.ts` — o runner Node nao resolve o import sem extensao no arquivo existente.
-- `npx --yes tsx --test tests/estoque-papelaria.test.ts` — aprovado.
+- `tsx --test tests/estoque-papelaria.test.ts`
 
 Resultado: 19 aprovados e 0 reprovados.
 
@@ -200,10 +244,8 @@ Foi instalada `fast-xml-parser`.
 
 ## Bloqueios restantes
 
-1. Falta uma migration-base versionada e um runner/journal oficial; a inicializacao de banco vazio ainda requer o bootstrap manual descrito acima.
-2. A rota HTTP e a sessao autenticada nao foram exercitadas de ponta a ponta; permissao foi verificada no helper e a rota conserva as verificacoes de sessao/permissao.
-3. Tres erros do lint completo existentes fora do escopo.
-4. Homologacao fiscal real nao realizada e fora desta sprint; nenhuma chamada a SEFAZ foi feita.
+1. Tres erros do lint completo existentes fora do escopo.
+2. Homologacao fiscal real nao realizada e fora desta sprint; nenhuma chamada a SEFAZ foi feita.
 
 ## Confirmacoes
 

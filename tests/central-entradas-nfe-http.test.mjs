@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomInt, randomUUID, scryptSync } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
@@ -153,23 +154,46 @@ async function findFreePort() {
 }
 
 async function startNextServer(port) {
-  process.env.NODE_ENV = "development";
-  const nextModule = await import("next");
-  const createNext = nextModule.default ?? nextModule;
-  const app = createNext({ dev: true, dir: root, hostname: host, port, quiet: true });
-  await app.prepare();
-  const server = createServer((request, response) => app.getRequestHandler()(request, response));
-  server.listen(port, host);
-  await once(server, "listening");
+  const child = spawn(process.execPath, [
+    resolve(root, "node_modules/next/dist/bin/next"),
+    "dev",
+    "--hostname",
+    host,
+    "--port",
+    String(port),
+  ], {
+    cwd: root,
+    env: { ...process.env, NODE_ENV: "development" },
+    stdio: "ignore",
+  });
+  let startupError;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) {
+      startupError = new Error(`Servidor Next encerrou durante a inicializacao (codigo ${child.exitCode}).`);
+      break;
+    }
+    try {
+      const response = await fetch(`http://${host}:${port}/login`);
+      if (response.status === 200) break;
+    } catch {
+      // Aguarda o servidor real ficar disponivel.
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
+  }
+  if (startupError) throw startupError;
+  try {
+    await fetch(`http://${host}:${port}/login`);
+  } catch {
+    throw new Error("Servidor Next real nao ficou disponivel para os testes HTTP.");
+  }
   return {
-    app,
-    server,
     baseUrl: `http://${host}:${port}`,
     async close() {
-      await new Promise((resolveClose, reject) => {
-        server.close((error) => (error ? reject(error) : resolveClose()));
-      });
-      await app.close();
+      if (child.exitCode === null) child.kill("SIGTERM");
+      await Promise.race([
+        once(child, "exit"),
+        new Promise((resolveDelay) => setTimeout(resolveDelay, 5_000)),
+      ]);
     },
   };
 }
