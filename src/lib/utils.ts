@@ -77,6 +77,7 @@ export const TRANSICOES_PEDIDO: Record<string, string[]> = {
 
 export const STATUS_FISCAL: Record<string, { nome: string; cor: string }> = {
   rascunho: { nome: "Rascunho", cor: "bg-slate-100 text-slate-700" },
+  simulada: { nome: "SIMULADA — NÃO TRANSMITIDA", cor: "bg-amber-100 text-amber-800" },
   validada: { nome: "Validada", cor: "bg-blue-100 text-blue-700" },
   assinada: { nome: "Assinada", cor: "bg-indigo-100 text-indigo-700" },
   transmitida: { nome: "Transmitida", cor: "bg-amber-100 text-amber-700" },

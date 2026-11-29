@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { apontamentosProducao, clientes, contasPagar, documentosFiscais, itens, movimentosCaixa, orcamentos, ordensProducao, pedidoItens, pedidos, usuarios } from "@/db/schema";
 import { exigirSessao } from "@/lib/auth";
 import { Card, PageHeader, Stat, Tabela, btn, input } from "@/components/ui";
+import { F12CsvRelatorios, F12Secao } from "@/components/f12-contexto";
 import { addDiasISO, fmtMoeda, fmtNum, hojeISO } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -43,14 +44,24 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
   const ganhos = (orc.aprovado?.c ?? 0) + (orc.convertido?.c ?? 0);
   const perdidos = (orc.reprovado?.c ?? 0) + (orc.expirado?.c ?? 0) + (orc.cancelado?.c ?? 0);
   const resultado = n(fin.receitas) + n(fin.estornos) - n(fin.despesas);
-  const qs = `de=${de}&ate=${ate}`;
   void contasPagar; void movimentosCaixa;
 
   return (
     <>
       <PageHeader titulo="Relatórios e indicadores" subtitulo="Comercial, produção, financeiro e fiscal"
-        acoes={<form className="flex items-center gap-2"><input type="date" name="de" defaultValue={de} className={input} /><input type="date" name="ate" defaultValue={ate} className={input} /><button className={btn.secondary}>Aplicar</button><a href={`/api/relatorios/export?tipo=pedidos&${qs}`} className={btn.small}>CSV pedidos</a><a href={`/api/relatorios/export?tipo=financeiro&${qs}`} className={btn.small}>CSV financeiro</a><a href={`/api/relatorios/export?tipo=fiscal&${qs}`} className={btn.small}>CSV fiscal</a></form>} />
+        acoes={
+          <>
+            <form className="flex items-center gap-2">
+              <input type="date" name="de" defaultValue={de} className={input} />
+              <input type="date" name="ate" defaultValue={ate} className={input} />
+              <button className={btn.secondary}>Aplicar</button>
+            </form>
+            <F12CsvRelatorios de={de} ate={ate} />
+          </>
+        }
+      />
 
+      <F12Secao contexto="gerencial">
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Comercial</h2>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat rotulo="Orçamentos emitidos" valor={emitidos} />
@@ -64,7 +75,9 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
         <Card titulo="Vendas por funcionário"><Tabela cabecalho={["Funcionário", "Pedidos", "Total"]} vazio={vendasUsuario.length === 0}>{vendasUsuario.map((r) => <tr key={r.nome}><td className="px-3 py-1.5 text-xs">{r.nome}</td><td className="px-3 py-1.5 text-xs">{n(r.c)}</td><td className="px-3 py-1.5 text-xs font-medium">{fmtMoeda(n(r.v))}</td></tr>)}</Tabela></Card>
         <Card titulo="Pedidos por cliente"><Tabela cabecalho={["Cliente", "Ped.", "Total", "Recebido"]} vazio={pedidosCliente.length === 0}>{pedidosCliente.map((r) => <tr key={r.nome}><td className="px-3 py-1.5 text-xs">{r.nome}</td><td className="px-3 py-1.5 text-xs">{n(r.c)}</td><td className="px-3 py-1.5 text-xs font-medium">{fmtMoeda(n(r.v))}</td><td className="px-3 py-1.5 text-xs text-emerald-700">{fmtMoeda(n(r.pago))}</td></tr>)}</Tabela></Card>
       </div>
+      </F12Secao>
 
+      <F12Secao contexto="gerencial">
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Produção</h2>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat rotulo="OPs na fila" valor={n(prod.fila)} />
@@ -76,7 +89,9 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
         <Card titulo="Produção por setor / etapa"><Tabela cabecalho={["Setor", "Etapa", "OPs"]} vazio={porSetor.length === 0}>{porSetor.map((r, i) => <tr key={i}><td className="px-3 py-1.5 text-xs">{r.setor ?? "—"}</td><td className="px-3 py-1.5 text-xs">{r.etapa}</td><td className="px-3 py-1.5 text-xs font-medium">{n(r.c)}</td></tr>)}</Tabela></Card>
         <Card titulo="Retrabalho, perdas e paradas"><Tabela cabecalho={["Tipo", "Ocorrências", "Quantidade"]} vazio={retrabalho.length === 0}>{retrabalho.map((r) => <tr key={r.tipo}><td className="px-3 py-1.5 text-xs">{r.tipo}</td><td className="px-3 py-1.5 text-xs">{n(r.c)}</td><td className="px-3 py-1.5 text-xs">{fmtNum(n(r.q))}</td></tr>)}</Tabela></Card>
       </div>
+      </F12Secao>
 
+      <F12Secao contexto="gerencial">
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Financeiro</h2>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-6">
         <Stat rotulo="Receitas (período)" valor={fmtMoeda(n(fin.receitas) + n(fin.estornos))} cor="text-emerald-600" />
@@ -88,8 +103,13 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
       </div>
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
         <Card titulo="Rentabilidade por pedido"><Tabela cabecalho={["Pedido", "Venda", "Custo previsto", "Margem"]} vazio={margemItem.length === 0}>{margemItem.map((r) => <tr key={r.id}><td className="px-3 py-1.5 text-xs"><a href={`/pedidos/${r.id}`} className="text-indigo-600">#{r.numero}</a></td><td className="px-3 py-1.5 text-xs">{fmtMoeda(r.total)}</td><td className="px-3 py-1.5 text-xs">{fmtMoeda(n(r.custo))}</td><td className={`px-3 py-1.5 text-xs font-medium ${r.total - n(r.custo) < 0 ? "text-red-600" : "text-emerald-700"}`}>{r.total ? fmtNum(((r.total - n(r.custo)) / r.total) * 100, 1) : 0}%</td></tr>)}</Tabela></Card>
+      </div>
+      </F12Secao>
+      <F12Secao contexto="fiscal">
+      <div className="mb-8">
         <Card titulo="Documentos fiscais no período"><Tabela cabecalho={["Tipo", "Status", "Qtd", "Valor"]} vazio={fiscal.length === 0}>{fiscal.map((r, i) => <tr key={i}><td className="px-3 py-1.5 text-xs">{r.tipo === "nfe" ? "NF-e" : "NFS-e"}</td><td className="px-3 py-1.5 text-xs">{r.status}</td><td className="px-3 py-1.5 text-xs">{n(r.c)}</td><td className="px-3 py-1.5 text-xs font-medium">{fmtMoeda(n(r.v))}</td></tr>)}</Tabela></Card>
       </div>
+      </F12Secao>
     </>
   );
 }

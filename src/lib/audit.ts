@@ -1,4 +1,3 @@
-import "server-only";
 import { db } from "@/db";
 import { auditoria, notificacoes, eventosIntegracao } from "@/db/schema";
 

@@ -159,9 +159,10 @@ O payload da reserva compare:
 - contexto;
 - item ou material;
 - quantidade;
-- origem da reserva, quando aplicavel.
+- origem da reserva: `origemTipo` e `origemId`, quando aplicavel.
 
 Mesma empresa, mesma chave e payload identico retorna a reserva original. Mesmo payload nao aumenta saldo reservado nem cria movimento duplicado. Mesma chave com payload diferente rejeita `CONFLITO_IDEMPOTENTE`. Empresa diferente usa a mesma chave como operacao independente.
+A mesma chave nunca sera considerada idempotente se a origem mudar. Qualquer divergencia em `origemTipo` ou `origemId` participa da comparacao integral do payload.
 
 ### 3.2 Identificacao inequivoca
 
@@ -185,7 +186,8 @@ Nao sera permitido criar reserva com ambos os identificadores ou sem identificad
 
 ### 3.3 Operacoes futuras
 
-- **Fluxo da reserva:** criar ou reconhecer `EstoqueReserva`; validar disponibilidade; atualizar `saldoReservado`; criar `EstoqueMovimento` com `reservaId`; confirmar tudo na mesma transacao.
+- **Fluxo da reserva:** criar ou reconhecer `EstoqueReserva`; validar disponibilidade; atualizar `saldoReservado`; criar `EstoqueMovimento` com `reservaId`; confirmar reserva, saldo reservado e movimento na mesma transacao.
+- **Movimento da reserva:** sera do tipo `reserva`, fara `saldoFisicoAnterior = saldoFisicoApos`, fara `saldoReservadoApos = saldoReservadoAnterior + quantidade` e sera vinculado por `reservaId`. Ele representa reserva e nunca consumo ou baixa fisica.
 - Uma operacao do tipo `reserva` nunca podera apenas alterar o saldo. Sem reserva persistida nao existe movimento valido.
 - Antes de persistir, o backend verificara `disponivel = saldo - saldoReservado`.
 - Se faltar disponibilidade, o fluxo fara rollback completo: nenhuma reserva sera criada, o saldo fisico permanece identico, o saldo reservado permanece identico e nenhuma chave idempotente sera registrada parcialmente.
@@ -276,7 +278,14 @@ Os quatro saldos usam `numeric(14,4)`. A validacao futura sera finita e compativ
 Aplicam-se as seguintes regras:
 
 - Valores validos possuem no maximo quatro casas decimais.
-- Valores com mais de quatro casas sao rejeitados sem arredondamento.
+- Valores com mais de quatro casas sao rejeitados sem tolerancia e sem arredondamento silencioso.
+- Exemplo obrigatorio de rejeicao: `12.1234000005` possui mais de quatro casas decimais e deve ser rejeitado.
+- A verificacao nao pode usar arredondamento intermediario para aceitar um valor numerico fora da precisao.
+- Valores de entrada devem ser recebidos como string decimal antes da conversao numerica.
+- A validacao exata deve usar formato decimal, escala maxima de quatro casas e inteiro escalado por 10000.
+- O formato aceita apenas digitos inteiros e uma parte decimal opcional com ate quatro digitos; nao aceita sinal negativo na quantidade, expoente, texto vazio, espacamento, NaN ou infinito.
+- A interface atual baseada em `number` nao pode ser considerada valida para validacao numerica desta sprint: se existir entrada `number`, o valor ja pode ter perdido precisao e o contrato exige rejeitar essa representacao ou obter primeiro a string decimal original.
+- O valor aceito sera normalizado com quatro casas decimais apenas apos a validacao exata, sem alteracao do valor matematico.
 - NaN, infinito, zero ou negativo sao rejeitados para quantidade.
 - Os limites sao `numeric(14,4)`: ate dez digitos inteiros e quatro decimais, com valor maximo `9999999999.9999`.
 - A mesma validacao aplica-se a quantidade de reserva, quantidade de movimento e aos quatro saldos.
@@ -444,6 +453,7 @@ A chave idempotente sera unica por empresa e operacao. Ao reutilizar uma chave, 
 - item ou material;
 - quantidade;
 - reserva vinculada, quando aplicavel.
+- origem `origemTipo` e `origemId`, quando aplicavel.
 
 Se todos os campos forem iguais, retorna o movimento original sem aplicar novamente o efeito.
 
@@ -454,6 +464,21 @@ Chave igual em empresa diferente nao sera conflito de mesmo escopo e sera proces
 Nao havera compensacao silenciosa entre saldos.
 
 Falha entre reserva e venda sera detectada pela chave idempotente e pelo estado da reserva.
+
+### 7.2 Atomicidade integral da reserva
+
+A reserva sera preparada e confirmada como uma unica unidade:
+
+1. nenhuma linha parcial sera gravada antes da validacao completa;
+2. o teste de rollback cria um snapshot integral dos mapas persistidos de reserva, movimento, saldo e idempotencia;
+3. a mutacao inicia no estado transacional nesta ordem: grava reserva, atualiza saldo reservado, persiste movimento e registra a chave idempotente;
+4. somente depois dessas quatro mutacoes o teste injeta a falha;
+5. em caso de erro apos essa mutacao integral parcial, o rollback restaura o snapshot integral;
+6. apos o rollback, reserva e movimento nao permanecem persistidos, o saldo fisico e reservado voltam exatamente aos valores anteriores e a chave idempotente nao fica registrada;
+7. uma falha nao transforma reserva em baixa fisica;
+8. falha por estoque insuficiente antes da criacao ja deixa todos os efeitos ausentes;
+9. uma repeticao posterior da mesma chave cria exatamente uma reserva e um movimento;
+10. repetir novamente retorna os mesmos registros sem criar duplicatas.
 
 ## 8. Migracao proposta
 
@@ -522,6 +547,12 @@ O contrato devera cobrir:
 24. baixa total finaliza reserva e zera quantidade restante;
 25. cancelamento finaliza reserva e devolve somente o saldo reservado;
 26. os quatro saldos satisfazem os constraints definidos.
+27. reserva cria reserva, atualiza somente saldo reservado e registra movimento `reserva`;
+28. mesma chave com mesma origem e payload retorna o efeito original;
+29. mesma chave com payload ou origem diferente rejeita `CONFLITO_IDEMPOTENTE`;
+30. valores com cinco ou mais casas decimais, inclusive `12.1234000005`, sao rejeitados sem arredondamento;
+31. limites negativos, zero, excedentes e valores fora de `numeric(14,4)` sao rejeitados;
+32. falha intermediaria reverte integralmente reserva, saldo reservado, movimento e chave idempotente.
 
 ## 10. Pendencias
 

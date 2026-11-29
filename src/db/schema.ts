@@ -540,10 +540,41 @@ export const movimentosCaixa = pgTable("movimentos_caixa", {
   contaReceberId: integer("conta_receber_id").references(() => contasReceber.id),
   contaPagarId: integer("conta_pagar_id").references(() => contasPagar.id),
   pedidoId: integer("pedido_id").references(() => pedidos.id),
+  recebimentoId: integer("recebimento_id").references(() => pagamentosRecebimentos.id),
   movimentoEstornadoId: integer("movimento_estornado_id"),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
+
+export const pagamentosRecebimentos = pgTable("pagamentos_recebimentos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  pedidoId: integer("pedido_id").notNull().references(() => pedidos.id),
+  valor: numeric("valor", { precision: 14, scale: 2, mode: "string" }).notNull(),
+  formaPagamento: text("forma_pagamento").notNull(),
+  status: text("status").notNull().default("INFORMADO"), // INFORMADO | CONFIRMADO | ESTORNADO | CANCELADO
+  chaveIdempotencia: text("chave_idempotencia").notNull(),
+  usuarioId: integer("usuario_id").notNull().references(() => usuarios.id),
+  origem: text("origem").notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  confirmadoEm: timestamp("confirmado_em"),
+}, (t) => [
+  uniqueIndex("pagamentos_recebimentos_empresa_chave_idx").on(t.empresaId, t.chaveIdempotencia),
+  index("pagamentos_recebimentos_pedido_idx").on(t.empresaId, t.pedidoId),
+]);
+
+export const pagamentosRecebimentoAlocacoes = pgTable("pagamentos_recebimento_alocacoes", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  recebimentoId: integer("recebimento_id").notNull().references(() => pagamentosRecebimentos.id),
+  pedidoId: integer("pedido_id").notNull().references(() => pedidos.id),
+  contaReceberId: integer("conta_receber_id").notNull().references(() => contasReceber.id),
+  valorAlocado: numeric("valor_alocado", { precision: 14, scale: 2, mode: "string" }).notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  index("pagamentos_alocacoes_recebimento_idx").on(t.recebimentoId),
+  uniqueIndex("pagamentos_alocacoes_recebimento_conta_idx").on(t.recebimentoId, t.contaReceberId),
+]);
 
 // ---------------------------------------------------------------------------
 // Fiscal: NF-e e NFS-e (motores separados, infraestrutura comum)
@@ -551,14 +582,14 @@ export const movimentosCaixa = pgTable("movimentos_caixa", {
 export const documentosFiscais = pgTable("documentos_fiscais", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
-  tipo: text("tipo").notNull(), // nfe | nfse
+  tipo: text("tipo").notNull(), // nfe | nfce | nfse
   pedidoId: integer("pedido_id").references(() => pedidos.id),
   clienteId: integer("cliente_id").notNull().references(() => clientes.id),
   serie: text("serie"),
   numero: integer("numero"),
   chaveAcesso: text("chave_acesso"),
   ambiente: text("ambiente").notNull().default("homologacao"),
-  status: text("status").notNull().default("rascunho"), // rascunho | validada | assinada | transmitida | autorizada | rejeitada | cancelada | inutilizada | erro
+  status: text("status").notNull().default("rascunho"), // rascunho | validada | assinada | simulada | transmitida | autorizada | rejeitada | cancelada | inutilizada | erro
   naturezaOperacao: text("natureza_operacao"),
   cfop: text("cfop"),
   codigoServico: text("codigo_servico"),

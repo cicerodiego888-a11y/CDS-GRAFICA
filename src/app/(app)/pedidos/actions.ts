@@ -11,6 +11,7 @@ import { notificar, registrarAuditoria } from "@/lib/audit";
 import { calcularPreco } from "@/lib/pricing";
 import { custoPrevistoItem, proximoNumero, recalcularPedido } from "@/lib/comercial";
 import { importarPedidoParaVendaPorNumero } from "@/lib/vendas/importacao";
+import { confirmarRecebimento } from "@/lib/pagamentos/importacao";
 import { addDiasISO, ETAPAS_PRODUCAO_PADRAO, mensagemErro, num, str, TRANSICOES_PEDIDO, STATUS_PEDIDO } from "@/lib/utils";
 
 export async function importarPedidoVendaManualAction(fd: FormData) {
@@ -137,35 +138,18 @@ export async function registrarPagamentoAction(fd: FormData) {
   const pedidoId = Number(fd.get("pedidoId"));
   try {
     const s = await exigirPermissao("financeiro.receber");
-    const p = await pedidoDaEmpresa(pedidoId, s.empresa.id);
-    if (p.status === "cancelado") throw new Error("Pedido cancelado.");
-    const valor = num(fd.get("valor"));
+    const valor = str(fd.get("valor")) ?? "";
     const forma = str(fd.get("formaPagamento")) ?? "Dinheiro";
-    if (valor <= 0) throw new Error("Valor inválido.");
-    const saldo = p.total - (p.totalPago ?? 0);
-    if (valor > saldo + 0.009) throw new Error(`Valor maior que o saldo pendente (${saldo.toFixed(2)}).`);
-    await db.transaction(async (tx) => {
-      // Baixa nas contas a receber abertas do pedido (parcial ou total)
-      let restante = valor;
-      const contas = await tx.select().from(contasReceber).where(and(eq(contasReceber.pedidoId, pedidoId), sql`${contasReceber.status} in ('aberto','parcial')`)).orderBy(contasReceber.vencimento);
-      for (const c of contas) {
-        if (restante <= 0) break;
-        const falta = c.valor - c.valorRecebido;
-        const baixa = Math.min(falta, restante);
-        restante -= baixa;
-        const novoRecebido = c.valorRecebido + baixa;
-        await tx.update(contasReceber).set({ valorRecebido: novoRecebido, status: novoRecebido >= c.valor - 0.009 ? "recebido" : "parcial", formaPagamento: forma, recebidoEm: new Date() }).where(eq(contasReceber.id, c.id));
-        await tx.insert(movimentosCaixa).values({ empresaId: s.empresa.id, tipo: "entrada", valor: baixa, formaPagamento: forma, descricao: `Recebimento pedido #${p.numero}`, contaReceberId: c.id, pedidoId, usuarioId: s.usuario.id });
-      }
-      if (restante > 0.009) {
-        await tx.insert(movimentosCaixa).values({ empresaId: s.empresa.id, tipo: "entrada", valor: restante, formaPagamento: forma, descricao: `Recebimento avulso pedido #${p.numero}`, pedidoId, usuarioId: s.usuario.id });
-      }
-      const totalPago = (p.totalPago ?? 0) + valor;
-      const quitado = totalPago >= p.total - 0.009;
-      await tx.update(pedidos).set({ totalPago, status: p.status === "aguardando_pagamento" && quitado ? "aberto" : p.status, atualizadoEm: new Date() }).where(eq(pedidos.id, pedidoId));
-      await tx.insert(pedidoHistorico).values({ pedidoId, usuarioId: s.usuario.id, tipo: "pagamento", descricao: `Pagamento de R$ ${valor.toFixed(2)} via ${forma}${quitado ? " — pedido quitado" : ""}` });
-      await notificar({ empresaId: s.empresa.id, tipo: "pagamento_recebido", titulo: `Pagamento recebido — pedido #${p.numero}`, mensagem: `R$ ${valor.toFixed(2)} via ${forma}`, link: `/pedidos/${pedidoId}` }, tx);
-      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "pedido", entidadeId: pedidoId, acao: "pagamento", dados: { valor, forma } }, tx);
+    const chaveIdempotencia = str(fd.get("chaveIdempotencia"));
+    if (!chaveIdempotencia) throw new Error("Chave idempotente obrigatoria.");
+    await confirmarRecebimento({
+      empresaId: s.empresa.id,
+      pedidoId,
+      valor,
+      formaPagamento: forma,
+      chaveIdempotencia,
+      usuarioId: s.usuario.id,
+      origem: "pedido",
     });
   } catch (e) {
     redirect(`/pedidos/${pedidoId}?erro=${encodeURIComponent(mensagemErro(e))}`);

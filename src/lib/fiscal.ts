@@ -1,6 +1,22 @@
 import "server-only";
+
 import { createHash } from "crypto";
 import type { EmpresaConfig } from "@/db/schema";
+import {
+  MotorNFce,
+  ESTADOS_ELEGIVEIS_NFCE,
+  pedidoElegivelNfce,
+  montarChaveIdempotenciaNfce,
+  type ResultadoNfceSimulada,
+} from "./nfce-puro";
+
+export {
+  MotorNFce,
+  ESTADOS_ELEGIVEIS_NFCE,
+  pedidoElegivelNfce,
+  montarChaveIdempotenciaNfce,
+  type ResultadoNfceSimulada,
+};
 
 /**
  * Infraestrutura fiscal comum + motores separados para NF-e e NFS-e.

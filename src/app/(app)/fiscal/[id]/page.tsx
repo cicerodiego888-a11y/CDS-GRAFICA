@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { clientes, documentosFiscais, eventosFiscais, pedidos, usuarios } from "@/db/schema";
 import { exigirSessao, temPermissao } from "@/lib/auth";
 import { Badge, Card, Dl, Flash, PageHeader, btn, input } from "@/components/ui";
 import { fmtDataHora, fmtMoeda, STATUS_FISCAL } from "@/lib/utils";
+import { listarEventosDocumentoFiscal, obterDocumentoFiscalEmpresa } from "@/lib/fiscal-consultas";
 import { cancelarDocumentoAction, consultarDocumentoAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +12,11 @@ export default async function DocumentoFiscalPage({ params, searchParams }: { pa
   const s = await exigirSessao();
   const { id } = await params;
   const { msg, erro } = await searchParams;
-  const [row] = await db.select({ d: documentosFiscais, cliente: clientes.nome, pedidoNumero: pedidos.numero }).from(documentosFiscais).innerJoin(clientes, eq(documentosFiscais.clienteId, clientes.id)).leftJoin(pedidos, eq(documentosFiscais.pedidoId, pedidos.id)).where(and(eq(documentosFiscais.id, Number(id)), eq(documentosFiscais.empresaId, s.empresa.id)));
+  const row = await obterDocumentoFiscalEmpresa(Number(id), s.empresa.id);
   if (!row) notFound();
   const { d, cliente, pedidoNumero } = row;
-  const eventos = await db.select({ e: eventosFiscais, usuario: usuarios.nome }).from(eventosFiscais).leftJoin(usuarios, eq(eventosFiscais.usuarioId, usuarios.id)).where(eq(eventosFiscais.documentoId, d.id)).orderBy(desc(eventosFiscais.criadoEm));
-  const nomeTipo = d.tipo === "nfe" ? "NF-e" : "NFS-e";
+  const eventos = await listarEventosDocumentoFiscal(d.id);
+  const nomeTipo = d.tipo === "nfe" ? "NF-e" : d.tipo === "nfce" ? "NFC-e SIMULADA" : "NFS-e";
   const trib = d.detalheTributos ?? {};
   return (
     <>
@@ -31,6 +29,7 @@ export default async function DocumentoFiscalPage({ params, searchParams }: { pa
           {["rejeitada", "erro"].includes(d.status) && d.pedidoId && <Link href={`/fiscal/emitir?pedidoId=${d.pedidoId}`} className={btn.primary}>Corrigir e reenviar</Link>}
         </>} />
       <Flash msg={msg} erro={erro} />
+      {d.tipo === "nfce" && <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">NFC-e simulada em ambiente local — NÃO TRANSMITIDA — NÃO FISCAL — sem chave ou protocolo autorizativo.</div>}
       {d.motivoRejeicao && <div className={`mb-4 rounded-lg border px-4 py-3 text-sm ${d.status === "cancelada" ? "border-slate-200 bg-slate-50 text-slate-700" : "border-red-200 bg-red-50 text-red-700"}`}><strong>{d.status === "cancelada" ? "Justificativa do cancelamento:" : "Motivo:"}</strong> {d.motivoRejeicao}</div>}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">

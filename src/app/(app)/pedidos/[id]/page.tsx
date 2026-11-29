@@ -7,6 +7,7 @@ import { exigirSessao, temPermissao } from "@/lib/auth";
 import { Badge, Card, Dl, Field, Flash, PageHeader, Tabela, btn, input } from "@/components/ui";
 import { fmtData, fmtDataHora, fmtMoeda, fmtNum, FORMAS_PAGAMENTO_PADRAO, STATUS_FISCAL, STATUS_PEDIDO, TRANSICOES_PEDIDO } from "@/lib/utils";
 import { adicionarItemPedidoAction, alterarStatusPedidoAction, aprovarArteAction, atualizarPedidoAction, enviarArquivoAction, ocorrenciaPedidoAction, registrarPagamentoAction } from "../actions";
+import { PagamentoChave } from "@/components/pagamento-chave";
 
 export const dynamic = "force-dynamic";
 
@@ -148,6 +149,7 @@ export default async function PedidoDetalhePage({ params, searchParams }: { para
             <Card titulo="Registrar pagamento">
               <form action={registrarPagamentoAction} className="space-y-2">
                 <input type="hidden" name="pedidoId" value={p.id} />
+                <PagamentoChave pedidoId={p.id} />
                 <Field rotulo="Valor (R$)"><input name="valor" type="number" step="0.01" defaultValue={saldo.toFixed(2)} className={input} /></Field>
                 <Field rotulo="Forma de pagamento"><select name="formaPagamento" className={input}>{formas.map((f) => <option key={f}>{f}</option>)}</select></Field>
                 <button className={`${btn.success} w-full`}>Receber</button>

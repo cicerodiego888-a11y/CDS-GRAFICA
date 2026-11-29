@@ -6,6 +6,7 @@ import { exigirSessao } from "@/lib/auth";
 import { Badge, Card, Flash, PageHeader, Stat, Tabela, btn } from "@/components/ui";
 import { fmtDataHora, fmtMoeda, STATUS_FISCAL } from "@/lib/utils";
 import { configFiscal, PROVEDORES_NFSE } from "@/lib/fiscal";
+import { listarDocumentosFiscaisEmpresa } from "@/lib/fiscal-consultas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,7 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
   const s = await exigirSessao();
   const { tipo, msg, erro } = await searchParams;
   const cfg = configFiscal(s.empresa.config);
-  const docs = await db.select({ d: documentosFiscais, cliente: clientes.nome, pedidoNumero: pedidos.numero }).from(documentosFiscais).innerJoin(clientes, eq(documentosFiscais.clienteId, clientes.id)).leftJoin(pedidos, eq(documentosFiscais.pedidoId, pedidos.id))
-    .where(and(eq(documentosFiscais.empresaId, s.empresa.id), tipo ? eq(documentosFiscais.tipo, tipo) : undefined)).orderBy(desc(documentosFiscais.criadoEm)).limit(200);
+  const docs = await listarDocumentosFiscaisEmpresa(s.empresa.id, tipo);
   const cont = (st: string, t?: string) => docs.filter((x) => x.d.status === st && (!t || x.d.tipo === t)).length;
   const pendentes = await db.select({ p: pedidos, cliente: clientes.nome }).from(pedidos).innerJoin(clientes, eq(pedidos.clienteId, clientes.id)).where(and(eq(pedidos.empresaId, s.empresa.id), eq(pedidos.status, "concluido"))).orderBy(desc(pedidos.concluidoEm)).limit(10);
   const comDoc = new Set(docs.filter((x) => ["autorizada", "transmitida"].includes(x.d.status)).map((x) => x.d.pedidoId));
@@ -33,11 +33,11 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <Card titulo="Documentos emitidos" className="xl:col-span-2">
-          <div className="mb-3 flex gap-2 text-xs"><Link href="/fiscal" className={!tipo ? "font-bold text-indigo-600" : ""}>Todos</Link><Link href="/fiscal?tipo=nfe" className={tipo === "nfe" ? "font-bold text-indigo-600" : ""}>NF-e</Link><Link href="/fiscal?tipo=nfse" className={tipo === "nfse" ? "font-bold text-indigo-600" : ""}>NFS-e</Link></div>
+          <div className="mb-3 flex gap-2 text-xs"><Link href="/fiscal" className={!tipo ? "font-bold text-indigo-600" : ""}>Todos</Link><Link href="/fiscal?tipo=nfe" className={tipo === "nfe" ? "font-bold text-indigo-600" : ""}>NF-e</Link><Link href="/fiscal?tipo=nfce" className={tipo === "nfce" ? "font-bold text-indigo-600" : ""}>NFC-e simulada</Link><Link href="/fiscal?tipo=nfse" className={tipo === "nfse" ? "font-bold text-indigo-600" : ""}>NFS-e</Link></div>
           <Tabela cabecalho={["Tipo", "Nº / Série", "Cliente", "Pedido", "Valor", "Ambiente", "Status", "Data"]} vazio={docs.length === 0}>
             {docs.map(({ d, cliente, pedidoNumero }) => (
               <tr key={d.id} className="hover:bg-slate-50">
-                <td className="px-4 py-2"><Badge cor={d.tipo === "nfe" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"}>{d.tipo === "nfe" ? "NF-e" : "NFS-e"}</Badge></td>
+                <td className="px-4 py-2"><Badge cor={d.tipo === "nfe" ? "bg-blue-100 text-blue-700" : d.tipo === "nfce" ? "bg-amber-100 text-amber-800" : "bg-purple-100 text-purple-700"}>{d.tipo === "nfe" ? "NF-e" : d.tipo === "nfce" ? "NFC-e SIMULADA" : "NFS-e"}</Badge></td>
                 <td className="px-4 py-2 text-sm"><Link href={`/fiscal/${d.id}`} className="font-semibold text-indigo-600 hover:underline">{d.numero ?? "—"}</Link> <span className="text-xs text-slate-400">/ {d.serie}</span></td>
                 <td className="px-4 py-2 text-sm">{cliente}</td>
                 <td className="px-4 py-2 text-xs">{d.pedidoId ? <Link href={`/pedidos/${d.pedidoId}`} className="text-indigo-600">#{pedidoNumero}</Link> : "—"}</td>

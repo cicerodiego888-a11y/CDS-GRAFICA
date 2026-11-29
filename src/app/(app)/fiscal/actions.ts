@@ -7,6 +7,7 @@ import { clientes, documentosFiscais, empresas, eventosFiscais, itens, pedidoIte
 import { exigirPermissao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
 import { configFiscal, MotorNFe, MotorNFSe, type ItemFiscal } from "@/lib/fiscal";
+import { emitirNfceSimulada } from "@/lib/nfce-simulacao";
 import { mensagemErro, str } from "@/lib/utils";
 
 async function registrarEvento(documentoId: number, evento: string, statusRetorno: string | null, mensagem: string, usuarioId: number, payload?: unknown) {
@@ -106,6 +107,28 @@ export async function emitirDocumentoAction(fd: FormData) {
     redirect(docId ? `/fiscal/${docId}?erro=${encodeURIComponent(mensagemErro(e))}` : `/fiscal/emitir?pedidoId=${pedidoId}&erro=${encodeURIComponent(mensagemErro(e))}`);
   }
   redirect(`/fiscal/${docId}?msg=${encodeURIComponent("Processamento fiscal concluído. Verifique o status e os eventos.")}`);
+}
+
+export async function simularNfceAction(fd: FormData) {
+  const pedidoId = Number(fd.get("pedidoId"));
+  let docId = 0;
+  try {
+    const s = await exigirPermissao("fiscal.emitir");
+    if (!Number.isSafeInteger(pedidoId) || pedidoId <= 0) {
+      throw new Error("Pedido inválido.");
+    }
+    const documento = await emitirNfceSimulada({
+      empresaId: s.empresa.id,
+      pedidoId,
+      usuarioId: s.usuario.id,
+    });
+    docId = documento.id;
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    const mensagem = mensagemErro(e);
+    redirect(docId ? `/fiscal/${docId}?erro=${encodeURIComponent(mensagem)}` : `/fiscal/emitir?pedidoId=${pedidoId}&erro=${encodeURIComponent(mensagem)}`);
+  }
+  redirect(`/fiscal/${docId}?msg=${encodeURIComponent("NFC-e simulada gerada — NÃO TRANSMITIDA.")}`);
 }
 
 export async function cancelarDocumentoAction(fd: FormData) {

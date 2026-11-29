@@ -6,7 +6,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { Card, Dl, Flash, PageHeader, btn } from "@/components/ui";
 import { fmtMoeda } from "@/lib/utils";
 import { configFiscal, MotorNFe, MotorNFSe, type ItemFiscal } from "@/lib/fiscal";
-import { emitirDocumentoAction } from "../actions";
+import { emitirDocumentoAction, simularNfceAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export default async function EmitirPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader titulo={`Emitir documento fiscal — Pedido #${row.p.numero}`} subtitulo={`${row.c.nome} • Total do pedido ${fmtMoeda(row.p.total)} • Ambiente ${cfg.ambiente}`} />
       <Flash erro={erro} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-3">
         <Card titulo="NF-e (mercadorias)">
           {!merc.length ? <p className="text-sm text-slate-500">Nenhum item classificado como mercadoria neste pedido.</p> : (
             <>
@@ -47,6 +47,20 @@ export default async function EmitirPage({ searchParams }: { searchParams: Promi
                 {preNfe?.ok && <p className="text-emerald-600">✓ Pré-validação OK</p>}
               </div>
               <form action={emitirDocumentoAction} className="mt-3"><input type="hidden" name="pedidoId" value={row.p.id} /><input type="hidden" name="tipo" value="nfe" /><button className={`${btn.primary} w-full`}>Validar, assinar e transmitir NF-e</button></form>
+            </>
+          )}
+        </Card>
+        <Card titulo="NFC-e simulada (ambiente local)">
+          {!merc.length ? <p className="text-sm text-slate-500">Nenhum item elegível para NFC-e neste pedido.</p> : (
+            <>
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                SIMULAÇÃO LOCAL — NÃO TRANSMITIDA — NÃO FISCAL
+              </div>
+              <ul className="mb-3 space-y-1 text-sm">{merc.map((i, k) => <li key={k} className="flex justify-between"><span>{i.quantidade}x {i.descricao}</span><span>{fmtMoeda(i.valorTotal)}</span></li>)}</ul>
+              <form action={simularNfceAction} className="mt-3">
+                <input type="hidden" name="pedidoId" value={row.p.id} />
+                <button className={`${btn.secondary} w-full`}>Gerar NFC-e simulada</button>
+              </form>
             </>
           )}
         </Card>
