@@ -1,12 +1,94 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { compraItens, compras, contasPagar, fornecedores, materiais, movimentacoesEstoque } from "@/db/schema";
+import { compraItens, compras, contasPagar, fornecedores, itens, materiais, movimentacoesEstoque } from "@/db/schema";
 import { exigirPermissao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
 import { addDiasISO, mensagemErro, num, str } from "@/lib/utils";
+import { movimentarEstoquePapelaria, type RepositorioEstoquePapelaria } from "@/lib/estoque-papelaria";
+
+export async function movimentarEstoquePapelariaAction(fd: FormData) {
+  try {
+    const s = await exigirPermissao("estoque.movimentar");
+    const itemId = Number(fd.get("itemId"));
+    const tipo = String(fd.get("tipo"));
+    const sinal = fd.get("sinal") === "negativo" ? "negativo" as const : "positivo" as const;
+    const motivo = str(fd.get("motivo")) ?? "";
+    if (tipo === "ajuste") await exigirPermissao("estoque.ajustar");
+
+    await db.transaction(async (tx) => {
+      const repositorio: RepositorioEstoquePapelaria = {
+        comTransacao: async (acao) => acao(),
+        buscarProdutoComLock: async (empresaId, produtoId) => {
+          const [produto] = await tx.select({
+            id: itens.id,
+            empresaId: itens.empresaId,
+            nome: itens.nome,
+            produtoRevenda: itens.produtoRevenda,
+            unidadeComercial: itens.unidadeComercial,
+            saldoEstoque: sql<string>`saldo_estoque::text`,
+            custoMedioEstoque: sql<string>`custo_medio_estoque::text`,
+          }).from(itens).where(and(
+            eq(itens.id, produtoId),
+            eq(itens.empresaId, empresaId),
+          )).for("update").limit(1);
+          return produto ?? null;
+        },
+        atualizarSaldo: async (empresaId, produtoId, saldo, custoMedio) => {
+          const result = await tx.execute(sql`
+            UPDATE itens
+            SET saldo_estoque = ${saldo}::numeric,
+                custo_medio_estoque = ${custoMedio}::numeric
+            WHERE id = ${produtoId}
+              AND empresa_id = ${empresaId}
+              AND produto_revenda = true
+            RETURNING id
+          `);
+          return result.rowCount === 1;
+        },
+        registrarMovimento: async (params) => {
+          await tx.execute(sql`
+            INSERT INTO movimentacoes_estoque (
+              empresa_id, material_id, item_id, tipo, quantidade,
+              custo_unitario, saldo_apos, origem, observacao, usuario_id
+            ) VALUES (
+              ${params.empresaId}, NULL, ${params.itemId}, ${params.tipo},
+              ${params.quantidade}::numeric, ${params.custoUnitario}::numeric,
+              ${params.saldoApos}::numeric, ${params.origem}, ${params.motivo},
+              ${params.usuarioId}
+            )
+          `);
+        },
+        registrarAuditoria: async (params) => {
+          await registrarAuditoria({
+            empresaId: params.empresaId,
+            usuarioId: params.usuarioId,
+            entidade: "item",
+            entidadeId: params.itemId,
+            acao: `mov_${params.tipo}`,
+            dados: { quantidade: params.quantidade, saldoApos: params.saldoApos },
+          }, tx);
+        },
+      };
+
+      await movimentarEstoquePapelaria(repositorio, {
+        empresaId: s.empresa.id,
+        itemId,
+        usuarioId: s.usuario.id,
+        tipo: tipo as "entrada" | "saida" | "ajuste",
+        quantidadeInformada: fd.get("quantidade") ?? "",
+        sinal,
+        custoInformado: fd.get("custoUnitario") ?? undefined,
+        motivo,
+      });
+    });
+  } catch (e) {
+    redirect(`/estoque?erro=${encodeURIComponent(mensagemErro(e))}`);
+  }
+  redirect(`/estoque?msg=${encodeURIComponent("Estoque de papelaria movimentado.")}`);
+}
 
 export async function salvarMaterialAction(fd: FormData) {
   const id = Number(fd.get("id") || 0);

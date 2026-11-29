@@ -45,6 +45,7 @@ BEGIN
     SELECT 1
     FROM pg_constraint
     WHERE conname = 'movimentos_caixa_recebimento_fk'
+      AND conrelid = 'movimentos_caixa'::regclass
   ) THEN
     ALTER TABLE movimentos_caixa
       ADD CONSTRAINT movimentos_caixa_recebimento_fk

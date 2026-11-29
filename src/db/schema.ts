@@ -8,9 +8,12 @@ import {
   numeric,
   jsonb,
   date,
+  foreignKey,
+  check,
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 4, mode: "number" });
@@ -155,6 +158,9 @@ export const itens = pgTable("itens", {
   codigo: text("codigo").notNull(),
   codigoBarras: text("codigo_barras"),
   produtoRevenda: boolean("produto_revenda").notNull().default(false),
+  saldoEstoque: qty("saldo_estoque").notNull().default(0),
+  estoqueMinimo: qty("estoque_minimo").notNull().default(0),
+  custoMedioEstoque: money("custo_medio_estoque").notNull().default(0),
   nome: text("nome").notNull(),
   descricao: text("descricao"),
   categoria: text("categoria"),
@@ -178,6 +184,7 @@ export const itens = pgTable("itens", {
 }, (t) => [
   uniqueIndex("itens_codigo_idx").on(t.empresaId, t.codigo),
   uniqueIndex("itens_empresa_codigo_barras_idx").on(t.empresaId, t.codigoBarras),
+  uniqueIndex("itens_id_empresa_idx").on(t.id, t.empresaId),
 ]);
 
 // Ficha técnica (composição de materiais por item)
@@ -226,17 +233,29 @@ export const materiais = pgTable("materiais", {
 export const movimentacoesEstoque = pgTable("movimentacoes_estoque", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
-  materialId: integer("material_id").notNull().references(() => materiais.id),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id"),
   tipo: text("tipo").notNull(), // entrada | saida | ajuste | perda | consumo_producao | inventario
   quantidade: qty("quantidade").notNull(),
   custoUnitario: money("custo_unitario").default(0),
   saldoApos: qty("saldo_apos").notNull(),
+  origem: text("origem").notNull().default("manual"),
   pedidoId: integer("pedido_id"),
   compraId: integer("compra_id"),
   observacao: text("observacao"),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-});
+}, (t) => [
+  foreignKey({
+    name: "movimentacoes_estoque_item_empresa_fk",
+    columns: [t.itemId, t.empresaId],
+    foreignColumns: [itens.id, itens.empresaId],
+  }).onDelete("restrict"),
+  check(
+    "movimentacoes_estoque_entidade_chk",
+    sql`(${t.materialId} IS NOT NULL AND ${t.itemId} IS NULL) OR (${t.materialId} IS NULL AND ${t.itemId} IS NOT NULL)`,
+  ),
+]);
 
 // Compras
 export const compras = pgTable("compras", {
@@ -627,6 +646,40 @@ export const eventosFiscais = pgTable("eventos_fiscais", {
   usuarioId: integer("usuario_id").references(() => usuarios.id),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Fiscal: documentos NF-e recebidos (separados dos documentos emitidos)
+// ---------------------------------------------------------------------------
+export const documentosEntradaNfe = pgTable("documentos_entrada_nfe", {
+  id: serial("id").primaryKey(),
+  chaveAcesso: text("chave_acesso").notNull(),
+  cnpjEmitente: text("cnpj_emitente").notNull(),
+  cnpjDestinatario: text("cnpj_destinatario").notNull(),
+  numero: text("numero").notNull(),
+  serie: text("serie").notNull(),
+  dataEmissao: timestamp("data_emissao", { withTimezone: true }).notNull(),
+  valorTotal: numeric("valor_total", { precision: 14, scale: 2, mode: "string" }).notNull(),
+  situacao: text("situacao").notNull().default("aguardando_xml"),
+  tipoXml: text("tipo_xml"),
+  xmlOriginal: text("xml_original"),
+  xmlSha256: text("xml_sha256"),
+  origem: text("origem").notNull().default("upload_manual"),
+  usuarioId: integer("usuario_id").references(() => usuarios.id),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("docentrada_chave_idx").on(t.chaveAcesso),
+  index("docentrada_criado_idx").on(t.criadoEm),
+  check("docentrada_chave_chk", sql`${t.chaveAcesso} ~ '^[0-9]{44}$'`),
+  check("docentrada_emitente_chk", sql`${t.cnpjEmitente} ~ '^[0-9]{14}$'`),
+  check("docentrada_destinatario_chk", sql`${t.cnpjDestinatario} ~ '^[0-9]{14}$'`),
+  check("docentrada_valor_chk", sql`${t.valorTotal} >= 0`),
+  check("docentrada_xml_status_chk", sql`(
+    (${t.situacao} = 'aguardando_xml' AND ${t.tipoXml} IS NULL AND ${t.xmlOriginal} IS NULL AND ${t.xmlSha256} IS NULL)
+    OR
+    (${t.situacao} = 'xml_importado' AND ${t.tipoXml} IS NOT NULL AND ${t.tipoXml} IN ('nfe', 'nfeProc') AND ${t.xmlOriginal} IS NOT NULL AND ${t.xmlSha256} IS NOT NULL AND ${t.xmlSha256} ~ '^[0-9a-f]{64}$')
+  )`),
+]);
 
 // ---------------------------------------------------------------------------
 // Auditoria, notificações e integração

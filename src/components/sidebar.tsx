@@ -14,6 +14,7 @@ const MENU: { href: string; nome: string; icone: string; permissao: string }[] =
   { href: "/arquivos", nome: "Artes e arquivos", icone: "🎨", permissao: "arquivos.visualizar" },
   { href: "/estoque", nome: "Estoque e materiais", icone: "🧻", permissao: "estoque.consultar" },
   { href: "/compras", nome: "Compras e fornecedores", icone: "🛒", permissao: "compras.visualizar" },
+  { href: "/central-entradas-nfe", nome: "Central de Entradas NF-e", icone: "📥", permissao: "fiscal.consultar" },
   { href: "/financeiro", nome: "Financeiro", icone: "💰", permissao: "financeiro.visualizar" },
   { href: "/fiscal", nome: "Fiscal — NF-e / NFS-e", icone: "🧾", permissao: "fiscal.consultar" },
   { href: "/relatorios", nome: "Relatórios", icone: "📊", permissao: "relatorios.visualizar" },

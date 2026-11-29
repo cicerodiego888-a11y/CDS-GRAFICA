@@ -6,11 +6,17 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:pap03a": "node --experimental-strip-types --test tests/central-entradas-nfe.test.mjs tests/central-entradas-nfe-postgres.test.mjs",
+    "db:bootstrap": "node scripts/db/bootstrap.mjs --apply",
+    "db:check": "node scripts/db/bootstrap.mjs --check",
+    "test:db:bootstrap": "node --test tests/db-bootstrap.test.mjs",
+    "test:pap03a:http": "node --test tests/central-entradas-nfe-http.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
+    "fast-xml-parser": "^5.3.6",
     "next": "16.2.6",
     "pg": "8.20.0",
     "react": "19.2.6",

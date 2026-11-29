@@ -18,6 +18,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conname = 'pagamentos_recebimentos_pedido_fk'
+      AND conrelid = 'pagamentos_recebimentos'::regclass
   ) THEN
     CREATE UNIQUE INDEX IF NOT EXISTS pedidos_id_empresa_unico_idx
       ON pedidos (id, empresa_id);
@@ -28,26 +29,23 @@ BEGIN
       ON DELETE RESTRICT;
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'pagamentos_recebimentos_empresa_chave_existente_fk'
-  ) THEN
-    NULL;
-  END IF;
-
   IF EXISTS (
     SELECT 1
     FROM pg_constraint c
     JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
     WHERE t.relname = 'pagamentos_recebimento_alocacoes'
+      AND n.nspname = current_schema()
       AND c.contype = 'f'
       AND c.confrelid = 'pagamentos_recebimentos'::regclass
   ) THEN
     EXECUTE (
-      SELECT 'ALTER TABLE pagamentos_recebimento_alocacoes DROP CONSTRAINT ' || c.conname
+      SELECT format('ALTER TABLE %I.%I DROP CONSTRAINT %I', n.nspname, t.relname, c.conname)
       FROM pg_constraint c
       JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
       WHERE t.relname = 'pagamentos_recebimento_alocacoes'
+        AND n.nspname = current_schema()
         AND c.contype = 'f'
         AND c.confrelid = 'pagamentos_recebimentos'::regclass
       LIMIT 1
@@ -80,6 +78,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conname = 'movimentos_caixa_recebimento_integridade_fk'
+      AND conrelid = 'movimentos_caixa'::regclass
   ) THEN
     ALTER TABLE movimentos_caixa
       ADD CONSTRAINT movimentos_caixa_recebimento_integridade_fk
