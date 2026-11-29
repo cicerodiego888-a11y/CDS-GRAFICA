@@ -17,7 +17,9 @@ export default async function ItemDetalhePage({ params, searchParams }: { params
   const [item] = await db.select().from(itens).where(and(eq(itens.id, Number(id)), eq(itens.empresaId, s.empresa.id)));
   if (!item) notFound();
   const [ficha, mats] = await Promise.all([
-    db.select({ f: fichaTecnica, m: materiais }).from(fichaTecnica).innerJoin(materiais, eq(fichaTecnica.materialId, materiais.id)).where(eq(fichaTecnica.itemId, item.id)),
+    db.select({ f: fichaTecnica, m: materiais }).from(fichaTecnica)
+      .innerJoin(materiais, and(eq(fichaTecnica.materialId, materiais.id), eq(materiais.empresaId, s.empresa.id)))
+      .where(eq(fichaTecnica.itemId, item.id)),
     db.select().from(materiais).where(and(eq(materiais.empresaId, s.empresa.id), eq(materiais.ativo, true))).orderBy(asc(materiais.nome)),
   ]);
   const custoFicha = ficha.reduce((a, { f, m }) => a + f.quantidade * (1 + (f.perdaPercentual ?? 0) / 100) * (m.custoMedio ?? 0), 0);

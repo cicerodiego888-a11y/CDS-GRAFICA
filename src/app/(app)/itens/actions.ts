@@ -1,28 +1,34 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { fichaTecnica, itens, type FaixaPreco, type RegraPreco } from "@/db/schema";
+import { fichaTecnica, itens, materiais, type FaixaPreco, type RegraPreco } from "@/db/schema";
 import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErro, num, str } from "@/lib/utils";
+import { lerValorMonetario, mensagemErroUnicidadeItem, salvarItemCatalogo } from "@/lib/catalogo-produtos";
 
 export async function salvarItemAction(fd: FormData) {
-  const id = Number(fd.get("id") || 0);
+  const valorId = str(fd.get("id"));
+  const id = valorId ? Number(valorId) : undefined;
   let destino = "/itens";
   try {
+    if (valorId && (id == null || !Number.isSafeInteger(id) || id <= 0)) throw new Error("Item inválido.");
     const s = await exigirPermissao(id ? "catalogo.editar" : "catalogo.criar");
     const faixas: FaixaPreco[] = [];
     for (let i = 0; i < 5; i++) {
       const ate = num(fd.get(`faixaAte${i}`));
-      const preco = num(fd.get(`faixaPreco${i}`));
-      if (ate > 0 && preco > 0) faixas.push({ ateQtd: ate, preco });
+      const preco = lerValorMonetario(fd.get(`faixaPreco${i}`), `Preço da faixa ${i + 1}`, true);
+      if (ate > 0 && preco != null && preco > 0) faixas.push({ ateQtd: ate, preco });
     }
+    const precoVenda = lerValorMonetario(fd.get("precoVenda"), "Preço de venda") ?? 0;
+    const custoEstimado = lerValorMonetario(fd.get("custoEstimado"), "Custo de aquisição") ?? 0;
+    const precoMinimo = lerValorMonetario(fd.get("precoMinimo"), "Preço mínimo", true);
     const regra: RegraPreco = {
       modalidade: (str(fd.get("modalidade")) ?? "unidade") as RegraPreco["modalidade"],
-      precoBase: num(fd.get("precoVenda")),
-      precoMinimo: num(fd.get("precoMinimo")) || undefined,
+      precoBase: precoVenda,
+      precoMinimo: precoMinimo || undefined,
       areaMinima: num(fd.get("areaMinima")) || undefined,
       quantidadeMinima: num(fd.get("quantidadeMinima")) || undefined,
       arredondarMedida: num(fd.get("arredondarMedida")) || undefined,
@@ -33,14 +39,16 @@ export async function salvarItemAction(fd: FormData) {
     const naturezaFiscal = str(fd.get("naturezaFiscal")) ?? "mercadoria";
     const dados = {
       codigo: str(fd.get("codigo")) ?? `ITEM-${Date.now().toString().slice(-6)}`,
+      codigoBarras: str(fd.get("codigoBarras")),
+      produtoRevenda: fd.get("produtoRevenda") === "on",
       nome: str(fd.get("nome")) ?? "",
       descricao: str(fd.get("descricao")),
       categoria: str(fd.get("categoria")),
       tipo: str(fd.get("tipo")) ?? "produto_grafico",
       unidadeComercial: str(fd.get("unidadeComercial")) ?? "un",
       unidadeProducao: str(fd.get("unidadeProducao")),
-      custoEstimado: num(fd.get("custoEstimado")),
-      precoVenda: num(fd.get("precoVenda")),
+      custoEstimado,
+      precoVenda,
       regraPreco: regra,
       prazoPadraoDias: Math.round(num(fd.get("prazoPadraoDias"), 3)),
       ncm: str(fd.get("ncm")),
@@ -53,17 +61,48 @@ export async function salvarItemAction(fd: FormData) {
       ativo: fd.get("ativo") === "on",
     };
     if (!dados.nome) throw new Error("Nome é obrigatório.");
-    if (id) {
-      await db.update(itens).set(dados).where(and(eq(itens.id, id), eq(itens.empresaId, s.empresa.id)));
-      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "item", entidadeId: id, acao: "editar", descricao: `Item ${dados.nome} atualizado`, dados: { regra } });
-      destino = `/itens/${id}?msg=${encodeURIComponent("Item atualizado.")}`;
-    } else {
-      const [novo] = await db.insert(itens).values({ ...dados, empresaId: s.empresa.id }).returning({ id: itens.id });
-      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "item", entidadeId: novo.id, acao: "criar", descricao: `Item ${dados.nome} criado` });
-      destino = `/itens/${novo.id}?msg=${encodeURIComponent("Item cadastrado.")}`;
-    }
+    const repositorio = {
+      codigoEmUso: async (empresaId: number, codigo: string, excetoId?: number) => {
+        const [existente] = await db.select({ id: itens.id }).from(itens).where(and(
+          eq(itens.empresaId, empresaId),
+          eq(itens.codigo, codigo),
+          excetoId ? ne(itens.id, excetoId) : undefined,
+        )).limit(1);
+        return Boolean(existente);
+      },
+      codigoBarrasEmUso: async (empresaId: number, codigoBarras: string, excetoId?: number) => {
+        const [existente] = await db.select({ id: itens.id }).from(itens).where(and(
+          eq(itens.empresaId, empresaId),
+          eq(itens.codigoBarras, codigoBarras),
+          excetoId ? ne(itens.id, excetoId) : undefined,
+        )).limit(1);
+        return Boolean(existente);
+      },
+      criar: async (empresaId: number, valores: typeof dados) => {
+        const [novo] = await db.insert(itens).values({ ...valores, empresaId }).returning({ id: itens.id });
+        return novo.id;
+      },
+      atualizar: async (empresaId: number, itemId: number, valores: typeof dados) => {
+        const rows = await db.update(itens).set(valores).where(and(
+          eq(itens.id, itemId),
+          eq(itens.empresaId, empresaId),
+        )).returning({ id: itens.id });
+        return rows.length > 0;
+      },
+    };
+    const itemId = await salvarItemCatalogo(repositorio, { empresaId: s.empresa.id, id, dados });
+    await registrarAuditoria({
+      empresaId: s.empresa.id,
+      usuarioId: s.usuario.id,
+      entidade: "item",
+      entidadeId: itemId,
+      acao: id ? "editar" : "criar",
+      descricao: `Item ${dados.nome} ${id ? "atualizado" : "criado"}`,
+      dados: { regra, produtoRevenda: dados.produtoRevenda },
+    });
+    destino = `/itens/${itemId}?msg=${encodeURIComponent(id ? "Item atualizado." : "Item cadastrado.")}`;
   } catch (e) {
-    destino = `${id ? `/itens/${id}` : "/itens/novo"}?erro=${encodeURIComponent(mensagemErro(e))}`;
+    destino = `${id ? `/itens/${id}` : "/itens/novo"}?erro=${encodeURIComponent(mensagemErroUnicidadeItem(e))}`;
   }
   redirect(destino);
 }
@@ -71,9 +110,19 @@ export async function salvarItemAction(fd: FormData) {
 export async function adicionarFichaAction(fd: FormData) {
   const itemId = Number(fd.get("itemId"));
   try {
-    await exigirPermissao("catalogo.editar");
+    const s = await exigirPermissao("catalogo.editar");
     const materialId = Number(fd.get("materialId"));
     if (!materialId) throw new Error("Selecione um material.");
+    const [item] = await db.select({ id: itens.id }).from(itens).where(and(
+      eq(itens.id, itemId),
+      eq(itens.empresaId, s.empresa.id),
+    )).limit(1);
+    if (!item) throw new Error("Item não encontrado nesta empresa.");
+    const [material] = await db.select({ id: materiais.id }).from(materiais).where(and(
+      eq(materiais.id, materialId),
+      eq(materiais.empresaId, s.empresa.id),
+    )).limit(1);
+    if (!material) throw new Error("Material não encontrado nesta empresa.");
     await db.insert(fichaTecnica).values({
       itemId,
       materialId,
@@ -90,7 +139,16 @@ export async function adicionarFichaAction(fd: FormData) {
 
 export async function removerFichaAction(fd: FormData) {
   const itemId = Number(fd.get("itemId"));
-  await exigirPermissao("catalogo.editar");
-  await db.delete(fichaTecnica).where(eq(fichaTecnica.id, Number(fd.get("id"))));
+  const fichaId = Number(fd.get("id"));
+  const s = await exigirPermissao("catalogo.editar");
+  const [vinculo] = await db.select({ id: fichaTecnica.id }).from(fichaTecnica)
+    .innerJoin(itens, eq(fichaTecnica.itemId, itens.id))
+    .where(and(
+      eq(fichaTecnica.id, fichaId),
+      eq(fichaTecnica.itemId, itemId),
+      eq(itens.empresaId, s.empresa.id),
+    )).limit(1);
+  if (!vinculo) redirect(`/itens/${itemId}?erro=${encodeURIComponent("Composição não encontrada nesta empresa.")}`);
+  await db.delete(fichaTecnica).where(and(eq(fichaTecnica.id, fichaId), eq(fichaTecnica.itemId, itemId)));
   redirect(`/itens/${itemId}`);
 }

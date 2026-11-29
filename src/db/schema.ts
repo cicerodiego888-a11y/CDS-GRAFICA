@@ -153,6 +153,8 @@ export const itens = pgTable("itens", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
   codigo: text("codigo").notNull(),
+  codigoBarras: text("codigo_barras"),
+  produtoRevenda: boolean("produto_revenda").notNull().default(false),
   nome: text("nome").notNull(),
   descricao: text("descricao"),
   categoria: text("categoria"),
@@ -173,7 +175,10 @@ export const itens = pgTable("itens", {
   observacoes: text("observacoes"),
   ativo: boolean("ativo").notNull().default(true),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-}, (t) => [uniqueIndex("itens_codigo_idx").on(t.empresaId, t.codigo)]);
+}, (t) => [
+  uniqueIndex("itens_codigo_idx").on(t.empresaId, t.codigo),
+  uniqueIndex("itens_empresa_codigo_barras_idx").on(t.empresaId, t.codigoBarras),
+]);
 
 // Ficha técnica (composição de materiais por item)
 export const fichaTecnica = pgTable("ficha_tecnica", {

@@ -16,6 +16,7 @@ export function ItemForm({ item }: { item?: Item }) {
       <Card titulo="Identificação do item comercial">
         <div className="grid gap-4 md:grid-cols-4">
           <Field rotulo="Código interno"><input name="codigo" defaultValue={i?.codigo ?? ""} placeholder="Automático se vazio" className={input} /></Field>
+          <Field rotulo="Código de barras (opcional)"><input name="codigoBarras" defaultValue={i?.codigoBarras ?? ""} className={input} /></Field>
           <Field rotulo="Nome" className="md:col-span-3"><input name="nome" required defaultValue={i?.nome ?? ""} className={input} /></Field>
           <Field rotulo="Tipo de item">
             <select name="tipo" defaultValue={i?.tipo ?? "produto_grafico"} className={input}>
@@ -30,6 +31,10 @@ export function ItemForm({ item }: { item?: Item }) {
           </Field>
           <Field rotulo="Unidade de produção"><input name="unidadeProducao" defaultValue={i?.unidadeProducao ?? ""} placeholder="Ex.: folha, m²" className={input} /></Field>
           <Field rotulo="Descrição" className="md:col-span-4"><textarea name="descricao" rows={2} defaultValue={i?.descricao ?? ""} className={input} /></Field>
+          <label className="flex items-center gap-2 text-sm md:col-span-4">
+            <input type="checkbox" name="produtoRevenda" defaultChecked={i?.produtoRevenda ?? false} />
+            Produto de revenda (papelaria), separado dos materiais de produção
+          </label>
           <Field rotulo="Prazo padrão (dias)"><input name="prazoPadraoDias" type="number" defaultValue={i?.prazoPadraoDias ?? 3} className={input} /></Field>
           <div className="flex items-end gap-5 md:col-span-3">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="permiteOrcamento" defaultChecked={i?.permiteOrcamento ?? true} /> Permite orçamento</label>
