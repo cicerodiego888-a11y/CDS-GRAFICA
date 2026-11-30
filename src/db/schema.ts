@@ -922,6 +922,76 @@ export const estoqueMovimentos = pgTable("estoque_movimentos", {
   uniqueIndex("estoque_movimentos_compra_item_entrada_idx").on(t.empresaId, t.compraId, t.materialId).where(sql`${t.tipoMovimento} = 'entrada_complementar' AND ${t.compraId} IS NOT NULL AND ${t.materialId} IS NOT NULL`),
 ]);
 
+/** Estoque Gerencial independente (Sprint 5) — fora do ledger fiscal/misto 2F–2J. */
+export const estoqueGerencialSaldos = pgTable("estoque_gerencial_saldos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  grupoCatalogo: text("grupo_catalogo").notNull(),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id").references(() => itens.id),
+  saldo: qtyExata("saldo").notNull().default("0.0000"),
+  saldoReservado: qtyExata("saldo_reservado").notNull().default("0.0000"),
+  custoMedio: qtyExata("custo_medio").notNull().default("0.0000"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+}, (t) => [
+  check("eg_saldos_grupo_ck", sql`${t.grupoCatalogo} IN ('insumo', 'produto_comercial', 'produto_grafico')`),
+  check("eg_saldos_identidade_ck", sql`(
+    (${t.grupoCatalogo} = 'insumo' AND ${t.materialId} IS NOT NULL AND ${t.itemId} IS NULL)
+    OR (${t.grupoCatalogo} IN ('produto_comercial', 'produto_grafico') AND ${t.itemId} IS NOT NULL AND ${t.materialId} IS NULL)
+  )`),
+  check("eg_saldos_valores_ck", sql`${t.saldo} >= 0 AND ${t.saldoReservado} >= 0 AND ${t.saldoReservado} <= ${t.saldo} AND ${t.custoMedio} >= 0`),
+  uniqueIndex("eg_saldos_insumo_unico_idx").on(t.empresaId, t.materialId).where(sql`${t.grupoCatalogo} = 'insumo' AND ${t.materialId} IS NOT NULL`),
+  uniqueIndex("eg_saldos_comercial_unico_idx").on(t.empresaId, t.itemId).where(sql`${t.grupoCatalogo} = 'produto_comercial' AND ${t.itemId} IS NOT NULL`),
+  uniqueIndex("eg_saldos_grafico_unico_idx").on(t.empresaId, t.itemId).where(sql`${t.grupoCatalogo} = 'produto_grafico' AND ${t.itemId} IS NOT NULL`),
+]);
+
+export const estoqueGerencialMovimentos = pgTable("estoque_gerencial_movimentos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  grupoCatalogo: text("grupo_catalogo").notNull(),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id").references(() => itens.id),
+  tipoMovimento: text("tipo_movimento").notNull(),
+  quantidade: qtyExata("quantidade").notNull(),
+  saldoAnterior: qtyExata("saldo_anterior").notNull(),
+  saldoApos: qtyExata("saldo_apos").notNull(),
+  saldoReservadoAnterior: qtyExata("saldo_reservado_anterior").notNull(),
+  saldoReservadoApos: qtyExata("saldo_reservado_apos").notNull(),
+  custoUnitario: qtyExata("custo_unitario"),
+  custoMedioAnterior: qtyExata("custo_medio_anterior"),
+  custoMedioApos: qtyExata("custo_medio_apos"),
+  motivo: text("motivo"),
+  referencia: text("referencia"),
+  origemTipo: text("origem_tipo"),
+  origemId: integer("origem_id"),
+  chaveIdempotencia: text("chave_idempotencia").notNull(),
+  payloadCanonico: text("payload_canonico").notNull(),
+  usuarioId: integer("usuario_id").notNull().references(() => usuarios.id),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  check("eg_mov_grupo_ck", sql`${t.grupoCatalogo} IN ('insumo', 'produto_comercial', 'produto_grafico')`),
+  check("eg_mov_identidade_ck", sql`(
+    (${t.grupoCatalogo} = 'insumo' AND ${t.materialId} IS NOT NULL AND ${t.itemId} IS NULL)
+    OR (${t.grupoCatalogo} IN ('produto_comercial', 'produto_grafico') AND ${t.itemId} IS NOT NULL AND ${t.materialId} IS NULL)
+  )`),
+  check("eg_mov_tipo_ck", sql`${t.tipoMovimento} IN (
+    'entrada', 'saida', 'ajuste', 'inventario', 'reserva',
+    'cancelamento_reserva', 'consumo_producao', 'entrada_produto_acabado'
+  )`),
+  check("eg_mov_quantidade_ck", sql`(
+    (${t.tipoMovimento} = 'inventario' AND ${t.quantidade} >= 0)
+    OR (${t.tipoMovimento} <> 'inventario' AND ${t.quantidade} > 0)
+  )`),
+  check("eg_mov_custo_ck", sql`(
+    (${t.custoUnitario} IS NULL OR ${t.custoUnitario} >= 0)
+    AND (${t.custoMedioAnterior} IS NULL OR ${t.custoMedioAnterior} >= 0)
+    AND (${t.custoMedioApos} IS NULL OR ${t.custoMedioApos} >= 0)
+  )`),
+  uniqueIndex("eg_mov_chave_unica_idx").on(t.empresaId, t.chaveIdempotencia),
+  index("eg_mov_empresa_grupo_idx").on(t.empresaId, t.grupoCatalogo, t.criadoEm),
+]);
+
 export const eventosIntegracao = pgTable("eventos_integracao", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull(),

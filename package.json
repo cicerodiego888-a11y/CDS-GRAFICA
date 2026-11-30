@@ -18,7 +18,13 @@
     "test:implantacao": "node --test tests/implantacao-cliente.test.mjs",
     "test:sprint2h": "node --experimental-strip-types --test tests/producao-estoque.test.mjs",
     "test:sprint2j": "node --experimental-strip-types --test tests/estoque-sprint-2j.test.mjs",
-    "test:sprint2k": "node --experimental-strip-types --test tests/estoque-sprint-2k.test.mjs tests/estoque-sprint-2j.test.mjs"
+    "test:sprint2k": "node --experimental-strip-types --test tests/estoque-sprint-2k.test.mjs tests/estoque-sprint-2j.test.mjs",
+    "test:sprint1-areas": "node --test tests/sprint1-areas-menu.test.mjs",
+    "test:sprint2-insumos": "node --experimental-strip-types --test tests/insumos-cadastro.test.mjs tests/insumos-sprint2.test.mjs",
+    "test:sprint3-comerciais": "node --experimental-strip-types --test tests/produtos-comerciais-cadastro.test.mjs tests/produtos-comerciais-sprint3.test.mjs",
+    "test:sprint4-graficos": "node --experimental-strip-types --test tests/produtos-graficos-cadastro.test.mjs tests/produtos-graficos-sprint4.test.mjs",
+    "test:sprint5-gerencial": "node --experimental-strip-types --test tests/estoque-gerencial.test.mjs tests/estoque-gerencial-sprint5.test.mjs",
+    "test:sprint6-insumos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-movimentacao.test.mjs tests/estoque-gerencial-sprint6.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",

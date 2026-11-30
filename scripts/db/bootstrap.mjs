@@ -28,6 +28,11 @@ const requiredColumns = [
   ["movimentacoes_estoque", "item_id"],
   ["movimentacoes_estoque", "origem"],
   ["documentos_entrada_nfe", "xml_sha256"],
+  ["estoque_gerencial_saldos", "grupo_catalogo"],
+  ["estoque_gerencial_saldos", "material_id"],
+  ["estoque_gerencial_saldos", "item_id"],
+  ["estoque_gerencial_movimentos", "grupo_catalogo"],
+  ["estoque_gerencial_movimentos", "chave_idempotencia"],
 ];
 const requiredConstraints = [
   "pagamentos_recebimentos_pedido_fk",
