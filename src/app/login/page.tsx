@@ -1,16 +1,23 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth";
 import { garantirDadosIniciais } from "@/db/seed";
+import { quantidadeEmpresas } from "@/lib/configuracoes-avancadas-servidor";
+import { modoInstalacao } from "@/lib/implantacao-empresa";
 import { entrarAction } from "./actions";
 import { btn, input, label } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
-  await garantirDadosIniciais();
+  const modo = modoInstalacao();
+  if (modo === "demonstracao") await garantirDadosIniciais();
   const s = await getSessao();
   if (s) redirect("/");
   const { erro } = await searchParams;
+  const empresas = await quantidadeEmpresas();
+  const demonstracao = modo === "demonstracao";
+  const instalacaoVazia = !demonstracao && empresas === 0;
 
   return (
     <div className="flex min-h-screen">
@@ -38,28 +45,36 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="w-full max-w-sm">
           <h1 className="text-2xl font-bold text-slate-900">Acessar o sistema</h1>
-          <p className="mt-1 text-sm text-slate-500">Informe suas credenciais para continuar.</p>
+          <p className="mt-1 text-sm text-slate-500">{instalacaoVazia ? "Esta instalação ainda não tem empresa. O cadastro real fica no Centro de Configurações." : "Informe suas credenciais para continuar."}</p>
           {erro && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{erro}</div>}
-          <form action={entrarAction} className="mt-6 space-y-4">
-            <div>
-              <label className={label}>E-mail</label>
-              <input name="email" type="email" required defaultValue="admin@cdsgrafica.com.br" className={input} />
+          {instalacaoVazia && (
+            <Link href="/configuracoes-avancadas" className={`${btn.primary} mt-6 w-full`}>Cadastrar a empresa</Link>
+          )}
+          {!instalacaoVazia && (
+            <form action={entrarAction} className="mt-6 space-y-4">
+              <div>
+                <label className={label}>E-mail</label>
+                <input name="email" type="email" required defaultValue={demonstracao ? "admin@cdsgrafica.com.br" : undefined} className={input} />
+              </div>
+              <div>
+                <label className={label}>Senha</label>
+                <input name="senha" type="password" required defaultValue={demonstracao ? "admin123" : undefined} className={input} />
+              </div>
+              <button className={`${btn.primary} w-full`}>Entrar</button>
+            </form>
+          )}
+          {demonstracao && (
+            <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              <p className="font-semibold">Modo demonstração (senha: admin123)</p>
+              <ul className="mt-2 space-y-1">
+                <li>superadmin@cdsgrafica.com.br — Super Administrador</li>
+                <li>admin@cdsgrafica.com.br — Administrador</li>
+                <li>comercial@cdsgrafica.com.br — Comercial</li>
+                <li>producao@cdsgrafica.com.br — Produção</li>
+                <li>financeiro@cdsgrafica.com.br — Financeiro</li>
+              </ul>
             </div>
-            <div>
-              <label className={label}>Senha</label>
-              <input name="senha" type="password" required defaultValue="admin123" className={input} />
-            </div>
-            <button className={`${btn.primary} w-full`}>Entrar</button>
-          </form>
-          <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-            <p className="font-semibold text-slate-700">Usuários de demonstração (senha: admin123)</p>
-            <ul className="mt-2 space-y-1">
-              <li>admin@cdsgrafica.com.br — Administrador</li>
-              <li>comercial@cdsgrafica.com.br — Comercial</li>
-              <li>producao@cdsgrafica.com.br — Produção</li>
-              <li>financeiro@cdsgrafica.com.br — Financeiro</li>
-            </ul>
-          </div>
+          )}
         </div>
       </div>
     </div>

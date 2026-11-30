@@ -7,6 +7,7 @@ import {
   movimentacoesEstoque, movimentosCaixa, orcamentoAprovacoes, orcamentoItens, orcamentos, ordensProducao, pedidoHistorico, pedidoItens, pedidos, usuarios,
 } from "@/db/schema";
 import { hashSenha } from "@/lib/auth";
+import { deveExecutarSeedDemonstracao, modoInstalacao } from "@/lib/implantacao-empresa";
 import { addDiasISO, ETAPAS_PRODUCAO_PADRAO, FORMAS_PAGAMENTO_PADRAO, SETORES_PADRAO } from "@/lib/utils";
 import { calcularPreco } from "@/lib/pricing";
 
@@ -19,7 +20,7 @@ export function garantirDadosIniciais() {
 
 async function seed() {
   const [{ c }] = await db.select({ c: count() }).from(empresas);
-  if (Number(c) > 0) return;
+  if (!deveExecutarSeedDemonstracao(modoInstalacao(), Number(c))) return;
 
   const [emp] = await db.insert(empresas).values({
     razaoSocial: "CDS Gráfica Demonstração LTDA", nomeFantasia: "Gráfica Impressão Viva", cnpj: "11222333000181", inscricaoEstadual: "123456789", inscricaoMunicipal: "98765",
@@ -31,12 +32,13 @@ async function seed() {
   const E = emp.id;
   const senha = hashSenha("admin123");
   const us = await db.insert(usuarios).values([
+    { empresaId: E, nome: "Super Admin Demonstração", email: "superadmin@cdsgrafica.com.br", senhaHash: senha, perfil: "super_admin" },
     { empresaId: E, nome: "Administrador", email: "admin@cdsgrafica.com.br", senhaHash: senha, perfil: "admin" },
     { empresaId: E, nome: "Carla Vendas", email: "comercial@cdsgrafica.com.br", senhaHash: senha, perfil: "comercial" },
     { empresaId: E, nome: "Paulo Produção", email: "producao@cdsgrafica.com.br", senhaHash: senha, perfil: "producao", setor: "Impressão" },
     { empresaId: E, nome: "Fernanda Financeiro", email: "financeiro@cdsgrafica.com.br", senhaHash: senha, perfil: "financeiro" },
   ]).returning();
-  const [admin, carla, paulo, fernanda] = us;
+  const [, admin, carla, paulo, fernanda] = us;
 
   const cls = await db.insert(clientes).values([
     { empresaId: E, tipoPessoa: "PJ", nome: "Padaria Pão Dourado LTDA", nomeFantasia: "Pão Dourado", documento: "12345678000195", whatsapp: "11999990001", email: "compras@paodourado.com.br", endereco: "Rua das Flores", numero: "120", bairro: "Centro", cidade: "São Paulo", uf: "SP", cep: "01001-000", limiteCredito: 3000 },

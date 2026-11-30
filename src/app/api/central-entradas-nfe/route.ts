@@ -4,7 +4,7 @@ import { empresas } from "@/db/schema";
 import { temPermissaoCentralEntradas } from "@/lib/central-entradas-permissions";
 import { listarDocumentosEntradaNfe, registrarDocumentoEntradaNfe } from "@/lib/central-entradas-nfe";
 import { getSessao } from "@/lib/auth";
-import { MAX_NFE_XML_BYTES, NfeXmlValidationError, validarXmlNfe } from "@/lib/nfe-xml";
+import { MAX_NFE_XML_BYTES, NfeXmlValidationError, validarXmlNfeComItens } from "@/lib/nfe-xml";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
   }
   let dados;
   try {
-    dados = validarXmlNfe(xmlOriginal, empresa.cnpj);
+    dados = validarXmlNfeComItens(xmlOriginal, empresa.cnpj);
   } catch (error) {
     if (error instanceof NfeXmlValidationError) {
       return jsonResponse({ erro: error.message }, 422);
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
     usuarioId: sessao.usuario.id,
     xmlOriginal,
     dados,
+    itens: dados.itens,
   });
   if (resultado.resultado === "conflito") {
     return jsonResponse({ erro: "A chave de acesso já existe com conteúdo diferente." }, 409);

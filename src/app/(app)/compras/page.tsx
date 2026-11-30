@@ -37,7 +37,18 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
                   <td className="px-4 py-2 text-sm font-medium">{fmtMoeda(c.total)}</td>
                   <td className="px-4 py-2"><Badge cor={STATUS[c.status]}>{c.status}</Badge></td>
                   <td className="px-4 py-2 text-xs">{fmtDataHora(c.criadoEm)}</td>
-                  <td className="px-4 py-2 text-right">{podeReceber && c.status !== "recebida" && c.status !== "cancelada" && <form action={receberCompraAction}><input type="hidden" name="id" value={c.id} /><button className={btn.smallPrimary}>Receber</button></form>}</td>
+                  <td className="px-4 py-2 text-right">{podeReceber && c.status !== "recebida" && c.status !== "cancelada" && (
+                    <form action={receberCompraAction} className="flex flex-col items-end gap-1">
+                      <input type="hidden" name="id" value={c.id} />
+                      <input type="hidden" name="chaveIdempotencia" value={`compra:${c.id}:receber`} />
+                      <select name="contexto" required className={input}>
+                        <option value="">Contexto</option>
+                        <option value="fiscal">Fiscal</option>
+                        <option value="gerencial">Gerencial</option>
+                      </select>
+                      <button className={btn.smallPrimary}>Receber</button>
+                    </form>
+                  )}</td>
                 </tr>
               ))}
             </Tabela>

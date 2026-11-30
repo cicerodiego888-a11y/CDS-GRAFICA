@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { usuarios } from "@/db/schema";
 import { exigirPermissao, exigirSessao, hashSenha, MODULOS_PERMISSAO, PERFIS, verificarSenha } from "@/lib/auth";
+import { perfilAtribuivelNoCadastroDeUsuarios, podeAlterarUsuarioExistente } from "@/lib/implantacao-empresa";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErro, str } from "@/lib/utils";
 
@@ -16,11 +17,16 @@ export async function salvarUsuarioAction(fd: FormData) {
     const email = str(fd.get("email"))?.toLowerCase();
     const perfil = str(fd.get("perfil")) ?? "operador";
     if (!nome || !email) throw new Error("Nome e e-mail são obrigatórios.");
-    if (!PERFIS[perfil]) throw new Error("Perfil inválido.");
+    if (!PERFIS[perfil] || !perfilAtribuivelNoCadastroDeUsuarios(perfil)) {
+      throw new Error("O perfil Super Administrador não pode ser atribuído por esta tela.");
+    }
     const extras: string[] = [];
     for (const [mod, acoes] of Object.entries(MODULOS_PERMISSAO)) for (const a of acoes) if (fd.get(`perm:${mod}.${a}`) === "on") extras.push(`${mod}.${a}`);
     const senha = str(fd.get("senha"));
     if (id) {
+      const [atual] = await db.select().from(usuarios).where(and(eq(usuarios.id, id), eq(usuarios.empresaId, s.empresa.id)));
+      if (!atual) throw new Error("Usuário não encontrado.");
+      if (!podeAlterarUsuarioExistente(atual.perfil)) throw new Error("Acesso negado. Apenas Super Administrador.");
       await db.update(usuarios).set({ nome, email, perfil, setor: str(fd.get("setor")), permissoes: extras, ...(senha ? { senhaHash: hashSenha(senha) } : {}) }).where(and(eq(usuarios.id, id), eq(usuarios.empresaId, s.empresa.id)));
     } else {
       if (!senha || senha.length < 6) throw new Error("Senha inicial com ao menos 6 caracteres.");
@@ -39,6 +45,8 @@ export async function alternarUsuarioAction(fd: FormData) {
     const s = await exigirPermissao("usuarios.gerenciar");
     if (id === s.usuario.id) throw new Error("Você não pode bloquear o próprio acesso.");
     const [u] = await db.select().from(usuarios).where(and(eq(usuarios.id, id), eq(usuarios.empresaId, s.empresa.id)));
+    if (!u) throw new Error("Usuário não encontrado.");
+    if (!podeAlterarUsuarioExistente(u.perfil)) throw new Error("Acesso negado. Apenas Super Administrador.");
     if (u) {
       await db.update(usuarios).set({ ativo: !u.ativo }).where(eq(usuarios.id, id));
       await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "usuario", entidadeId: id, acao: u.ativo ? "bloquear" : "ativar" });

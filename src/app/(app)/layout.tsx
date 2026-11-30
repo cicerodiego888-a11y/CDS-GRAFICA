@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       caixa="Não identificado"
     >
       <div className="flex min-h-screen">
-        <Sidebar permissoes={sessao.usuario.permissoes} empresa={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial} />
+        <Sidebar permissoes={sessao.usuario.permissoes} perfil={sessao.usuario.perfil} empresa={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
             <form action="/pesquisa" className="flex items-center gap-2">

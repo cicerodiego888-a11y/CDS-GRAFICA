@@ -3,11 +3,30 @@
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { compraItens, compras, contasPagar, fornecedores, itens, materiais, movimentacoesEstoque } from "@/db/schema";
-import { exigirPermissao } from "@/lib/auth";
+import { compraItens, compras, fornecedores, itens, materiais, movimentacoesEstoque } from "@/db/schema";
+import { exigirPermissao, temPermissao, type Sessao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
-import { addDiasISO, mensagemErro, num, str } from "@/lib/utils";
+import { receberCompraMateriais } from "@/lib/compra-estoque";
+import { repositorioCompraTx } from "@/lib/compra-estoque-tx";
+import {
+  ajustarMateriaPrima,
+  entrarMateriaPrimaComplementar,
+  inventariarMateriaPrima,
+  sairMateriaPrima,
+} from "@/lib/estoque-operacao";
+import { repositorioEstoqueTx } from "@/lib/estoque-operacao-tx";
 import { movimentarEstoquePapelaria, type RepositorioEstoquePapelaria } from "@/lib/estoque-papelaria";
+import { addDiasISO, mensagemErro, num, str } from "@/lib/utils";
+
+function sessaoEstoque(s: Sessao) {
+  return { usuarioId: s.usuario.id, empresaId: s.empresa.id, permissoes: s.usuario.permissoes };
+}
+
+function quantidadeInformada(fd: FormData) {
+  const valor = str(fd.get("quantidade"));
+  if (!valor) throw new Error("Informe a quantidade.");
+  return valor;
+}
 
 export async function movimentarEstoquePapelariaAction(fd: FormData) {
   try {
@@ -124,28 +143,96 @@ export async function movimentarEstoqueAction(fd: FormData) {
     const s = await exigirPermissao("estoque.movimentar");
     const materialId = Number(fd.get("materialId"));
     const tipo = String(fd.get("tipo"));
-    const qtdInformada = num(fd.get("quantidade"));
-    const custo = num(fd.get("custoUnitario"));
-    if (!materialId || qtdInformada <= 0) throw new Error("Informe material e quantidade válida.");
-    if (tipo === "ajuste" && !(await exigirPermissao("estoque.ajustar"))) throw new Error("Sem permissão para ajuste.");
+    const quantidade = quantidadeInformada(fd);
+    const custo = str(fd.get("custoUnitario"));
+    const contexto = fd.get("contexto");
+    const chaveIdempotencia = str(fd.get("chaveIdempotencia")) ?? "";
+    const observacao = str(fd.get("observacao"));
+    if (!materialId) throw new Error("Informe o material.");
+    if (tipo === "ajuste" || tipo === "inventario") await exigirPermissao("estoque.ajustar");
+
     await db.transaction(async (tx) => {
-      const [m] = await tx.select().from(materiais).where(and(eq(materiais.id, materialId), eq(materiais.empresaId, s.empresa.id)));
+      const [m] = await tx.select({
+        id: materiais.id,
+        nome: materiais.nome,
+        unidade: materiais.unidade,
+        estoqueMinimo: materiais.estoqueMinimo,
+      }).from(materiais).where(and(eq(materiais.id, materialId), eq(materiais.empresaId, s.empresa.id)));
       if (!m) throw new Error("Material inválido.");
-      let delta = qtdInformada;
-      if (["saida", "perda"].includes(tipo)) delta = -qtdInformada;
-      if (tipo === "inventario") delta = qtdInformada - (m.saldo ?? 0);
-      if (tipo === "ajuste") delta = num(fd.get("sinal"), 1) < 0 ? -qtdInformada : qtdInformada;
-      const novoSaldo = (m.saldo ?? 0) + delta;
-      // custo médio ponderado nas entradas
-      let custoMedio = m.custoMedio ?? 0;
-      if (tipo === "entrada" && custo > 0) {
-        const base = Math.max(m.saldo ?? 0, 0);
-        custoMedio = base + qtdInformada > 0 ? (base * custoMedio + qtdInformada * custo) / (base + qtdInformada) : custo;
+
+      const repo = repositorioEstoqueTx(tx);
+      const sessao = sessaoEstoque(s);
+      let saldoApos: string;
+      let tipoAuditoria = tipo;
+
+      if (tipo === "entrada") {
+        const resultado = await entrarMateriaPrimaComplementar(repo, sessao, {
+          contexto,
+          materialId,
+          quantidade,
+          custoUnitario: custo ?? "0",
+          chaveIdempotencia,
+          motivo: observacao ?? "Entrada manual",
+          referencia: "movimentacao_manual",
+        });
+        saldoApos = resultado.saldo?.saldo ?? resultado.movimento.saldoApos;
+      } else if (tipo === "saida" || tipo === "perda") {
+        const resultado = await sairMateriaPrima(repo, sessao, {
+          contexto,
+          materialId,
+          quantidade,
+          chaveIdempotencia,
+          motivo: observacao ?? (tipo === "perda" ? "Perda manual" : "Saída manual"),
+          referencia: tipo === "perda" ? "perda_manual" : "saida_manual",
+        });
+        saldoApos = resultado.saldo?.saldo ?? resultado.movimento.saldoApos;
+      } else if (tipo === "ajuste") {
+        const sinalBruto = String(fd.get("sinal") ?? "1");
+        const sinal = sinalBruto === "-1" || sinalBruto === "negativo" ? "negativo" as const : "positivo" as const;
+        const resultado = await ajustarMateriaPrima(repo, sessao, {
+          contexto,
+          materialId,
+          quantidade,
+          sinal,
+          chaveIdempotencia,
+          motivo: observacao ?? "Ajuste manual",
+          custoUnitario: sinal === "positivo" ? (custo ?? undefined) : undefined,
+          referencia: "ajuste_manual",
+        });
+        saldoApos = resultado.saldo?.saldo ?? resultado.movimento.saldoApos;
+        tipoAuditoria = `ajuste_${sinal}`;
+      } else if (tipo === "inventario") {
+        const resultado = await inventariarMateriaPrima(repo, sessao, {
+          contexto,
+          materialId,
+          contagem: quantidade,
+          chaveIdempotencia,
+          motivo: observacao ?? "Inventário",
+          custoUnitario: custo ?? undefined,
+          referencia: "inventario_manual",
+        });
+        saldoApos = resultado.saldo?.saldo ?? resultado.movimento.saldoApos;
+      } else {
+        throw new Error("Tipo de movimentação inválido.");
       }
-      await tx.update(materiais).set({ saldo: novoSaldo, custoMedio }).where(eq(materiais.id, m.id));
-      await tx.insert(movimentacoesEstoque).values({ empresaId: s.empresa.id, materialId: m.id, tipo, quantidade: delta, custoUnitario: custo || custoMedio, saldoApos: novoSaldo, observacao: str(fd.get("observacao")), usuarioId: s.usuario.id });
-      if (novoSaldo < (m.estoqueMinimo ?? 0)) await notificar({ empresaId: s.empresa.id, tipo: "estoque_minimo", titulo: `Estoque mínimo: ${m.nome}`, mensagem: `Saldo ${novoSaldo.toFixed(2)} ${m.unidade}`, link: "/estoque" }, tx);
-      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "material", entidadeId: m.id, acao: `mov_${tipo}`, dados: { delta, novoSaldo } }, tx);
+
+      if (m.estoqueMinimo != null && Number(saldoApos) < m.estoqueMinimo) {
+        await notificar({
+          empresaId: s.empresa.id,
+          tipo: "estoque_minimo",
+          titulo: `Estoque mínimo: ${m.nome}`,
+          mensagem: `Saldo operacional ${saldoApos} ${m.unidade}`,
+          link: "/estoque",
+        }, tx);
+      }
+      await registrarAuditoria({
+        empresaId: s.empresa.id,
+        usuarioId: s.usuario.id,
+        entidade: "material",
+        entidadeId: m.id,
+        acao: `mov_${tipoAuditoria}`,
+        dados: { quantidade, saldoApos, contexto },
+      }, tx);
     });
   } catch (e) {
     redirect(`/estoque?erro=${encodeURIComponent(mensagemErro(e))}`);
@@ -197,24 +284,17 @@ export async function receberCompraAction(fd: FormData) {
   const id = Number(fd.get("id"));
   try {
     const s = await exigirPermissao("compras.receber");
+    if (!temPermissao(s, "estoque.movimentar")) throw new Error("Sem permissão: estoque.movimentar");
+    const contexto = fd.get("contexto");
+    const chaveIdempotencia = str(fd.get("chaveIdempotencia")) ?? `compra:${id}:receber`;
     await db.transaction(async (tx) => {
-      const [cp] = await tx.select().from(compras).where(and(eq(compras.id, id), eq(compras.empresaId, s.empresa.id)));
-      if (!cp) throw new Error("Compra não encontrada.");
-      if (cp.status === "recebida") throw new Error("Compra já recebida.");
-      const its = await tx.select().from(compraItens).where(eq(compraItens.compraId, id));
-      for (const it of its) {
-        const [m] = await tx.select().from(materiais).where(eq(materiais.id, it.materialId));
-        if (!m) continue;
-        const base = Math.max(m.saldo ?? 0, 0);
-        const custoMedio = base + it.quantidade > 0 ? (base * (m.custoMedio ?? 0) + it.quantidade * it.custoUnitario) / (base + it.quantidade) : it.custoUnitario;
-        const novo = (m.saldo ?? 0) + it.quantidade;
-        await tx.update(materiais).set({ saldo: novo, custoMedio }).where(eq(materiais.id, m.id));
-        await tx.insert(movimentacoesEstoque).values({ empresaId: s.empresa.id, materialId: m.id, tipo: "entrada", quantidade: it.quantidade, custoUnitario: it.custoUnitario, saldoApos: novo, compraId: id, observacao: `Recebimento compra #${id}`, usuarioId: s.usuario.id });
-      }
-      await tx.update(compras).set({ status: "recebida", recebidaEm: new Date() }).where(eq(compras.id, id));
-      // Conta a pagar gerada no recebimento
-      await tx.insert(contasPagar).values({ empresaId: s.empresa.id, fornecedorId: cp.fornecedorId, compraId: id, descricao: `Compra #${id}`, categoria: "compra", valor: cp.total, vencimento: addDiasISO(28) });
-      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "compra", entidadeId: id, acao: "receber" }, tx);
+      await receberCompraMateriais(repositorioCompraTx(tx), repositorioEstoqueTx(tx), sessaoEstoque(s), {
+        compraId: id,
+        contexto,
+        chaveIdempotencia,
+        vencimento: addDiasISO(28),
+      });
+      await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "compra", entidadeId: id, acao: "receber", dados: { contexto } }, tx);
     });
   } catch (e) {
     redirect(`/compras?erro=${encodeURIComponent(mensagemErro(e))}`);

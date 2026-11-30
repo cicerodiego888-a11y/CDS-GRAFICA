@@ -11,7 +11,14 @@
     "db:bootstrap": "node scripts/db/bootstrap.mjs --apply",
     "db:check": "node scripts/db/bootstrap.mjs --check",
     "test:db:bootstrap": "node --test tests/db-bootstrap.test.mjs",
-    "test:pap03a:http": "node --test tests/central-entradas-nfe-http.test.mjs"
+    "test:pap03a:http": "node --test tests/central-entradas-nfe-http.test.mjs",
+    "test:pap03b": "node --experimental-strip-types --test tests/central-entradas-nfe.test.mjs tests/central-entradas-nfe-postgres.test.mjs tests/central-entradas-nfe-pap03b-postgres.test.mjs",
+    "test:pap03b:correcoes": "node --test tests/pap03b-correcoes-estruturais.test.mjs tests/central-entradas-nfe.test.mjs",
+    "test:sprint2f": "node --experimental-strip-types --test tests/estoque-sprint-2f.test.mjs",
+    "test:implantacao": "node --test tests/implantacao-cliente.test.mjs",
+    "test:sprint2h": "node --experimental-strip-types --test tests/producao-estoque.test.mjs",
+    "test:sprint2j": "node --experimental-strip-types --test tests/estoque-sprint-2j.test.mjs",
+    "test:sprint2k": "node --experimental-strip-types --test tests/estoque-sprint-2k.test.mjs tests/estoque-sprint-2j.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",

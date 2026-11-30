@@ -23,7 +23,7 @@ const MENU: { href: string; nome: string; icone: string; permissao: string }[] =
   { href: "/integracoes", nome: "Integrações", icone: "🔗", permissao: "integracoes.visualizar" },
 ];
 
-export function Sidebar({ permissoes, empresa }: { permissoes: string[]; empresa: string }) {
+export function Sidebar({ permissoes, empresa, perfil }: { permissoes: string[]; empresa: string; perfil: string }) {
   const pathname = usePathname();
   return (
     <aside className="flex w-64 shrink-0 flex-col bg-slate-900 text-slate-200">
@@ -53,6 +53,15 @@ export function Sidebar({ permissoes, empresa }: { permissoes: string[]; empresa
             </Link>
           );
         })}
+        {perfil === "super_admin" && (
+          <Link
+            href="/configuracoes-avancadas"
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${pathname.startsWith("/configuracoes-avancadas") ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`}
+          >
+            <span className="w-5 text-center text-base">▣</span>
+            <span>Centro de Configurações</span>
+          </Link>
+        )}
       </nav>
     </aside>
   );

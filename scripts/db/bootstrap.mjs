@@ -247,9 +247,43 @@ async function run() {
     if (tables.size > 0) {
       const issues = await schemaIssues(client, schema, expectedTables);
       if (issues.length === 0) {
-        console.log(`Schema ${schema}: instalacao legada completa reconhecida; sem journal e sem alteracoes.`);
-        await client.query(mode === "apply" ? "COMMIT" : "ROLLBACK");
+        if (mode === "check") {
+          console.log(`Schema ${schema}: instalacao legada completa reconhecida; sem journal e sem alteracoes.`);
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+          return;
+        }
+        const pap03bMigrations = migrations.filter((migration) =>
+          migration.name.startsWith("0009_") || migration.name.startsWith("0010_"));
+        if (!pap03bMigrations.some((migration) => migration.name.startsWith("0009_"))) {
+          throw new Error("Migration PAP-03B 0009 nao encontrada.");
+        }
+        if (!pap03bMigrations.some((migration) => migration.name.startsWith("0010_"))) {
+          throw new Error("Migration PAP-03B-COR 0010 nao encontrada.");
+        }
+        for (const migration of pap03bMigrations) await client.query(migration.sql);
+        const pap03bTables = await schemaTables(client, schema);
+        if (!["documentos_entrada_nfe_itens", "documentos_entrada_nfe_revisoes", "documentos_entrada_nfe_revisao_historico"]
+          .every((name) => pap03bTables.has(name))) {
+          throw new Error("Validacao PAP-03B falhou; transacao sera revertida.");
+        }
+        await client.query(
+          `CREATE TABLE ${quoteIdentifier(schema)}.${quoteIdentifier(journalTable)} (
+            migration_name text PRIMARY KEY,
+            sha256 text NOT NULL,
+            applied_at timestamptz NOT NULL DEFAULT now()
+          )`,
+        );
+        for (const migration of migrations) {
+          await client.query(
+            `INSERT INTO ${quoteIdentifier(schema)}.${quoteIdentifier(journalTable)} (migration_name, sha256)
+             VALUES ($1, $2)`,
+            [migration.name, migration.checksum],
+          );
+        }
+        await client.query("COMMIT");
         transactionOpen = false;
+        console.log(`Schema ${schema}: instalacao legada reconhecida; PAP-03B 0009 aplicada sem alterar dados.`);
         return;
       }
       throw new Error(`Schema ${schema} contem objetos sem journal e nao corresponde a instalacao completa (${issues.join(", ")}); bootstrap recusado.`);

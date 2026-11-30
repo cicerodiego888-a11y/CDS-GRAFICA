@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
-import { documentosEntradaNfe } from "@/db/schema";
+import { documentosEntradaNfe, documentosEntradaNfeItens, documentosEntradaNfeRevisoes, documentosEntradaNfeRevisaoHistorico } from "@/db/schema";
 import { registrarAuditoria } from "@/lib/audit";
-import type { NfeXmlValidado } from "@/lib/nfe-xml";
+import type { NfeItemValidado, NfeXmlValidado } from "@/lib/nfe-xml";
 
 export type DocumentoEntradaResumo = {
   id: number;
+  empresaId: number;
   chaveAcesso: string;
   cnpjEmitente: string;
   cnpjDestinatario: string;
@@ -25,12 +26,14 @@ type RegistrarDocumentoInput = {
   usuarioId: number;
   xmlOriginal: string;
   dados: NfeXmlValidado;
+  itens?: NfeItemValidado[];
 };
 
 export async function registrarDocumentoEntradaNfe(input: RegistrarDocumentoInput) {
   const xmlSha256 = createHash("sha256").update(input.xmlOriginal, "utf8").digest("hex");
   return db.transaction(async (tx) => {
     const [inserido] = await tx.insert(documentosEntradaNfe).values({
+      empresaId: input.empresaId,
       chaveAcesso: input.dados.chaveAcesso,
       cnpjEmitente: input.dados.cnpjEmitente,
       cnpjDestinatario: input.dados.cnpjDestinatario,
@@ -47,6 +50,42 @@ export async function registrarDocumentoEntradaNfe(input: RegistrarDocumentoInpu
     }).onConflictDoNothing({ target: documentosEntradaNfe.chaveAcesso }).returning({ id: documentosEntradaNfe.id });
 
     if (inserido) {
+      if (input.itens?.length) {
+        await tx.insert(documentosEntradaNfeItens).values(input.itens.map((item) => ({
+          empresaId: input.empresaId,
+          documentoId: inserido.id,
+          numeroItem: item.numeroItem,
+          codigoFornecedor: item.codigoFornecedor,
+          gtin: item.gtin,
+          descricao: item.descricao,
+          ncm: item.ncm,
+          unidadeComercial: item.unidadeComercial,
+          unidadeTributavel: item.unidadeTributavel,
+          quantidade: item.quantidade,
+          quantidadeTributavel: item.quantidadeTributavel,
+          valorUnitario: item.valorUnitario,
+          valorUnitarioTributavel: item.valorUnitarioTributavel,
+          valorProduto: item.valorProduto,
+          valorDesconto: item.valorDesconto,
+          valorFrete: item.valorFrete,
+          valorSeguro: item.valorSeguro,
+          valorOutrasDespesas: item.valorOutrasDespesas,
+          snapshot: item.snapshot,
+        })));
+        await tx.insert(documentosEntradaNfeRevisoes).values({
+          empresaId: input.empresaId,
+          documentoId: inserido.id,
+          situacao: "em_revisao",
+          iniciadaPor: input.usuarioId,
+        });
+        await tx.insert(documentosEntradaNfeRevisaoHistorico).values({
+          empresaId: input.empresaId,
+          documentoId: inserido.id,
+          usuarioId: input.usuarioId,
+          acao: "revisao_iniciada",
+          dados: { quantidadeItens: input.itens.length },
+        });
+      }
       await registrarAuditoria({
         empresaId: input.empresaId,
         usuarioId: input.usuarioId,
@@ -57,6 +96,7 @@ export async function registrarDocumentoEntradaNfe(input: RegistrarDocumentoInpu
       }, tx);
       const [documento] = await tx.select({
         id: documentosEntradaNfe.id,
+        empresaId: documentosEntradaNfe.empresaId,
         chaveAcesso: documentosEntradaNfe.chaveAcesso,
         cnpjEmitente: documentosEntradaNfe.cnpjEmitente,
         cnpjDestinatario: documentosEntradaNfe.cnpjDestinatario,
@@ -75,6 +115,7 @@ export async function registrarDocumentoEntradaNfe(input: RegistrarDocumentoInpu
 
     const [existente] = await tx.select({
       id: documentosEntradaNfe.id,
+      empresaId: documentosEntradaNfe.empresaId,
       chaveAcesso: documentosEntradaNfe.chaveAcesso,
       cnpjEmitente: documentosEntradaNfe.cnpjEmitente,
       cnpjDestinatario: documentosEntradaNfe.cnpjDestinatario,
@@ -122,11 +163,16 @@ export async function listarDocumentosEntradaNfe(input: {
         ilike(documentosEntradaNfe.numero, `%${input.busca}%`),
       )
     : undefined;
-  const filtro = filtroBusca;
+  const filtro = input.empresaId
+    ? filtroBusca
+      ? and(eq(documentosEntradaNfe.empresaId, input.empresaId), filtroBusca)
+      : eq(documentosEntradaNfe.empresaId, input.empresaId)
+    : filtroBusca;
   return db.transaction(async (tx) => {
     const [documentos, total] = await Promise.all([
       tx.select({
         id: documentosEntradaNfe.id,
+        empresaId: documentosEntradaNfe.empresaId,
         chaveAcesso: documentosEntradaNfe.chaveAcesso,
         cnpjEmitente: documentosEntradaNfe.cnpjEmitente,
         cnpjDestinatario: documentosEntradaNfe.cnpjDestinatario,

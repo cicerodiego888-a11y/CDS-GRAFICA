@@ -10,6 +10,8 @@ import { exigirPermissao, exigirSessao, temPermissao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
 import { calcularPreco } from "@/lib/pricing";
 import { custoPrevistoItem, proximoNumero, recalcularPedido } from "@/lib/comercial";
+import { repositorioEstoqueTx } from "@/lib/estoque-operacao-tx";
+import { liberarReservasDaOrdem } from "@/lib/producao-estoque";
 import { importarPedidoParaVendaPorNumero } from "@/lib/vendas/importacao";
 import { confirmarRecebimento } from "@/lib/pagamentos/importacao";
 import { addDiasISO, ETAPAS_PRODUCAO_PADRAO, mensagemErro, num, str, TRANSICOES_PEDIDO, STATUS_PEDIDO } from "@/lib/utils";
@@ -120,6 +122,10 @@ export async function alterarStatusPedidoAction(fd: FormData) {
       await tx.insert(pedidoHistorico).values({ pedidoId, usuarioId: s.usuario.id, tipo: novo === "cancelado" ? "cancelamento" : "status", statusAnterior: p.status, statusNovo: novo, descricao: motivo ?? `Status alterado por ${s.usuario.nome}` });
       if (novo === "cancelado") {
         await tx.update(contasReceber).set({ status: "cancelado" }).where(and(eq(contasReceber.pedidoId, pedidoId), eq(contasReceber.status, "aberto")));
+        const ordens = await tx.select({ id: ordensProducao.id }).from(ordensProducao).where(and(eq(ordensProducao.pedidoId, pedidoId), eq(ordensProducao.empresaId, s.empresa.id)));
+        const repositorio = repositorioEstoqueTx(tx);
+        const sessao = { usuarioId: s.usuario.id, empresaId: s.empresa.id, permissoes: s.usuario.permissoes };
+        for (const ordem of ordens) await liberarReservasDaOrdem(repositorio, sessao, ordem.id);
         await tx.update(ordensProducao).set({ status: "cancelada" }).where(eq(ordensProducao.pedidoId, pedidoId));
       }
       if (novo === "liberado_producao") {

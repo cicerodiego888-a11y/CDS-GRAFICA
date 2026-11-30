@@ -410,6 +410,13 @@ export default async function ProducaoPage({
                                   name="direcao"
                                   value="avancar"
                                 />
+                                {op.status === "fila" && idx === 0 && (
+                                  <select name="contexto" required className="mb-2 w-full rounded-lg border border-slate-200 px-2 py-1 text-xs">
+                                    <option value="">Contexto do estoque</option>
+                                    <option value="fiscal">Fiscal</option>
+                                    <option value="gerencial">Gerencial</option>
+                                  </select>
+                                )}
                                 <button
                                   type="submit"
                                   className="w-full rounded-lg bg-indigo-600 px-2 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"

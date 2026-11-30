@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -42,6 +43,7 @@ export default async function OpDetalhePage({ params, searchParams }: { params: 
           return (
             <form key={e} action={moverEtapaAction}>
               <input type="hidden" name="opId" value={op.id} /><input type="hidden" name="etapa" value={e} /><input type="hidden" name="voltar" value={`/producao/${op.id}`} />
+              {op.status === "fila" && <select name="contexto" required className="mr-1 rounded border px-1 py-0.5 text-xs"><option value="">Contexto</option><option value="fiscal">Fiscal</option><option value="gerencial">Gerencial</option></select>}
               <button disabled={!pode || atual || op.status === "concluida"} className={`rounded-full px-3 py-1 text-xs font-medium ${atual ? "bg-indigo-600 text-white" : passada ? "bg-emerald-100 text-emerald-700" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"} disabled:cursor-default`}>{i + 1}. {e}</button>
             </form>
           );
@@ -62,7 +64,9 @@ export default async function OpDetalhePage({ params, searchParams }: { params: 
             {pode && op.status !== "concluida" && (
               <form action={apontarAction} className="mb-4 grid gap-2 rounded-lg border border-slate-200 p-3 md:grid-cols-6">
                 <input type="hidden" name="opId" value={op.id} />
+                <input type="hidden" name="chaveIdempotencia" value={randomUUID()} />
                 <Field rotulo="Tipo"><select name="tipo" className={input}><option value="inicio">Início</option><option value="termino">Término</option><option value="parcial">Produção parcial</option><option value="perda">Perda</option><option value="retrabalho">Retrabalho</option><option value="parada">Parada</option><option value="observacao">Observação</option></select></Field>
+                <Field rotulo="Contexto da perda"><select name="contexto" className={input}><option value="">—</option><option value="fiscal">Fiscal</option><option value="gerencial">Gerencial</option></select></Field>
                 <Field rotulo="Quantidade"><input name="quantidade" type="number" step="0.01" className={input} /></Field>
                 <Field rotulo="Material (perda)"><select name="materialId" className={input}><option value="">—</option>{mats.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Field>
                 <Field rotulo="Motivo"><input name="motivo" placeholder="Obrigatório p/ perda, retrabalho e parada" className={input} /></Field>

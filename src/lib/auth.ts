@@ -51,6 +51,7 @@ export const TODAS_PERMISSOES = Object.entries(MODULOS_PERMISSAO).flatMap(([m, a
 );
 
 export const PERFIS: Record<string, { nome: string; permissoes: string[] }> = {
+  super_admin: { nome: "Super Administrador", permissoes: TODAS_PERMISSOES },
   admin: { nome: "Administrador", permissoes: TODAS_PERMISSOES },
   gerente: {
     nome: "Gerente",

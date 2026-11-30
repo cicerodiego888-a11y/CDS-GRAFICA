@@ -62,7 +62,7 @@ function createNfeXml({ issuer, recipient, number }) {
   const numericCode = randomInt(0, 100_000_000).toString().padStart(8, "0");
   const base = `35${emission.slice(2, 4)}${emission.slice(5, 7)}${issuer}55${series.padStart(3, "0")}${number.padStart(9, "0")}1${numericCode}`;
   const accessKey = `${base}${accessKeyDigit(base)}`;
-  const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${accessKey}" versao="4.00"><ide><nNF>${number}</nNF><serie>${series}</serie><dhEmi>${emission}</dhEmi></ide><emit><CNPJ>${issuer}</CNPJ></emit><dest><CNPJ>${recipient}</CNPJ></dest><total><ICMSTot><vNF>123.45</vNF></ICMSTot></total></infNFe></NFe>`;
+  const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${accessKey}" versao="4.00"><ide><nNF>${number}</nNF><serie>${series}</serie><dhEmi>${emission}</dhEmi></ide><emit><CNPJ>${issuer}</CNPJ></emit><dest><CNPJ>${recipient}</CNPJ></dest><det nItem="1"><prod><cProd>PAP03B-HTTP-001</cProd><cEAN>SEM GTIN</cEAN><xProd>Item de Homologacao PAP-03B</xProd><NCM>48025610</NCM><uCom>un</uCom><qCom>2.0000</qCom><vUnCom>61.7250</vUnCom><vProd>123.45</vProd><vDesc>0.00</vDesc><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vOutro>0.00</vOutro></prod></det><total><ICMSTot><vNF>123.45</vNF><vProd>123.45</vProd><vDesc>0.00</vDesc></ICMSTot></total></infNFe></NFe>`;
   const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${nfe}<protNFe versao="4.00"><infProt><chNFe>${accessKey}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>`;
   return { accessKey, xml };
 }

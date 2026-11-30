@@ -1,11 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { apontamentosProducao, fichaTecnica, materiais, movimentacoesEstoque, ordensProducao, pedidoHistorico, pedidoItens, pedidos } from "@/db/schema";
-import { exigirPermissao, exigirSessao } from "@/lib/auth";
+import { apontamentosProducao, ordensProducao, pedidoHistorico, pedidos } from "@/db/schema";
+import { exigirPermissao, exigirSessao, type Sessao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
+import { repositorioEstoqueTx } from "@/lib/estoque-operacao-tx";
+import { agregarNecessidades, consumirReservasDaOrdem, registrarPerdaProducao, reservarMateriaisDaOrdem, type LinhaFichaProducao } from "@/lib/producao-estoque";
 import { ETAPAS_PRODUCAO_PADRAO, mensagemErro, num, str } from "@/lib/utils";
 
 async function opDaEmpresa(id: number, empresaId: number) {
@@ -25,23 +27,32 @@ function statusPedidoPorEtapa(etapa: string, etapas: string[], concluida: boolea
   return "em_producao";
 }
 
-/** Consumo previsto de materiais via ficha técnica — ocorre uma única vez, ao iniciar a produção. */
-async function consumirMateriais(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], op: typeof ordensProducao.$inferSelect, usuarioId: number) {
-  const its = await tx.select().from(pedidoItens).where(eq(pedidoItens.pedidoId, op.pedidoId));
-  const faltas: string[] = [];
-  for (const it of its) {
-    const ficha = await tx.select({ f: fichaTecnica, m: materiais }).from(fichaTecnica).innerJoin(materiais, eq(fichaTecnica.materialId, materiais.id)).where(eq(fichaTecnica.itemId, it.itemId));
-    const area = (it.largura ?? 0) * (it.altura ?? 0);
-    const fator = area > 0 ? area : 1;
-    for (const { f, m } of ficha) {
-      const qtd = f.quantidade * fator * (1 + (f.perdaPercentual ?? 0) / 100) * it.quantidade;
-      const novoSaldo = (m.saldo ?? 0) - qtd;
-      await tx.update(materiais).set({ saldo: novoSaldo }).where(eq(materiais.id, m.id));
-      await tx.insert(movimentacoesEstoque).values({ empresaId: op.empresaId, materialId: m.id, tipo: "consumo_producao", quantidade: -qtd, custoUnitario: m.custoMedio ?? 0, saldoApos: novoSaldo, pedidoId: op.pedidoId, observacao: `OP #${op.numero} — ${it.descricao}`, usuarioId });
-      if (novoSaldo < (m.estoqueMinimo ?? 0)) faltas.push(m.nome);
-    }
-  }
-  if (faltas.length) await notificar({ empresaId: op.empresaId, tipo: "estoque_minimo", titulo: "Materiais abaixo do estoque mínimo", mensagem: faltas.join(", "), link: "/estoque" }, tx);
+function sessaoEstoque(s: Sessao) {
+  return { usuarioId: s.usuario.id, empresaId: s.empresa.id, permissoes: s.usuario.permissoes };
+}
+
+async function necessidadesDaOrdem(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], op: typeof ordensProducao.$inferSelect) {
+  const consulta = await tx.execute(sql`
+    SELECT m.id AS material_id,
+           ft.quantidade::text AS quantidade_ficha,
+           COALESCE(ft.perda_percentual, 0)::text AS perda_percentual,
+           pi.quantidade::text AS quantidade_item,
+           pi.largura::text AS largura,
+           pi.altura::text AS altura
+    FROM pedido_itens pi
+    JOIN ficha_tecnica ft ON ft.item_id = pi.item_id
+    JOIN materiais m ON m.id = ft.material_id
+    WHERE pi.pedido_id = ${op.pedidoId} AND m.empresa_id = ${op.empresaId}
+  `);
+  const linhas = (consulta.rows as Array<Record<string, string | number | null>>).map((linha): LinhaFichaProducao => ({
+    materialId: Number(linha.material_id),
+    quantidadeFicha: String(linha.quantidade_ficha),
+    perdaPercentual: String(linha.perda_percentual),
+    quantidadeItem: String(linha.quantidade_item),
+    largura: linha.largura == null ? null : String(linha.largura),
+    altura: linha.altura == null ? null : String(linha.altura),
+  }));
+  return agregarNecessidades(linhas);
 }
 
 export async function moverEtapaAction(fd: FormData) {
@@ -64,10 +75,17 @@ export async function moverEtapaAction(fd: FormData) {
     await db.transaction(async (tx) => {
       await tx.update(ordensProducao).set({ etapaAtual: nova, status: ultima ? "concluida" : "em_andamento", iniciadaEm: op.iniciadaEm ?? new Date(), concluidaEm: ultima ? new Date() : null, responsavelId: op.responsavelId ?? s.usuario.id }).where(eq(ordensProducao.id, opId));
       await tx.insert(apontamentosProducao).values({ ordemId: opId, etapa: nova, tipo: "mudanca_etapa", observacao: `${op.etapaAtual} → ${nova}`, usuarioId: s.usuario.id });
+      const repositorio = repositorioEstoqueTx(tx);
+      const sessao = sessaoEstoque(s);
       if (primeiraVez) {
         await tx.insert(apontamentosProducao).values({ ordemId: opId, etapa: nova, tipo: "inicio", observacao: "Início da produção", usuarioId: s.usuario.id });
-        await consumirMateriais(tx, op, s.usuario.id);
+        await reservarMateriaisDaOrdem(repositorio, sessao, {
+          ordemId: op.id,
+          contexto: fd.get("contexto"),
+          necessidades: await necessidadesDaOrdem(tx, op),
+        });
       }
+      if (ultima) await consumirReservasDaOrdem(repositorio, sessao, op.id);
       const novoStatus = statusPedidoPorEtapa(nova, etapas, ultima);
       if (p.status !== novoStatus && !["concluido", "cancelado"].includes(p.status)) {
         await tx.update(pedidos).set({ status: novoStatus, atualizadoEm: new Date() }).where(eq(pedidos.id, p.id));
@@ -96,16 +114,17 @@ export async function apontarAction(fd: FormData) {
       await tx.insert(apontamentosProducao).values({ ordemId: opId, etapa: op.etapaAtual, tipo, quantidade, motivo, observacao, usuarioId: s.usuario.id });
       if (tipo === "parada") await tx.update(ordensProducao).set({ status: "pausada" }).where(eq(ordensProducao.id, opId));
       if (tipo === "inicio" && op.status !== "concluida") await tx.update(ordensProducao).set({ status: "em_andamento", iniciadaEm: op.iniciadaEm ?? new Date(), responsavelId: op.responsavelId ?? s.usuario.id }).where(eq(ordensProducao.id, opId));
-      if (tipo === "perda" && quantidade) {
-        const materialId = Number(fd.get("materialId")) || null;
-        if (materialId) {
-          const [m] = await tx.select().from(materiais).where(eq(materiais.id, materialId));
-          if (m) {
-            const novo = (m.saldo ?? 0) - quantidade;
-            await tx.update(materiais).set({ saldo: novo }).where(eq(materiais.id, m.id));
-            await tx.insert(movimentacoesEstoque).values({ empresaId: s.empresa.id, materialId: m.id, tipo: "perda", quantidade: -quantidade, custoUnitario: m.custoMedio ?? 0, saldoApos: novo, pedidoId: op.pedidoId, observacao: `Perda na OP #${op.numero}: ${motivo}`, usuarioId: s.usuario.id });
-          }
-        }
+      if (tipo === "perda") {
+        const materialId = Number(fd.get("materialId"));
+        const quantidadeInformada = str(fd.get("quantidade"));
+        if (!materialId || !quantidadeInformada) throw new Error("Perda exige material e quantidade.");
+        await registrarPerdaProducao(repositorioEstoqueTx(tx), sessaoEstoque(s), {
+          ordemId: op.id,
+          materialId,
+          quantidade: quantidadeInformada,
+          contexto: fd.get("contexto"),
+          chaveIdempotencia: str(fd.get("chaveIdempotencia")) ?? "",
+        });
       }
     });
   } catch (e) {

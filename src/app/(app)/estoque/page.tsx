@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { fornecedores, itens, materiais, movimentacoesEstoque, usuarios } from "@/db/schema";
@@ -185,14 +186,16 @@ export default async function EstoquePage({ searchParams }: { searchParams: Prom
           {podeMov && (
             <Card titulo="Movimentar estoque">
               <form action={movimentarEstoqueAction} className="space-y-2">
+                <input type="hidden" name="chaveIdempotencia" value={randomUUID()} />
                 <Field rotulo="Material"><select name="materialId" required className={input}><option value="">Selecione...</option>{mats.map(({ m }) => <option key={m.id} value={m.id}>{m.nome} ({fmtNum(m.saldo, 2)} {m.unidade})</option>)}</select></Field>
+                <Field rotulo="Contexto"><select name="contexto" required className={input}><option value="">—</option><option value="fiscal">Fiscal</option><option value="gerencial">Gerencial</option></select></Field>
                 <Field rotulo="Tipo"><select name="tipo" className={input}><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="perda">Perda / desperdício</option>{podeAjustar && <><option value="ajuste">Ajuste</option><option value="inventario">Inventário (saldo contado)</option></>}</select></Field>
                 <div className="grid grid-cols-2 gap-2">
-                  <Field rotulo="Quantidade"><input name="quantidade" type="number" step="0.001" required className={input} /></Field>
-                  <Field rotulo="Custo unit. (entrada)"><input name="custoUnitario" type="number" step="0.01" className={input} /></Field>
+                  <Field rotulo="Quantidade / contagem"><input name="quantidade" type="number" step="0.0001" min="0" required className={input} /></Field>
+                  <Field rotulo="Custo unit. (entrada/ajuste+)"><input name="custoUnitario" type="number" step="0.0001" min="0" className={input} /></Field>
                 </div>
                 <Field rotulo="Sinal (ajuste)"><select name="sinal" className={input}><option value="1">+ acrescentar</option><option value="-1">− reduzir</option></select></Field>
-                <Field rotulo="Observação"><input name="observacao" className={input} /></Field>
+                <Field rotulo="Observação / motivo"><input name="observacao" className={input} /></Field>
                 <button className={`${btn.primary} w-full`}>Registrar</button>
               </form>
             </Card>

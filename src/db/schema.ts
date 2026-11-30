@@ -268,8 +268,12 @@ export const compras = pgTable("compras", {
   observacoes: text("observacoes"),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
   recebidaEm: timestamp("recebida_em"),
+  chaveRecebimento: text("chave_recebimento"),
+  payloadRecebimento: text("payload_recebimento"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-});
+}, (t) => [
+  uniqueIndex("compras_chave_recebimento_unica_idx").on(t.empresaId, t.chaveRecebimento).where(sql`${t.chaveRecebimento} IS NOT NULL`),
+]);
 
 export const compraItens = pgTable("compra_itens", {
   id: serial("id").primaryKey(),
@@ -652,6 +656,7 @@ export const eventosFiscais = pgTable("eventos_fiscais", {
 // ---------------------------------------------------------------------------
 export const documentosEntradaNfe = pgTable("documentos_entrada_nfe", {
   id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
   chaveAcesso: text("chave_acesso").notNull(),
   cnpjEmitente: text("cnpj_emitente").notNull(),
   cnpjDestinatario: text("cnpj_destinatario").notNull(),
@@ -677,8 +682,84 @@ export const documentosEntradaNfe = pgTable("documentos_entrada_nfe", {
   check("docentrada_xml_status_chk", sql`(
     (${t.situacao} = 'aguardando_xml' AND ${t.tipoXml} IS NULL AND ${t.xmlOriginal} IS NULL AND ${t.xmlSha256} IS NULL)
     OR
-    (${t.situacao} = 'xml_importado' AND ${t.tipoXml} IS NOT NULL AND ${t.tipoXml} IN ('nfe', 'nfeProc') AND ${t.xmlOriginal} IS NOT NULL AND ${t.xmlSha256} IS NOT NULL AND ${t.xmlSha256} ~ '^[0-9a-f]{64}$')
+    (${t.situacao} IN ('xml_importado', 'revisao_validada') AND ${t.tipoXml} IS NOT NULL AND ${t.tipoXml} IN ('nfe', 'nfeProc') AND ${t.xmlOriginal} IS NOT NULL AND ${t.xmlSha256} IS NOT NULL AND ${t.xmlSha256} ~ '^[0-9a-f]{64}$')
   )`),
+]);
+
+export const documentosEntradaNfeItens = pgTable("documentos_entrada_nfe_itens", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  documentoId: integer("documento_id").notNull().references(() => documentosEntradaNfe.id, { onDelete: "cascade" }),
+  numeroItem: integer("numero_item").notNull(),
+  codigoFornecedor: text("codigo_fornecedor"),
+  gtin: text("gtin"),
+  descricao: text("descricao").notNull(),
+  ncm: text("ncm"),
+  unidadeComercial: text("unidade_comercial").notNull(),
+  unidadeTributavel: text("unidade_tributavel"),
+  quantidade: numeric("quantidade", { precision: 14, scale: 4, mode: "string" }).notNull(),
+  quantidadeTributavel: numeric("quantidade_tributavel", { precision: 14, scale: 4, mode: "string" }),
+  valorUnitario: numeric("valor_unitario", { precision: 14, scale: 4, mode: "string" }).notNull(),
+  valorUnitarioTributavel: numeric("valor_unitario_tributavel", { precision: 14, scale: 4, mode: "string" }),
+  valorProduto: numeric("valor_produto", { precision: 14, scale: 2, mode: "string" }).notNull(),
+  valorDesconto: numeric("valor_desconto", { precision: 14, scale: 2, mode: "string" }).notNull().default("0"),
+  valorBruto: numeric("valor_bruto", { precision: 14, scale: 2, mode: "string" }),
+  valorFrete: numeric("valor_frete", { precision: 14, scale: 2, mode: "string" }),
+  valorSeguro: numeric("valor_seguro", { precision: 14, scale: 2, mode: "string" }),
+  valorOutrasDespesas: numeric("valor_outras_despesas", { precision: 14, scale: 2, mode: "string" }),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>(),
+  estado: text("estado").notNull().default("pendente"),
+  itemId: integer("item_id").references(() => itens.id, { onDelete: "restrict" }),
+  revisadoPor: integer("revisado_por").references(() => usuarios.id),
+  revisadoEm: timestamp("revisado_em"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("nfe_item_documento_numero_unico").on(t.documentoId, t.numeroItem),
+  index("nfe_itens_documento_idx").on(t.documentoId),
+  index("nfe_itens_empresa_idx").on(t.empresaId),
+  check("nfe_item_quantidade_ck", sql`${t.quantidade} > 0`),
+  check("nfe_item_valores_ck", sql`${t.valorUnitario} >= 0 AND ${t.valorProduto} >= 0 AND ${t.valorDesconto} >= 0`),
+  check("nfe_item_estado_ck", sql`${t.estado} IN ('pendente','mapeado','validado','ignorado')`),
+]);
+
+export const documentosEntradaNfeRevisoes = pgTable("documentos_entrada_nfe_revisoes", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  documentoId: integer("documento_id").notNull().references(() => documentosEntradaNfe.id, { onDelete: "cascade" }),
+  situacao: text("situacao").notNull().default("em_revisao"),
+  iniciadaPor: integer("iniciada_por").references(() => usuarios.id),
+  concluidaPor: integer("concluida_por").references(() => usuarios.id),
+  iniciadoEm: timestamp("iniciado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+  concluidaEm: timestamp("concluida_em"),
+}, (t) => [
+  uniqueIndex("nfe_revisao_documento_unico").on(t.documentoId),
+  index("nfe_revisoes_empresa_idx").on(t.empresaId),
+  check("nfe_revisao_situacao_ck", sql`${t.situacao} IN ('em_revisao','pendente_validacao','validada')`),
+]);
+
+export const documentosEntradaNfeRevisaoHistorico = pgTable("documentos_entrada_nfe_revisao_historico", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  documentoId: integer("documento_id").notNull().references(() => documentosEntradaNfe.id, { onDelete: "cascade" }),
+  itemId: integer("item_id").references(() => documentosEntradaNfeItens.id, { onDelete: "cascade" }),
+  usuarioId: integer("usuario_id").references(() => usuarios.id),
+  acao: text("acao").notNull(),
+  dados: jsonb("dados").$type<Record<string, unknown>>(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [index("nfe_revisao_historico_documento_idx").on(t.documentoId)]);
+
+export const documentosEntradaNfeEmpresaDiagnostico = pgTable("documentos_entrada_nfe_empresa_diagnostico", {
+  id: serial("id").primaryKey(),
+  documentoId: integer("documento_id").notNull().references(() => documentosEntradaNfe.id, { onDelete: "cascade" }),
+  empresaAtual: integer("empresa_atual"),
+  empresaInequivoca: integer("empresa_inequivoca"),
+  motivo: text("motivo").notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("nfe_empresa_diagnostico_documento_unico").on(t.documentoId),
+  index("nfe_empresa_diagnostico_empresa_idx").on(t.empresaAtual),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -719,6 +800,127 @@ export const chavesApi = pgTable("chaves_api", {
   ultimoUso: timestamp("ultimo_uso"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
+
+const qtyExata = (name: string) => numeric(name, { precision: 14, scale: 4, mode: "string" });
+
+export const estoqueSaldos = pgTable("estoque_saldos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  tipoEstoque: text("tipo_estoque").notNull(),
+  contexto: text("contexto").notNull(),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id").references(() => itens.id),
+  saldo: qtyExata("saldo").notNull().default("0.0000"),
+  saldoReservado: qtyExata("saldo_reservado").notNull().default("0.0000"),
+  custoMedio: qtyExata("custo_medio").notNull().default("0.0000"),
+  fonteClassificacao: text("fonte_classificacao").notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  check("estoque_saldos_tipo_ck", sql`${t.tipoEstoque} IN ('materia_prima', 'produto_acabado')`),
+  check("estoque_saldos_contexto_ck", sql`${t.contexto} IN ('fiscal', 'gerencial')`),
+  check("estoque_saldos_fonte_ck", sql`${t.fonteClassificacao} = 'explicita'`),
+  check("estoque_saldos_identidade_ck", sql`(
+    (${t.tipoEstoque} = 'materia_prima' AND ${t.materialId} IS NOT NULL AND ${t.itemId} IS NULL)
+    OR (${t.tipoEstoque} = 'produto_acabado' AND ${t.itemId} IS NOT NULL AND ${t.materialId} IS NULL)
+  )`),
+  check("estoque_saldos_valores_ck", sql`${t.saldo} >= 0 AND ${t.saldoReservado} >= 0 AND ${t.saldoReservado} <= ${t.saldo}`),
+  check("estoque_saldos_custo_ck", sql`${t.custoMedio} >= 0`),
+  uniqueIndex("estoque_saldos_materia_prima_unico_idx").on(t.empresaId, t.contexto, t.materialId).where(sql`${t.tipoEstoque} = 'materia_prima' AND ${t.materialId} IS NOT NULL`),
+  uniqueIndex("estoque_saldos_produto_acabado_unico_idx").on(t.empresaId, t.contexto, t.itemId).where(sql`${t.tipoEstoque} = 'produto_acabado' AND ${t.itemId} IS NOT NULL`),
+]);
+
+export const estoqueReservas = pgTable("estoque_reservas", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  tipoEstoque: text("tipo_estoque").notNull(),
+  contexto: text("contexto").notNull(),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id").references(() => itens.id),
+  quantidade: qtyExata("quantidade").notNull(),
+  quantidadeRestante: qtyExata("quantidade_restante").notNull(),
+  status: text("status").notNull(),
+  origemTipo: text("origem_tipo").notNull(),
+  origemId: integer("origem_id").notNull(),
+  chaveIdempotencia: text("chave_idempotencia").notNull(),
+  payloadCanonico: text("payload_canonico").notNull(),
+  usuarioId: integer("usuario_id").notNull().references(() => usuarios.id),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  check("estoque_reservas_tipo_ck", sql`${t.tipoEstoque} = 'materia_prima'`),
+  check("estoque_reservas_contexto_ck", sql`${t.contexto} IN ('fiscal', 'gerencial')`),
+  check("estoque_reservas_identidade_ck", sql`${t.materialId} IS NOT NULL AND ${t.itemId} IS NULL`),
+  check("estoque_reservas_quantidade_ck", sql`${t.quantidade} > 0`),
+  check("estoque_reservas_restante_ck", sql`${t.quantidadeRestante} >= 0 AND ${t.quantidadeRestante} <= ${t.quantidade}`),
+  check("estoque_reservas_status_ck", sql`${t.status} IN ('ativa', 'baixada', 'cancelada')`),
+  uniqueIndex("estoque_reservas_chave_unica_idx").on(t.empresaId, t.chaveIdempotencia),
+]);
+
+export const estoqueAutorizacoesProdutoAcabado = pgTable("estoque_autorizacoes_produto_acabado", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  ordemProducaoId: integer("ordem_producao_id").notNull().references(() => ordensProducao.id),
+  itemId: integer("item_id").notNull().references(() => itens.id),
+  quantidade: qtyExata("quantidade").notNull(),
+  contexto: text("contexto").notNull(),
+  status: text("status").notNull(),
+  usuarioId: integer("usuario_id").notNull().references(() => usuarios.id),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  check("estoque_autorizacoes_acabado_quantidade_ck", sql`${t.quantidade} > 0`),
+  check("estoque_autorizacoes_acabado_contexto_ck", sql`${t.contexto} IN ('fiscal', 'gerencial')`),
+  check("estoque_autorizacoes_acabado_status_ck", sql`${t.status} IN ('ativa', 'consumida')`),
+  uniqueIndex("estoque_autorizacoes_acabado_ordem_item_idx").on(t.empresaId, t.ordemProducaoId, t.itemId),
+]);
+
+export const estoqueMovimentos = pgTable("estoque_movimentos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  tipoEstoque: text("tipo_estoque").notNull(),
+  contexto: text("contexto").notNull(),
+  materialId: integer("material_id").references(() => materiais.id),
+  itemId: integer("item_id").references(() => itens.id),
+  tipoMovimento: text("tipo_movimento").notNull(),
+  quantidade: qtyExata("quantidade").notNull(),
+  saldoAnterior: qtyExata("saldo_anterior").notNull(),
+  saldoApos: qtyExata("saldo_apos").notNull(),
+  saldoReservadoAnterior: qtyExata("saldo_reservado_anterior").notNull(),
+  saldoReservadoApos: qtyExata("saldo_reservado_apos").notNull(),
+  reservaId: integer("reserva_id").references(() => estoqueReservas.id),
+  autorizacaoId: integer("autorizacao_id").references(() => estoqueAutorizacoesProdutoAcabado.id),
+  ordemProducaoId: integer("ordem_producao_id").references(() => ordensProducao.id),
+  pedidoId: integer("pedido_id").references(() => pedidos.id),
+  vendaId: integer("venda_id").references(() => vendas.id),
+  compraId: integer("compra_id").references(() => compras.id),
+  motivo: text("motivo"),
+  referencia: text("referencia"),
+  custoUnitario: qtyExata("custo_unitario"),
+  custoMedioAnterior: qtyExata("custo_medio_anterior"),
+  custoMedioApos: qtyExata("custo_medio_apos"),
+  chaveIdempotencia: text("chave_idempotencia").notNull(),
+  payloadCanonico: text("payload_canonico").notNull(),
+  fonteAutorizacao: text("fonte_autorizacao").notNull(),
+  usuarioId: integer("usuario_id").notNull().references(() => usuarios.id),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  check("estoque_movimentos_tipo_ck", sql`${t.tipoEstoque} IN ('materia_prima', 'produto_acabado')`),
+  check("estoque_movimentos_contexto_ck", sql`${t.contexto} IN ('fiscal', 'gerencial')`),
+  check("estoque_movimentos_quantidade_ck", sql`(
+    (${t.tipoMovimento} = 'inventario' AND ${t.quantidade} >= 0)
+    OR (${t.tipoMovimento} <> 'inventario' AND ${t.quantidade} > 0)
+  )`),
+  check("estoque_movimentos_fonte_ck", sql`(
+    (${t.tipoMovimento} = 'entrada_produto_acabado' AND ${t.fonteAutorizacao} = 'autorizacao_persistida')
+    OR (${t.tipoMovimento} <> 'entrada_produto_acabado' AND ${t.fonteAutorizacao} = 'explicita')
+  )`),
+  check("estoque_movimentos_custo_ck", sql`(
+    (${t.custoUnitario} IS NULL OR ${t.custoUnitario} >= 0)
+    AND (${t.custoMedioAnterior} IS NULL OR ${t.custoMedioAnterior} >= 0)
+    AND (${t.custoMedioApos} IS NULL OR ${t.custoMedioApos} >= 0)
+  )`),
+  uniqueIndex("estoque_movimentos_chave_unica_idx").on(t.empresaId, t.chaveIdempotencia),
+  uniqueIndex("estoque_movimentos_entrada_acabado_unica_idx").on(t.empresaId, t.ordemProducaoId, t.itemId).where(sql`${t.tipoMovimento} = 'entrada_produto_acabado'`),
+  uniqueIndex("estoque_movimentos_compra_item_entrada_idx").on(t.empresaId, t.compraId, t.materialId).where(sql`${t.tipoMovimento} = 'entrada_complementar' AND ${t.compraId} IS NOT NULL AND ${t.materialId} IS NOT NULL`),
+]);
 
 export const eventosIntegracao = pgTable("eventos_integracao", {
   id: serial("id").primaryKey(),

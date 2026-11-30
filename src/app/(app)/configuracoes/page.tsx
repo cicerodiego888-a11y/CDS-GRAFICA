@@ -5,8 +5,7 @@ import { exigirSessao, temPermissao } from "@/lib/auth";
 import { Card, Field, Flash, PageHeader, btn, input } from "@/components/ui";
 import { ETAPAS_PRODUCAO_PADRAO, FORMAS_PAGAMENTO_PADRAO, SETORES_PADRAO } from "@/lib/utils";
 import { PROVEDORES_NFSE } from "@/lib/fiscal";
-import { salvarEmpresaAction, salvarFiscalAction, salvarOperacionalAction } from "./actions";
-import { EnderecoEmpresa } from "./endereco-empresa";
+import { salvarFiscalAction, salvarOperacionalAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,33 +19,12 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
 
   return (
     <>
-      <PageHeader titulo="Configurações da empresa" subtitulo="Dados gerais, parâmetros operacionais e configuração fiscal (multiempresa: cada empresa possui suas próprias configurações)" />
+      <PageHeader titulo="Configurações da empresa" subtitulo="Parâmetros operacionais e configuração fiscal. O cadastro cadastral fica no Centro de Configurações." />
       <Flash msg={msg} erro={erro} />
       <div className="space-y-6">
-        <Card titulo="Dados gerais">
-          <form action={salvarEmpresaAction} className="grid gap-3 md:grid-cols-4">
-            <fieldset disabled={ro} className="contents">
-              <Field rotulo="Razão social" className="md:col-span-2"><input name="razaoSocial" defaultValue={e.razaoSocial} className={input} /></Field>
-              <Field rotulo="Nome fantasia" className="md:col-span-2"><input name="nomeFantasia" defaultValue={e.nomeFantasia ?? ""} className={input} /></Field>
-              <Field rotulo="CNPJ"><input name="cnpj" defaultValue={e.cnpj ?? ""} className={input} /></Field>
-              <Field rotulo="Inscrição estadual"><input name="inscricaoEstadual" defaultValue={e.inscricaoEstadual ?? ""} className={input} /></Field>
-              <Field rotulo="Inscrição municipal"><input name="inscricaoMunicipal" defaultValue={e.inscricaoMunicipal ?? ""} className={input} /></Field>
-              <Field rotulo="Regime tributário"><select name="regimeTributario" defaultValue={e.regimeTributario ?? "simples_nacional"} className={input}><option value="simples_nacional">Simples Nacional</option><option value="lucro_presumido">Lucro Presumido</option><option value="lucro_real">Lucro Real</option><option value="mei">MEI</option></select></Field>
-              <Field rotulo="Telefone"><input name="telefone" defaultValue={e.telefone ?? ""} className={input} /></Field>
-              <Field rotulo="WhatsApp"><input name="whatsapp" defaultValue={e.whatsapp ?? ""} className={input} /></Field>
-              <Field rotulo="E-mail" className="md:col-span-2"><input name="email" defaultValue={e.email ?? ""} className={input} /></Field>
-              <EnderecoEmpresa
-                cep={e.cep ?? ""}
-                endereco={e.endereco ?? ""}
-                numero={e.numero ?? ""}
-                bairro={e.bairro ?? ""}
-                cidade={e.cidade ?? ""}
-                uf={e.uf ?? ""}
-                codigoMunicipioIbge={e.codigoMunicipioIbge ?? ""}
-              />
-            </fieldset>
-            {!ro && <div className="md:col-span-4 flex justify-end"><button className={btn.primary}>Salvar dados gerais</button></div>}
-          </form>
+        <Card titulo="Empresa">
+          <p className="text-sm text-slate-600">O cadastro oficial da empresa fica no Centro de Configurações e só o Super Administrador, com a própria senha, pode consultá-lo ou alterá-lo. Esta tela mantém os parâmetros operacionais e a configuração fiscal, sem uma segunda cópia dos dados cadastrais.</p>
+          <p className="mt-3 text-sm font-medium text-slate-800">{e.nomeFantasia || e.razaoSocial}</p>
         </Card>
 
         <Card titulo="Configurações operacionais">

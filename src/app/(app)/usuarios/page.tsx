@@ -2,6 +2,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { auditoria, usuarios } from "@/db/schema";
 import { exigirSessao, MODULOS_PERMISSAO, PERFIS, temPermissao } from "@/lib/auth";
+import { perfilAtribuivelNoCadastroDeUsuarios, podeAlterarUsuarioExistente } from "@/lib/implantacao-empresa";
 import { Badge, Card, Field, Flash, PageHeader, Tabela, btn, input } from "@/components/ui";
 import { fmtDataHora, SETORES_PADRAO } from "@/lib/utils";
 import { alternarUsuarioAction, alterarSenhaAction, salvarUsuarioAction } from "./actions";
@@ -35,7 +36,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
                   <td className="px-4 py-2 text-xs">{u.setor ?? "—"}</td>
                   <td className="px-4 py-2 text-xs">{fmtDataHora(u.ultimoAcesso)}</td>
                   <td className="px-4 py-2"><Badge cor={u.ativo ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}>{u.ativo ? "Ativo" : "Bloqueado"}</Badge></td>
-                  <td className="px-4 py-2 text-right">{gerencia && <div className="flex justify-end gap-1"><a href={`/usuarios?editar=${u.id}`} className={btn.small}>Editar</a><form action={alternarUsuarioAction}><input type="hidden" name="id" value={u.id} /><button className={btn.small}>{u.ativo ? "Bloquear" : "Ativar"}</button></form></div>}</td>
+                  <td className="px-4 py-2 text-right">{gerencia && podeAlterarUsuarioExistente(u.perfil) && <div className="flex justify-end gap-1"><a href={`/usuarios?editar=${u.id}`} className={btn.small}>Editar</a><form action={alternarUsuarioAction}><input type="hidden" name="id" value={u.id} /><button className={btn.small}>{u.ativo ? "Bloquear" : "Ativar"}</button></form></div>}</td>
                 </tr>
               ))}
             </Tabela>
@@ -69,7 +70,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
                 <Field rotulo="Nome"><input name="nome" required defaultValue={edit?.nome} className={input} /></Field>
                 <Field rotulo="E-mail (login)"><input name="email" type="email" required defaultValue={edit?.email} className={input} /></Field>
                 <div className="grid grid-cols-2 gap-2">
-                  <Field rotulo="Perfil"><select name="perfil" defaultValue={edit?.perfil ?? "operador"} className={input}>{Object.entries(PERFIS).map(([k, p]) => <option key={k} value={k}>{p.nome}</option>)}</select></Field>
+                  <Field rotulo="Perfil"><select name="perfil" defaultValue={edit && perfilAtribuivelNoCadastroDeUsuarios(edit.perfil) ? edit.perfil : "operador"} className={input}>{Object.entries(PERFIS).filter(([k]) => perfilAtribuivelNoCadastroDeUsuarios(k)).map(([k, p]) => <option key={k} value={k}>{p.nome}</option>)}</select></Field>
                   <Field rotulo="Setor"><select name="setor" defaultValue={edit?.setor ?? ""} className={input}><option value="">—</option>{setores.map((x) => <option key={x}>{x}</option>)}</select></Field>
                 </div>
                 <Field rotulo={edit ? "Nova senha (opcional)" : "Senha inicial"}><input name="senha" type="password" className={input} /></Field>

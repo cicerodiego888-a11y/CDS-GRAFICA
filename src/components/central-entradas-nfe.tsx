@@ -156,7 +156,12 @@ export function CentralEntradasNfe({ podeImportar, inicial }: { podeImportar: bo
                 <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">{dataFormatada(documento.dataEmissao)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-800">{moeda.format(Number(documento.valorTotal))}</td>
                 <td className="px-4 py-3"><Badge cor="bg-indigo-50 text-indigo-700">XML importado</Badge></td>
-                <td className="max-w-64 break-all px-4 py-3 font-mono text-[11px] text-slate-500">{documento.chaveAcesso}</td>
+                <td className="max-w-64 px-4 py-3">
+                  <span className="block break-all font-mono text-[11px] text-slate-500">{documento.chaveAcesso}</span>
+                  <a href={`/central-entradas-nfe/${documento.id}/revisao`} className="mt-2 inline-block text-xs font-semibold text-indigo-700 hover:text-indigo-900">
+                    Revisar itens
+                  </a>
+                </td>
               </tr>
             ))}
           </Tabela>

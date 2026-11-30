@@ -20,6 +20,30 @@ export type NfeXmlValidado = {
   tipoXml: "nfe" | "nfeProc";
 };
 
+export type NfeItemValidado = {
+  numeroItem: number;
+  codigoFornecedor: string | null;
+  gtin: string | null;
+  descricao: string;
+  ncm: string | null;
+  unidadeComercial: string;
+  unidadeTributavel: string | null;
+  quantidade: string;
+  quantidadeTributavel: string | null;
+  valorUnitario: string;
+  valorUnitarioTributavel: string | null;
+  valorProduto: string;
+  valorDesconto: string;
+  valorFrete: string;
+  valorSeguro: string;
+  valorOutrasDespesas: string;
+  snapshot: Record<string, unknown>;
+};
+
+export type NfeXmlComItensValidado = NfeXmlValidado & {
+  itens: NfeItemValidado[];
+};
+
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
@@ -198,4 +222,228 @@ export function validarXmlNfe(xml: string, cnpjEmpresa: string): NfeXmlValidado 
     valorTotal,
     tipoXml: raiz === "NFe" ? "nfe" : "nfeProc",
   };
+}
+
+function decimalEscala(value: unknown, escala: 2 | 4) {
+  const text = texto(value);
+  if (!text) return null;
+  const pattern = escala === 2
+    ? /^(\d{1,12})(?:\.(\d{1,2}))?$/
+    : /^(\d{1,10})(?:\.(\d{1,4}))?$/
+  const match = pattern.exec(text);
+  if (!match) return null;
+  return `${BigInt(match[1]).toString()}.${(match[2] ?? "").padEnd(escala, "0")}`;
+}
+
+function decimalOpcional(value: unknown, escala: 2 | 4) {
+  if (value === undefined || value === null) return null;
+  const text = texto(value);
+  if (!text) return null;
+  return decimalEscala(text, escala);
+}
+
+function arrayOuObjeto(value: unknown) {
+  return Array.isArray(value) ? value : value === undefined ? [] : [value];
+}
+
+function centavos(textoDecimal: string) {
+  const [inteiro, fracao = ""] = textoDecimal.split(".");
+  return BigInt(inteiro) * BigInt(100) + BigInt(fracao.padEnd(2, "0").slice(0, 2));
+}
+
+function centavosTotalOpcional(total: Record<string, unknown>, campo: string) {
+  const valor = total[campo];
+  if (valor === undefined || valor === null) return BigInt(0);
+  const decimal = decimalEscala(valor, 2);
+  if (!decimal) {
+    throw new NfeXmlValidationError(`O total fiscal ${campo} possui valor ou precisão inválida.`);
+  }
+  return centavos(decimal);
+}
+
+function unidadeParaEscala(textoDecimal: string, escala: number) {
+  const [inteiro, fracao = ""] = textoDecimal.split(".");
+  return BigInt(inteiro) * (BigInt(10) ** BigInt(escala)) + BigInt(fracao.padEnd(escala, "0").slice(0, escala));
+}
+
+function quantidadeVezesUnitarioCentavos(quantidade: string, unitario: string) {
+  const numerador = unidadeParaEscala(quantidade, 4) * unidadeParaEscala(unitario, 4);
+  const denominador = BigInt(1000000);
+  const quociente = numerador / denominador;
+  const resto = numerador % denominador;
+  return quociente + (resto >= BigInt(500000) ? BigInt(1) : BigInt(0));
+}
+
+export function validarXmlNfeComItens(xml: string, cnpjEmpresa: string): NfeXmlComItensValidado {
+  const documentoFiscal = validarXmlNfe(xml, cnpjEmpresa);
+  let documento: Record<string, unknown>;
+  try {
+    documento = parser.parse(xml) as Record<string, unknown>;
+  } catch {
+    throw new NfeXmlValidationError("Não foi possível interpretar os itens da NF-e.");
+  }
+
+  const raiz = Object.keys(documento).find((key) => key !== "?xml");
+  const raizObjeto = objeto(raiz ? documento[raiz] : null);
+  const nfe = raiz === "nfeProc" ? objeto(raizObjeto?.NFe) : raizObjeto;
+  const infNfe = objeto(nfe?.infNFe);
+  const dets = arrayOuObjeto(infNfe?.det);
+  if (dets.length === 0) {
+    throw new NfeXmlValidationError("A NF-e não contém itens para revisão.");
+  }
+
+  const itens: NfeItemValidado[] = [];
+  let somaProdutos = BigInt(0);
+  let somaDescontos = BigInt(0);
+  let somaFretes = BigInt(0);
+  let somaSeguros = BigInt(0);
+  let somaOutras = BigInt(0);
+  for (let index = 0; index < dets.length; index += 1) {
+    const det = objeto(dets[index]);
+    if (!det) throw new NfeXmlValidationError(`O item ${index + 1} da NF-e é inválido.`);
+    const numeroAtributo = texto(det["@_nItem"]);
+    const numeroItem = numeroAtributo ? Number(numeroAtributo) : index + 1;
+    if (!Number.isSafeInteger(numeroItem) || numeroItem < 1) {
+      throw new NfeXmlValidationError(`O número do item ${index + 1} é inválido.`);
+    }
+    const prod = objeto(det.prod);
+    if (!prod) throw new NfeXmlValidationError(`Os dados de produto do item ${numeroItem} são obrigatórios.`);
+    const descricao = texto(prod.xProd);
+    const unidade = texto(prod.uCom);
+    const quantidade = decimalEscala(prod.qCom, 4);
+    const valorUnitario = decimalEscala(prod.vUnCom, 4);
+    const valorProduto = decimalEscala(prod.vProd, 2);
+    if (!descricao || !unidade || !quantidade || !valorUnitario || !valorProduto) {
+      throw new NfeXmlValidationError(`Os dados fiscais ou a precisão do item ${numeroItem} são inválidos.`);
+    }
+    if (texto(prod.qCom) === "0" || BigInt(quantidade.replace(".", "")) <= BigInt(0)) {
+      throw new NfeXmlValidationError(`A quantidade do item ${numeroItem} deve ser maior que zero.`);
+    }
+    const esperadoProduto = quantidadeVezesUnitarioCentavos(quantidade, valorUnitario);
+    const informadoProduto = centavos(valorProduto);
+    if (esperadoProduto !== informadoProduto) {
+      throw new NfeXmlValidationError(
+        `A quantidade comercial multiplicada pelo valor unitário diverge do valor do produto no item ${numeroItem}.`,
+      );
+    }
+
+    const desconto = decimalEscala(prod.vDesc ?? "0", 2);
+    const frete = decimalEscala(prod.vFrete ?? "0", 2);
+    const seguro = decimalEscala(prod.vSeg ?? "0", 2);
+    const outras = decimalEscala(prod.vOutro ?? "0", 2);
+    if (!desconto || !frete || !seguro || !outras) {
+      throw new NfeXmlValidationError(`Os valores acessórios do item ${numeroItem} possuem precisão inválida.`);
+    }
+    const ncm = texto(prod.NCM);
+    if (ncm && !/^\d{2,8}$/.test(ncm)) {
+      throw new NfeXmlValidationError(`O NCM do item ${numeroItem} é inválido.`);
+    }
+    const gtin = texto(prod.cEAN) ?? texto(prod.cEANTrib);
+    if (gtin && gtin !== "SEM GTIN" && !/^\d{8}(\d{4,7})?$/.test(gtin)) {
+      throw new NfeXmlValidationError(`O GTIN do item ${numeroItem} é inválido.`);
+    }
+    const quantidadeTributavel = decimalOpcional(prod.qTrib, 4);
+    const valorUnitarioTributavel = decimalOpcional(prod.vUnTrib, 4);
+    const unidadeTributavel = texto(prod.uTrib);
+    const valorBruto = decimalEscala(prod.vProd, 2);
+
+    somaProdutos += BigInt(valorProduto.replace(".", ""));
+    somaDescontos += BigInt(desconto.replace(".", ""));
+    somaFretes += centavos(frete);
+    somaSeguros += centavos(seguro);
+    somaOutras += centavos(outras);
+    itens.push({
+      numeroItem,
+      codigoFornecedor: texto(prod.cProd),
+      gtin: gtin && gtin !== "SEM GTIN" ? gtin : null,
+      descricao,
+      ncm,
+      unidadeComercial: unidade,
+      unidadeTributavel,
+      quantidade,
+      quantidadeTributavel,
+      valorUnitario,
+      valorUnitarioTributavel,
+      valorProduto,
+      valorDesconto: desconto,
+      valorFrete: frete,
+      valorSeguro: seguro,
+      valorOutrasDespesas: outras,
+      snapshot: { det: det },
+    });
+  }
+
+  const total = objeto(infNfe?.total);
+  const icmsTot = objeto(total?.ICMSTot);
+  if (!icmsTot) throw new NfeXmlValidationError("O total da NF-e não foi informado.");
+  const totalProdutosXml = decimalOpcional(icmsTot.vProd, 2);
+  const totalDescontosXml = decimalOpcional(icmsTot.vDesc, 2);
+  const totalFretesXml = decimalOpcional(icmsTot.vFrete, 2);
+  const totalSegurosXml = decimalOpcional(icmsTot.vSeg, 2);
+  const totalOutrasXml = decimalOpcional(icmsTot.vOutro, 2);
+  if (!totalProdutosXml) {
+    throw new NfeXmlValidationError("O total de produtos da NF-e é obrigatório para reconciliar os itens.");
+  }
+  if (totalProdutosXml) {
+    const totalProdutos = centavos(totalProdutosXml);
+    if (somaProdutos !== totalProdutos) {
+      throw new NfeXmlValidationError("A soma dos valores dos itens diverge do total de produtos da NF-e.");
+    }
+  }
+  if (totalDescontosXml) {
+    const totalDescontos = centavos(totalDescontosXml);
+    if (somaDescontos !== totalDescontos) {
+      throw new NfeXmlValidationError("A soma dos descontos dos itens diverge do total de descontos da NF-e.");
+    }
+  }
+  if (totalFretesXml && somaFretes !== centavos(totalFretesXml)) {
+    throw new NfeXmlValidationError("A soma dos fretes dos itens diverge do total de frete da NF-e.");
+  }
+  if (totalSegurosXml && somaSeguros !== centavos(totalSegurosXml)) {
+    throw new NfeXmlValidationError("A soma dos seguros dos itens diverge do total de seguro da NF-e.");
+  }
+  if (totalOutrasXml && somaOutras !== centavos(totalOutrasXml)) {
+    throw new NfeXmlValidationError("A soma das outras despesas dos itens diverge do total de outras despesas da NF-e.");
+  }
+
+  const valorNfXml = decimalOpcional(icmsTot.vNF, 2);
+  if (!valorNfXml) {
+    throw new NfeXmlValidationError("O valor final da NF-e é obrigatório.");
+  }
+  const valorProdutos = centavos(totalProdutosXml);
+  const valorDesconto = totalDescontosXml ? centavos(totalDescontosXml) : BigInt(0);
+  const valorFrete = totalFretesXml ? centavos(totalFretesXml) : BigInt(0);
+  const valorSeguro = totalSegurosXml ? centavos(totalSegurosXml) : BigInt(0);
+  const valorOutras = totalOutrasXml ? centavos(totalOutrasXml) : BigInt(0);
+  const icmsDesonerado = centavosTotalOpcional(icmsTot, "vICMSDeson");
+  const icmsSt = centavosTotalOpcional(icmsTot, "vST");
+  const fcpSt = centavosTotalOpcional(icmsTot, "vFCPST");
+  const ii = centavosTotalOpcional(icmsTot, "vII");
+  const ipi = centavosTotalOpcional(icmsTot, "vIPI");
+  const ipiDevolvido = centavosTotalOpcional(icmsTot, "vIPIDevol");
+  const valorServicos = centavosTotalOpcional(icmsTot, "vServ");
+
+  // MOC NF-e 7.0, regra W16-10:
+  // vNF = vProd - vDesc - vICMSDeson + vST + vFCPST + vFrete + vSeg
+  //       + vOutro + vII + vIPI + vIPIDevol + vServ.
+  // Usar os totais ICMSTot; os valores por item já estão consolidados
+  // nesses campos e não devem ser somados novamente.
+  const valorFinalCalculado =
+    valorProdutos -
+    valorDesconto +
+    icmsSt +
+    fcpSt +
+    valorFrete +
+    valorSeguro +
+    valorOutras +
+    ii +
+    ipi +
+    ipiDevolvido -
+    icmsDesonerado +
+    valorServicos;
+  if (centavos(valorNfXml) !== valorFinalCalculado) {
+    throw new NfeXmlValidationError("O valor final da NF-e diverge dos componentes fiscais válidos.");
+  }
+
+  return { ...documentoFiscal, itens };
 }

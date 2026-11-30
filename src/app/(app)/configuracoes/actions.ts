@@ -10,24 +10,8 @@ import { mensagemErro, num, str } from "@/lib/utils";
 
 const lista = (v: FormDataEntryValue | null) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
 
-export async function salvarEmpresaAction(fd: FormData) {
-  try {
-    const s = await exigirPermissao("configuracoes.alterar");
-    await db.update(empresas).set({
-      razaoSocial: str(fd.get("razaoSocial")) ?? s.empresa.razaoSocial,
-      nomeFantasia: str(fd.get("nomeFantasia")),
-      cnpj: str(fd.get("cnpj"))?.replace(/\D/g, "") ?? null,
-      inscricaoEstadual: str(fd.get("inscricaoEstadual")),
-      inscricaoMunicipal: str(fd.get("inscricaoMunicipal")),
-      regimeTributario: str(fd.get("regimeTributario")) ?? "simples_nacional",
-      telefone: str(fd.get("telefone")), whatsapp: str(fd.get("whatsapp")), email: str(fd.get("email")),
-      cep: str(fd.get("cep")), endereco: str(fd.get("endereco")), numero: str(fd.get("numero")), bairro: str(fd.get("bairro")), cidade: str(fd.get("cidade")), uf: str(fd.get("uf"))?.toUpperCase() ?? null, codigoMunicipioIbge: str(fd.get("codigoMunicipioIbge")),
-    }).where(eq(empresas.id, s.empresa.id));
-    await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "empresa", entidadeId: s.empresa.id, acao: "editar_dados" });
-  } catch (e) {
-    redirect(`/configuracoes?erro=${encodeURIComponent(mensagemErro(e))}`);
-  }
-  redirect(`/configuracoes?msg=${encodeURIComponent("Dados da empresa salvos.")}`);
+export async function salvarEmpresaAction() {
+  redirect("/configuracoes-avancadas?erro=" + encodeURIComponent("O cadastro da empresa é exclusivo do Super Administrador, no Centro de Configurações."));
 }
 
 export async function salvarOperacionalAction(fd: FormData) {
