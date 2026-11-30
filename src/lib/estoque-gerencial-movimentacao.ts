@@ -1,10 +1,12 @@
 /**
- * Movimentação gerencial vertical — grupo `insumo` (Sprint 6).
- * Usa apenas estoque_gerencial_*; não toca materiais.saldo, fiscal nem ledger 2F/2J.
+ * Movimentação gerencial vertical.
+ * Sprint 6: `insumo`. Sprint 7: `produto_comercial`. Sprint 8: `produto_grafico` físico.
+ * Usa apenas estoque_gerencial_*; não toca saldos legados/fiscais nem ledger 2F/2J.
  */
 
 import { randomUUID } from "node:crypto";
 import { ErroEstoqueGerencial, validarVinculoCatalogoGerencial, type CatalogoVinculoRepo } from "./estoque-gerencial.ts";
+import { ehTipoServicoGrafico } from "./produtos-graficos-cadastro.ts";
 
 export type TipoMovimentoInsumoGerencial = "entrada" | "saida";
 
@@ -242,6 +244,419 @@ export async function movimentarInsumoGerencial(
     const movimento = await repo.criarMovimento({
       empresaId: sessao.empresaId,
       materialId,
+      tipoMovimento: tipo,
+      quantidade,
+      saldoAnterior,
+      saldoApos,
+      saldoReservadoAnterior: reservado,
+      saldoReservadoApos: reservado,
+      motivo,
+      chaveIdempotencia: chave,
+      payloadCanonico: payload,
+      usuarioId: sessao.usuarioId,
+    });
+
+    return { saldo: atualizado, movimento, idempotente: false };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Produto comercial (Sprint 7) — mesmas regras transacionais do insumo
+// ---------------------------------------------------------------------------
+
+export type SaldoGerencialComercial = {
+  id: number;
+  empresaId: number;
+  itemId: number;
+  saldo: string;
+  saldoReservado: string;
+  custoMedio: string;
+};
+
+export type MovimentoGerencialComercial = {
+  id: number;
+  empresaId: number;
+  itemId: number;
+  tipoMovimento: TipoMovimentoInsumoGerencial;
+  quantidade: string;
+  saldoAnterior: string;
+  saldoApos: string;
+  saldoReservadoAnterior: string;
+  saldoReservadoApos: string;
+  motivo: string | null;
+  chaveIdempotencia: string;
+  payloadCanonico: string;
+  usuarioId: number;
+};
+
+export type ItemComercialGerencialInfo = {
+  id: number;
+  ativo: boolean;
+  produtoRevenda: boolean;
+};
+
+export type RepositorioMovimentoComercialGerencial = CatalogoVinculoRepo & {
+  comTransacao<T>(acao: () => Promise<T>): Promise<T>;
+  itemComercialAtivoDaEmpresa(empresaId: number, itemId: number): Promise<ItemComercialGerencialInfo | null>;
+  travarSaldoComercial(empresaId: number, itemId: number): Promise<SaldoGerencialComercial | null>;
+  criarSaldoComercial(dados: {
+    empresaId: number;
+    itemId: number;
+    saldo: string;
+    saldoReservado: string;
+    custoMedio: string;
+  }): Promise<SaldoGerencialComercial>;
+  salvarSaldoComercial(saldo: SaldoGerencialComercial): Promise<void>;
+  buscarMovimentoPorChave(empresaId: number, chave: string): Promise<MovimentoGerencialComercial | null>;
+  criarMovimentoComercial(dados: Omit<MovimentoGerencialComercial, "id">): Promise<MovimentoGerencialComercial>;
+};
+
+function payloadCanonicoComercial(dados: {
+  tipo: TipoMovimentoInsumoGerencial;
+  itemId: number;
+  quantidade: string;
+  motivo: string | null;
+}): string {
+  return JSON.stringify({
+    grupo: "produto_comercial",
+    tipo: dados.tipo,
+    itemId: dados.itemId,
+    quantidade: dados.quantidade,
+    motivo: dados.motivo,
+  });
+}
+
+export type EntradaMovimentoComercial = {
+  itemId: unknown;
+  quantidade: unknown;
+  motivo?: unknown;
+  chaveIdempotencia?: unknown;
+  naturezaFiscal?: unknown;
+  empresaIdCliente?: unknown;
+};
+
+export async function movimentarComercialGerencial(
+  repo: RepositorioMovimentoComercialGerencial,
+  sessao: SessaoMovimentoGerencial,
+  tipo: TipoMovimentoInsumoGerencial,
+  entrada: EntradaMovimentoComercial,
+): Promise<{ saldo: SaldoGerencialComercial; movimento: MovimentoGerencialComercial; idempotente: boolean }> {
+  if (tipo !== "entrada" && tipo !== "saida") {
+    throw new ErroEstoqueGerencial("TIPO_INVALIDO", "Tipo de movimento deve ser entrada ou saida.");
+  }
+  if (entrada.naturezaFiscal != null) {
+    throw new ErroEstoqueGerencial("FONTE_FISCAL_PROIBIDA", "Movimentação gerencial não usa natureza fiscal.");
+  }
+
+  const itemId = Number(entrada.itemId);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    throw new ErroEstoqueGerencial("ITEM_INVALIDO", "Selecione um produto comercial válido.");
+  }
+
+  const quantidade = parseQtd(entrada.quantidade);
+  const motivo = motivoLimpo(entrada.motivo);
+  if (!motivo) {
+    throw new ErroEstoqueGerencial("MOTIVO_OBRIGATORIO", "Informe o motivo ou descrição da movimentação.");
+  }
+
+  const chave = String(entrada.chaveIdempotencia ?? "").trim() || randomUUID();
+  if (chave.length > 120) {
+    throw new ErroEstoqueGerencial("CHAVE_INVALIDA", "Chave de idempotência inválida.");
+  }
+
+  await validarVinculoCatalogoGerencial(repo, {
+    empresaId: sessao.empresaId,
+    grupoCatalogo: "produto_comercial",
+    itemId,
+  });
+
+  return repo.comTransacao(async () => {
+    const existente = await repo.buscarMovimentoPorChave(sessao.empresaId, chave);
+    if (existente) {
+      const payload = payloadCanonicoComercial({ tipo, itemId, quantidade, motivo });
+      if (existente.payloadCanonico !== payload) {
+        throw new ErroEstoqueGerencial("CONFLITO_IDEMPOTENTE", "Chave de idempotência reutilizada com payload diferente.");
+      }
+      const saldo = await repo.travarSaldoComercial(sessao.empresaId, itemId);
+      if (!saldo) {
+        throw new ErroEstoqueGerencial("SALDO_AUSENTE", "Saldo gerencial não encontrado após movimento idempotente.");
+      }
+      return { saldo, movimento: existente, idempotente: true };
+    }
+
+    const item = await repo.itemComercialAtivoDaEmpresa(sessao.empresaId, itemId);
+    if (!item) {
+      throw new ErroEstoqueGerencial("VINCULO_EMPRESA", "Produto inexistente ou de outra empresa.");
+    }
+    if (!item.produtoRevenda) {
+      throw new ErroEstoqueGerencial("VINCULO_GRUPO", "Item gráfico ou serviço não pode movimentar no grupo produto_comercial.");
+    }
+    if (!item.ativo) {
+      throw new ErroEstoqueGerencial("ITEM_INATIVO", "Produto comercial inativo não pode ser movimentado.");
+    }
+
+    let saldo = await repo.travarSaldoComercial(sessao.empresaId, itemId);
+    if (!saldo) {
+      if (tipo === "saida") {
+        throw new ErroEstoqueGerencial("SALDO_INSUFICIENTE", "Não há saldo gerencial para este produto comercial.");
+      }
+      try {
+        saldo = await repo.criarSaldoComercial({
+          empresaId: sessao.empresaId,
+          itemId,
+          saldo: "0.0000",
+          saldoReservado: "0.0000",
+          custoMedio: "0.0000",
+        });
+      } catch {
+        saldo = null;
+      }
+      if (!saldo) {
+        saldo = await repo.travarSaldoComercial(sessao.empresaId, itemId);
+      }
+      if (!saldo) {
+        throw new ErroEstoqueGerencial("SALDO_AUSENTE", "Falha ao obter saldo gerencial.");
+      }
+    }
+
+    const saldoAnterior = saldo.saldo;
+    const reservado = saldo.saldoReservado;
+    let saldoApos: string;
+
+    if (tipo === "entrada") {
+      saldoApos = soma(saldoAnterior, quantidade);
+    } else {
+      const disp = disponivel(saldo);
+      if (Number(quantidade) > Number(disp) + 1e-12) {
+        throw new ErroEstoqueGerencial(
+          "SALDO_INSUFICIENTE",
+          `Saldo gerencial insuficiente (disponível: ${disp}).`,
+        );
+      }
+      saldoApos = subtrai(saldoAnterior, quantidade);
+    }
+
+    const atualizado: SaldoGerencialComercial = {
+      ...saldo,
+      saldo: saldoApos,
+      saldoReservado: reservado,
+    };
+    await repo.salvarSaldoComercial(atualizado);
+
+    const payload = payloadCanonicoComercial({ tipo, itemId, quantidade, motivo });
+    const movimento = await repo.criarMovimentoComercial({
+      empresaId: sessao.empresaId,
+      itemId,
+      tipoMovimento: tipo,
+      quantidade,
+      saldoAnterior,
+      saldoApos,
+      saldoReservadoAnterior: reservado,
+      saldoReservadoApos: reservado,
+      motivo,
+      chaveIdempotencia: chave,
+      payloadCanonico: payload,
+      usuarioId: sessao.usuarioId,
+    });
+
+    return { saldo: atualizado, movimento, idempotente: false };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Produto gráfico físico (Sprint 8) — rejeita serviços via itens.tipo
+// ---------------------------------------------------------------------------
+
+export type SaldoGerencialGrafico = {
+  id: number;
+  empresaId: number;
+  itemId: number;
+  saldo: string;
+  saldoReservado: string;
+  custoMedio: string;
+};
+
+export type MovimentoGerencialGrafico = {
+  id: number;
+  empresaId: number;
+  itemId: number;
+  tipoMovimento: TipoMovimentoInsumoGerencial;
+  quantidade: string;
+  saldoAnterior: string;
+  saldoApos: string;
+  saldoReservadoAnterior: string;
+  saldoReservadoApos: string;
+  motivo: string | null;
+  chaveIdempotencia: string;
+  payloadCanonico: string;
+  usuarioId: number;
+};
+
+export type ItemGraficoGerencialInfo = {
+  id: number;
+  ativo: boolean;
+  produtoRevenda: boolean;
+  tipo: string;
+};
+
+export type RepositorioMovimentoGraficoGerencial = CatalogoVinculoRepo & {
+  comTransacao<T>(acao: () => Promise<T>): Promise<T>;
+  itemGraficoAtivoDaEmpresa(empresaId: number, itemId: number): Promise<ItemGraficoGerencialInfo | null>;
+  travarSaldoGrafico(empresaId: number, itemId: number): Promise<SaldoGerencialGrafico | null>;
+  criarSaldoGrafico(dados: {
+    empresaId: number;
+    itemId: number;
+    saldo: string;
+    saldoReservado: string;
+    custoMedio: string;
+  }): Promise<SaldoGerencialGrafico>;
+  salvarSaldoGrafico(saldo: SaldoGerencialGrafico): Promise<void>;
+  buscarMovimentoPorChave(empresaId: number, chave: string): Promise<MovimentoGerencialGrafico | null>;
+  criarMovimentoGrafico(dados: Omit<MovimentoGerencialGrafico, "id">): Promise<MovimentoGerencialGrafico>;
+};
+
+function payloadCanonicoGrafico(dados: {
+  tipo: TipoMovimentoInsumoGerencial;
+  itemId: number;
+  quantidade: string;
+  motivo: string | null;
+}): string {
+  return JSON.stringify({
+    grupo: "produto_grafico",
+    tipo: dados.tipo,
+    itemId: dados.itemId,
+    quantidade: dados.quantidade,
+    motivo: dados.motivo,
+  });
+}
+
+export type EntradaMovimentoGrafico = {
+  itemId: unknown;
+  quantidade: unknown;
+  motivo?: unknown;
+  chaveIdempotencia?: unknown;
+  naturezaFiscal?: unknown;
+  empresaIdCliente?: unknown;
+};
+
+export async function movimentarGraficoGerencial(
+  repo: RepositorioMovimentoGraficoGerencial,
+  sessao: SessaoMovimentoGerencial,
+  tipo: TipoMovimentoInsumoGerencial,
+  entrada: EntradaMovimentoGrafico,
+): Promise<{ saldo: SaldoGerencialGrafico; movimento: MovimentoGerencialGrafico; idempotente: boolean }> {
+  if (tipo !== "entrada" && tipo !== "saida") {
+    throw new ErroEstoqueGerencial("TIPO_INVALIDO", "Tipo de movimento deve ser entrada ou saida.");
+  }
+  if (entrada.naturezaFiscal != null) {
+    throw new ErroEstoqueGerencial("FONTE_FISCAL_PROIBIDA", "Movimentação gerencial não usa natureza fiscal.");
+  }
+
+  const itemId = Number(entrada.itemId);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    throw new ErroEstoqueGerencial("ITEM_INVALIDO", "Selecione um produto gráfico físico válido.");
+  }
+
+  const quantidade = parseQtd(entrada.quantidade);
+  const motivo = motivoLimpo(entrada.motivo);
+  if (!motivo) {
+    throw new ErroEstoqueGerencial("MOTIVO_OBRIGATORIO", "Informe o motivo ou descrição da movimentação.");
+  }
+
+  const chave = String(entrada.chaveIdempotencia ?? "").trim() || randomUUID();
+  if (chave.length > 120) {
+    throw new ErroEstoqueGerencial("CHAVE_INVALIDA", "Chave de idempotência inválida.");
+  }
+
+  await validarVinculoCatalogoGerencial(repo, {
+    empresaId: sessao.empresaId,
+    grupoCatalogo: "produto_grafico",
+    itemId,
+  });
+
+  return repo.comTransacao(async () => {
+    const existente = await repo.buscarMovimentoPorChave(sessao.empresaId, chave);
+    if (existente) {
+      const payload = payloadCanonicoGrafico({ tipo, itemId, quantidade, motivo });
+      if (existente.payloadCanonico !== payload) {
+        throw new ErroEstoqueGerencial("CONFLITO_IDEMPOTENTE", "Chave de idempotência reutilizada com payload diferente.");
+      }
+      const saldo = await repo.travarSaldoGrafico(sessao.empresaId, itemId);
+      if (!saldo) {
+        throw new ErroEstoqueGerencial("SALDO_AUSENTE", "Saldo gerencial não encontrado após movimento idempotente.");
+      }
+      return { saldo, movimento: existente, idempotente: true };
+    }
+
+    const item = await repo.itemGraficoAtivoDaEmpresa(sessao.empresaId, itemId);
+    if (!item) {
+      throw new ErroEstoqueGerencial("VINCULO_EMPRESA", "Produto gráfico inexistente ou de outra empresa.");
+    }
+    if (item.produtoRevenda) {
+      throw new ErroEstoqueGerencial("VINCULO_GRUPO", "Produto comercial não pode movimentar no grupo produto_grafico.");
+    }
+    if (ehTipoServicoGrafico(item.tipo)) {
+      throw new ErroEstoqueGerencial(
+        "SERVICO_SEM_ESTOQUE_FISICO",
+        "Serviço gráfico não possui movimentação de estoque físico nesta sprint.",
+      );
+    }
+    if (!item.ativo) {
+      throw new ErroEstoqueGerencial("ITEM_INATIVO", "Produto gráfico inativo não pode ser movimentado.");
+    }
+
+    let saldo = await repo.travarSaldoGrafico(sessao.empresaId, itemId);
+    if (!saldo) {
+      if (tipo === "saida") {
+        throw new ErroEstoqueGerencial("SALDO_INSUFICIENTE", "Não há saldo gerencial para este produto gráfico.");
+      }
+      try {
+        saldo = await repo.criarSaldoGrafico({
+          empresaId: sessao.empresaId,
+          itemId,
+          saldo: "0.0000",
+          saldoReservado: "0.0000",
+          custoMedio: "0.0000",
+        });
+      } catch {
+        saldo = null;
+      }
+      if (!saldo) {
+        saldo = await repo.travarSaldoGrafico(sessao.empresaId, itemId);
+      }
+      if (!saldo) {
+        throw new ErroEstoqueGerencial("SALDO_AUSENTE", "Falha ao obter saldo gerencial.");
+      }
+    }
+
+    const saldoAnterior = saldo.saldo;
+    const reservado = saldo.saldoReservado;
+    let saldoApos: string;
+
+    if (tipo === "entrada") {
+      saldoApos = soma(saldoAnterior, quantidade);
+    } else {
+      const disp = disponivel(saldo);
+      if (Number(quantidade) > Number(disp) + 1e-12) {
+        throw new ErroEstoqueGerencial(
+          "SALDO_INSUFICIENTE",
+          `Saldo gerencial insuficiente (disponível: ${disp}).`,
+        );
+      }
+      saldoApos = subtrai(saldoAnterior, quantidade);
+    }
+
+    const atualizado: SaldoGerencialGrafico = {
+      ...saldo,
+      saldo: saldoApos,
+      saldoReservado: reservado,
+    };
+    await repo.salvarSaldoGrafico(atualizado);
+
+    const payload = payloadCanonicoGrafico({ tipo, itemId, quantidade, motivo });
+    const movimento = await repo.criarMovimentoGrafico({
+      empresaId: sessao.empresaId,
+      itemId,
       tipoMovimento: tipo,
       quantidade,
       saldoAnterior,

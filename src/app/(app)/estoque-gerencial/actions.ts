@@ -5,14 +5,38 @@ import { db } from "@/db";
 import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { ErroEstoqueGerencial } from "@/lib/estoque-gerencial";
+import { repositorioMovimentoComercialGerencialTx } from "@/lib/estoque-gerencial-comerciais-tx";
+import { repositorioMovimentoGraficoGerencialTx } from "@/lib/estoque-gerencial-graficos-tx";
 import { repositorioMovimentoInsumoGerencialTx } from "@/lib/estoque-gerencial-insumos-tx";
-import { movimentarInsumoGerencial } from "@/lib/estoque-gerencial-movimentacao";
+import {
+  movimentarComercialGerencial,
+  movimentarGraficoGerencial,
+  movimentarInsumoGerencial,
+} from "@/lib/estoque-gerencial-movimentacao";
 import { mensagemErro, str } from "@/lib/utils";
 
 function destinoInsumo(materialId: number, msg?: string, erro?: string) {
   const q = new URLSearchParams();
   q.set("grupo", "insumo");
   if (materialId > 0) q.set("materialId", String(materialId));
+  if (msg) q.set("msg", msg);
+  if (erro) q.set("erro", erro);
+  return `/estoque-gerencial?${q.toString()}`;
+}
+
+function destinoComercial(itemId: number, msg?: string, erro?: string) {
+  const q = new URLSearchParams();
+  q.set("grupo", "produto_comercial");
+  if (itemId > 0) q.set("itemId", String(itemId));
+  if (msg) q.set("msg", msg);
+  if (erro) q.set("erro", erro);
+  return `/estoque-gerencial?${q.toString()}`;
+}
+
+function destinoGrafico(itemId: number, msg?: string, erro?: string) {
+  const q = new URLSearchParams();
+  q.set("grupo", "produto_grafico");
+  if (itemId > 0) q.set("itemId", String(itemId));
   if (msg) q.set("msg", msg);
   if (erro) q.set("erro", erro);
   return `/estoque-gerencial?${q.toString()}`;
@@ -77,6 +101,134 @@ export async function movimentarInsumoGerencialAction(fd: FormData) {
     const mid = Number.isInteger(materialId) && materialId > 0 ? materialId : 0;
     const msg = e instanceof ErroEstoqueGerencial ? e.message : mensagemErro(e);
     destino = destinoInsumo(mid, undefined, msg);
+  }
+
+  redirect(destino);
+}
+
+export async function movimentarComercialGerencialAction(fd: FormData) {
+  const itemRaw = str(fd.get("itemId"));
+  const itemId = Number(itemRaw);
+  const tipoRaw = str(fd.get("tipoMovimento"));
+  const tipo = tipoRaw === "saida" ? "saida" : tipoRaw === "entrada" ? "entrada" : "";
+  let destino = destinoComercial(
+    Number.isInteger(itemId) && itemId > 0 ? itemId : 0,
+    undefined,
+    "Falha na movimentação gerencial.",
+  );
+
+  try {
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      throw new ErroEstoqueGerencial("ITEM_INVALIDO", "Selecione um produto comercial válido.");
+    }
+    if (tipo !== "entrada" && tipo !== "saida") {
+      throw new ErroEstoqueGerencial("TIPO_INVALIDO", "Tipo de movimento inválido.");
+    }
+
+    const s = await exigirPermissao("estoque.movimentar");
+
+    const resultado = await db.transaction(async (tx) => {
+      const repo = repositorioMovimentoComercialGerencialTx(tx);
+      return movimentarComercialGerencial(
+        repo,
+        { empresaId: s.empresa.id, usuarioId: s.usuario.id },
+        tipo,
+        {
+          itemId,
+          quantidade: fd.get("quantidade"),
+          motivo: fd.get("motivo"),
+          chaveIdempotencia: fd.get("chaveIdempotencia") || undefined,
+        },
+      );
+    });
+
+    await registrarAuditoria({
+      empresaId: s.empresa.id,
+      usuarioId: s.usuario.id,
+      entidade: "estoque_gerencial_movimento",
+      entidadeId: resultado.movimento.id,
+      acao: tipo === "entrada" ? "entrada_comercial_gerencial" : "saida_comercial_gerencial",
+      descricao: `Movimentação gerencial de produto comercial (${tipo})`,
+      dados: {
+        itemId,
+        quantidade: resultado.movimento.quantidade,
+        saldoApos: resultado.movimento.saldoApos,
+        grupo: "produto_comercial",
+      },
+    });
+
+    destino = destinoComercial(
+      itemId,
+      `${tipo === "entrada" ? "Entrada" : "Saída"} gerencial registrada. Saldo: ${resultado.saldo.saldo}.`,
+    );
+  } catch (e) {
+    const iid = Number.isInteger(itemId) && itemId > 0 ? itemId : 0;
+    const msg = e instanceof ErroEstoqueGerencial ? e.message : mensagemErro(e);
+    destino = destinoComercial(iid, undefined, msg);
+  }
+
+  redirect(destino);
+}
+
+export async function movimentarGraficoGerencialAction(fd: FormData) {
+  const itemRaw = str(fd.get("itemId"));
+  const itemId = Number(itemRaw);
+  const tipoRaw = str(fd.get("tipoMovimento"));
+  const tipo = tipoRaw === "saida" ? "saida" : tipoRaw === "entrada" ? "entrada" : "";
+  let destino = destinoGrafico(
+    Number.isInteger(itemId) && itemId > 0 ? itemId : 0,
+    undefined,
+    "Falha na movimentação gerencial.",
+  );
+
+  try {
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      throw new ErroEstoqueGerencial("ITEM_INVALIDO", "Selecione um produto gráfico físico válido.");
+    }
+    if (tipo !== "entrada" && tipo !== "saida") {
+      throw new ErroEstoqueGerencial("TIPO_INVALIDO", "Tipo de movimento inválido.");
+    }
+
+    const s = await exigirPermissao("estoque.movimentar");
+
+    const resultado = await db.transaction(async (tx) => {
+      const repo = repositorioMovimentoGraficoGerencialTx(tx);
+      return movimentarGraficoGerencial(
+        repo,
+        { empresaId: s.empresa.id, usuarioId: s.usuario.id },
+        tipo,
+        {
+          itemId,
+          quantidade: fd.get("quantidade"),
+          motivo: fd.get("motivo"),
+          chaveIdempotencia: fd.get("chaveIdempotencia") || undefined,
+        },
+      );
+    });
+
+    await registrarAuditoria({
+      empresaId: s.empresa.id,
+      usuarioId: s.usuario.id,
+      entidade: "estoque_gerencial_movimento",
+      entidadeId: resultado.movimento.id,
+      acao: tipo === "entrada" ? "entrada_grafico_gerencial" : "saida_grafico_gerencial",
+      descricao: `Movimentação gerencial de produto gráfico (${tipo})`,
+      dados: {
+        itemId,
+        quantidade: resultado.movimento.quantidade,
+        saldoApos: resultado.movimento.saldoApos,
+        grupo: "produto_grafico",
+      },
+    });
+
+    destino = destinoGrafico(
+      itemId,
+      `${tipo === "entrada" ? "Entrada" : "Saída"} gerencial registrada. Saldo: ${resultado.saldo.saldo}.`,
+    );
+  } catch (e) {
+    const iid = Number.isInteger(itemId) && itemId > 0 ? itemId : 0;
+    const msg = e instanceof ErroEstoqueGerencial ? e.message : mensagemErro(e);
+    destino = destinoGrafico(iid, undefined, msg);
   }
 
   redirect(destino);

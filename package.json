@@ -24,7 +24,9 @@
     "test:sprint3-comerciais": "node --experimental-strip-types --test tests/produtos-comerciais-cadastro.test.mjs tests/produtos-comerciais-sprint3.test.mjs",
     "test:sprint4-graficos": "node --experimental-strip-types --test tests/produtos-graficos-cadastro.test.mjs tests/produtos-graficos-sprint4.test.mjs",
     "test:sprint5-gerencial": "node --experimental-strip-types --test tests/estoque-gerencial.test.mjs tests/estoque-gerencial-sprint5.test.mjs",
-    "test:sprint6-insumos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-movimentacao.test.mjs tests/estoque-gerencial-sprint6.test.mjs"
+    "test:sprint6-insumos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-movimentacao.test.mjs tests/estoque-gerencial-sprint6.test.mjs",
+    "test:sprint7-comerciais-mov": "node --experimental-strip-types --test tests/estoque-gerencial-comerciais.test.mjs tests/estoque-gerencial-sprint7.test.mjs",
+    "test:sprint8-graficos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-graficos.test.mjs tests/estoque-gerencial-sprint8.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",

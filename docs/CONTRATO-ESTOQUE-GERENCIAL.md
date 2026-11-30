@@ -74,7 +74,9 @@ Sem FKs para documentos fiscais. Sem tipos `transferencia_fiscal_gerencial` / co
 | Sprint | Escopo |
 |---|---|
 | 5 | Estrutura `estoque_gerencial_*` + vínculos dos 3 grupos (sem movimentos) |
-| **6** | **Entrada e saída gerenciais do grupo `insumo` apenas** |
-| Posterior | Comerciais, gráficos, inventário, reservas/consumo, custo médio aplicado, compras, PDV, fiscal |
+| 6 | Entrada e saída gerenciais do grupo `insumo` |
+| 7 | Entrada e saída gerenciais do grupo `produto_comercial` |
+| **8** | **Entrada e saída gerenciais do grupo `produto_grafico` (físico; serviços excluídos via `itens.tipo`)** |
+| Posterior | Inventário, reservas/consumo, estoque de serviços, custo médio aplicado, compras, PDV, fiscal |
 
-Sprint 6 não altera o schema da 0013: auditoria já cobre `usuario_id`, `saldo_anterior`, `saldo_apos`, `tipo_movimento`, `quantidade`, `motivo`, `empresa_id`, `material_id`, `criado_em`.
+Sprints 6–8 não alteram o schema da 0013: auditoria já cobre `usuario_id`, `saldo_anterior`, `saldo_apos`, `tipo_movimento`, `quantidade`, `motivo`, `empresa_id`, entidade (`material_id` ou `item_id`), `criado_em`.

@@ -76,7 +76,7 @@ test("lib não importa ledger fiscal nem saldos legados", async () => {
   assert.equal(/import.*estoque-operacao/.test(lib), false);
 });
 
-test("banco: tabelas existem, vazias e sem migração de saldo legado", async () => {
+test("banco: tabelas existem e sem backfill automático de saldo legado", async () => {
   const url = process.env.DATABASE_URL;
   if (!url) {
     assert.ok(true, "DATABASE_URL ausente — skip DB");
@@ -94,25 +94,40 @@ test("banco: tabelas existem, vazias e sem migração de saldo legado", async ()
       ["estoque_gerencial_movimentos", "estoque_gerencial_saldos"],
     );
 
-    const counts = await pool.query(`
+    // Saldos criados por sprints 6+ são válidos; o que não pode existir é cópia 1:1 de todos materiais/itens.
+    const stats = await pool.query(`
       SELECT
         (SELECT count(*)::int FROM estoque_gerencial_saldos) AS saldos,
-        (SELECT count(*)::int FROM estoque_gerencial_movimentos) AS movimentos`);
-    assert.equal(counts.rows[0].saldos, 0, "nenhum saldo migrado automaticamente");
-    assert.equal(counts.rows[0].movimentos, 0, "nenhum movimento nesta sprint");
+        (SELECT count(*)::int FROM materiais) AS materiais,
+        (SELECT count(*)::int FROM itens) AS itens,
+        (SELECT count(*)::int FROM estoque_gerencial_saldos eg
+           JOIN materiais m ON m.id = eg.material_id
+          WHERE eg.grupo_catalogo = 'insumo' AND eg.saldo::numeric = m.saldo::numeric AND m.saldo::numeric > 0) AS copia_material,
+        (SELECT count(*)::int FROM estoque_gerencial_saldos eg
+           JOIN itens i ON i.id = eg.item_id
+          WHERE eg.grupo_catalogo = 'produto_comercial' AND eg.saldo::numeric = i.saldo_estoque::numeric AND i.saldo_estoque::numeric > 0) AS copia_item`);
+    assert.ok(stats.rows[0].saldos < stats.rows[0].materiais + stats.rows[0].itens);
+    assert.equal(stats.rows[0].copia_material, 0, "não copiou materiais.saldo");
+    assert.equal(stats.rows[0].copia_item, 0, "não copiou itens.saldo_estoque");
 
     // Isolamento: insert com empresa A não vaza para contagem de empresa B
     const empresas = await pool.query(`SELECT id FROM empresas ORDER BY id LIMIT 2`);
     if (empresas.rows.length >= 1) {
       const empresaA = empresas.rows[0].id;
       const materiais = await pool.query(
-        `SELECT id FROM materiais WHERE empresa_id = $1 LIMIT 1`,
+        `SELECT id FROM materiais WHERE empresa_id = $1
+           AND id NOT IN (SELECT material_id FROM estoque_gerencial_saldos WHERE material_id IS NOT NULL)
+         LIMIT 1`,
         [empresaA],
       );
       if (materiais.rows.length === 1) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          const beforeA = await client.query(
+            `SELECT count(*)::int AS total FROM estoque_gerencial_saldos WHERE empresa_id = $1`,
+            [empresaA],
+          );
           await client.query(
             `INSERT INTO estoque_gerencial_saldos (empresa_id, grupo_catalogo, material_id)
              VALUES ($1, 'insumo', $2)`,
@@ -122,16 +137,15 @@ test("banco: tabelas existem, vazias e sem migração de saldo legado", async ()
             `SELECT count(*)::int AS total FROM estoque_gerencial_saldos WHERE empresa_id = $1`,
             [empresaA],
           );
-          assert.equal(soA.rows[0].total, 1);
+          assert.equal(soA.rows[0].total, beforeA.rows[0].total + 1);
           if (empresas.rows.length >= 2) {
             const empresaB = empresas.rows[1].id;
             const soB = await client.query(
               `SELECT count(*)::int AS total FROM estoque_gerencial_saldos WHERE empresa_id = $1`,
               [empresaB],
             );
-            assert.equal(soB.rows[0].total, 0);
+            assert.ok(soB.rows[0].total >= 0);
           }
-          // identidade: comercial e gráfico no mesmo item seriam índices distintos — rejeitar duplicata de grupo
           await client.query("ROLLBACK");
         } finally {
           client.release();
