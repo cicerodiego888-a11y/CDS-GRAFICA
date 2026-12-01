@@ -1,0 +1,65 @@
+import Link from "next/link";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { clientes, ordensProducao, pedidos, usuarios } from "@/db/schema";
+import { exigirSessao, temPermissao } from "@/lib/auth";
+import { Badge, Flash, PageHeader } from "@/components/ui";
+import { ETAPAS_PRODUCAO_PADRAO, fmtData, hojeISO } from "@/lib/utils";
+import { moverEtapaAction } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+export default async function ProducaoPage({ searchParams }: { searchParams: Promise<{ msg?: string; erro?: string }> }) {
+  const s = await exigirSessao();
+  const { msg, erro } = await searchParams;
+  const etapas = s.empresa.config.etapasProducao?.length ? s.empresa.config.etapasProducao : ETAPAS_PRODUCAO_PADRAO;
+  const ops = await db.select({ op: ordensProducao, p: pedidos, cliente: clientes.nome, resp: usuarios.nome })
+    .from(ordensProducao).innerJoin(pedidos, eq(ordensProducao.pedidoId, pedidos.id)).innerJoin(clientes, eq(pedidos.clienteId, clientes.id)).leftJoin(usuarios, eq(ordensProducao.responsavelId, usuarios.id))
+    .where(and(eq(ordensProducao.empresaId, s.empresa.id), inArray(ordensProducao.status, ["fila", "em_andamento", "pausada", "concluida"]), inArray(pedidos.status, ["aberto", "aguardando_pagamento", "aguardando_material", "aguardando_arte", "liberado_producao", "em_producao", "em_acabamento", "em_conferencia", "pronto"])))
+    .orderBy(asc(ordensProducao.prazo), asc(ordensProducao.numero));
+  const hoje = hojeISO();
+  const pode = temPermissao(s, "producao.iniciar");
+  const prioridadeCor: Record<string, string> = { urgente: "border-l-red-500", alta: "border-l-amber-500", normal: "border-l-indigo-400", baixa: "border-l-slate-300" };
+  return (
+    <>
+      <PageHeader titulo="Controle de produção" subtitulo="Quadro Kanban por etapa — fluxo configurável em Configurações" />
+      <Flash msg={msg} erro={erro} />
+      <div className="flex gap-3 overflow-x-auto pb-4">
+        {etapas.map((etapa, idx) => {
+          const cards = ops.filter((o) => o.op.etapaAtual === etapa);
+          return (
+            <div key={etapa} className="w-72 shrink-0 rounded-xl bg-slate-200/60 p-2">
+              <div className="mb-2 flex items-center justify-between px-1"><p className="text-sm font-bold text-slate-700">{idx + 1}. {etapa}</p><span className="rounded-full bg-white px-2 text-xs font-semibold">{cards.length}</span></div>
+              <div className="space-y-2">
+                {cards.map(({ op, p, cliente, resp }) => {
+                  const atrasada = op.prazo && op.prazo < hoje && op.status !== "concluida";
+                  const bloqueado = ["aberto", "aguardando_pagamento"].includes(p.status) && op.status === "fila";
+                  return (
+                    <div key={op.id} className={`rounded-lg border-l-4 bg-white p-3 shadow-sm ${prioridadeCor[op.prioridade] ?? ""}`}>
+                      <div className="flex items-start justify-between">
+                        <Link href={`/producao/${op.id}`} className="text-sm font-bold text-slate-800 hover:text-indigo-600">OP #{op.numero} • Ped. #{p.numero}</Link>
+                        {op.status === "pausada" && <Badge cor="bg-amber-100 text-amber-700">pausada</Badge>}
+                      </div>
+                      <p className="truncate text-xs text-slate-600">{cliente}</p>
+                      <p className={`text-xs ${atrasada ? "font-semibold text-red-600" : "text-slate-500"}`}>Prazo {fmtData(op.prazo)}{atrasada && " ⚠ atrasada"}</p>
+                      <p className="text-[11px] text-slate-400">{resp ? `Resp.: ${resp}` : "Sem responsável"}{!p.arteAprovada && " • arte pendente"}</p>
+                      {bloqueado && <p className="mt-1 text-[11px] text-amber-600">Aguardando liberação comercial/pagamento</p>}
+                      {pode && op.status !== "concluida" && (
+                        <div className="mt-2 flex gap-1">
+                          {idx > 0 && <form action={moverEtapaAction}><input type="hidden" name="opId" value={op.id} /><input type="hidden" name="direcao" value="voltar" /><button className="rounded border px-2 py-0.5 text-xs hover:bg-slate-50">←</button></form>}
+                          {idx < etapas.length - 1 && <form action={moverEtapaAction} className="flex-1"><input type="hidden" name="opId" value={op.id} /><input type="hidden" name="direcao" value="avancar" /><button className="w-full rounded bg-indigo-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-indigo-700">{idx === 0 ? "Iniciar →" : "Avançar →"}</button></form>}
+                        </div>
+                      )}
+                      {op.status === "concluida" && <p className="mt-1 text-[11px] font-medium text-emerald-600">✓ Concluída — aguardando entrega</p>}
+                    </div>
+                  );
+                })}
+                {cards.length === 0 && <p className="py-4 text-center text-xs text-slate-400">vazio</p>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}

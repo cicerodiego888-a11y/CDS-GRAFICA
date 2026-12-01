@@ -1,0 +1,61 @@
+{
+  "name": "nextjs-postgresql-template",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:pap03a": "node --experimental-strip-types --test tests/central-entradas-nfe.test.mjs tests/central-entradas-nfe-postgres.test.mjs",
+    "db:bootstrap": "node scripts/db/bootstrap.mjs --apply",
+    "db:check": "node scripts/db/bootstrap.mjs --check",
+    "test:db:bootstrap": "node --test tests/db-bootstrap.test.mjs",
+    "test:pap03a:http": "node --test tests/central-entradas-nfe-http.test.mjs",
+    "test:pap03b": "node --experimental-strip-types --test tests/central-entradas-nfe.test.mjs tests/central-entradas-nfe-postgres.test.mjs tests/central-entradas-nfe-pap03b-postgres.test.mjs",
+    "test:pap03b:correcoes": "node --test tests/pap03b-correcoes-estruturais.test.mjs tests/central-entradas-nfe.test.mjs",
+    "test:sprint2f": "node --experimental-strip-types --test tests/estoque-sprint-2f.test.mjs",
+    "test:implantacao": "node --test tests/implantacao-cliente.test.mjs",
+    "test:sprint2h": "node --experimental-strip-types --test tests/producao-estoque.test.mjs",
+    "test:sprint2j": "node --experimental-strip-types --test tests/estoque-sprint-2j.test.mjs",
+    "test:sprint2k": "node --experimental-strip-types --test tests/estoque-sprint-2k.test.mjs tests/estoque-sprint-2j.test.mjs",
+    "test:sprint1-areas": "node --test tests/sprint1-areas-menu.test.mjs",
+    "test:sprint2-insumos": "node --experimental-strip-types --test tests/insumos-cadastro.test.mjs tests/insumos-sprint2.test.mjs",
+    "test:sprint3-comerciais": "node --experimental-strip-types --test tests/produtos-comerciais-cadastro.test.mjs tests/produtos-comerciais-sprint3.test.mjs",
+    "test:sprint4-graficos": "node --experimental-strip-types --test tests/produtos-graficos-cadastro.test.mjs tests/produtos-graficos-sprint4.test.mjs",
+    "test:sprint5-gerencial": "node --experimental-strip-types --test tests/estoque-gerencial.test.mjs tests/estoque-gerencial-sprint5.test.mjs",
+    "test:sprint6-insumos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-movimentacao.test.mjs tests/estoque-gerencial-sprint6.test.mjs",
+    "test:sprint7-comerciais-mov": "node --experimental-strip-types --test tests/estoque-gerencial-comerciais.test.mjs tests/estoque-gerencial-sprint7.test.mjs",
+    "test:sprint8-graficos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-graficos.test.mjs tests/estoque-gerencial-sprint8.test.mjs",
+    "test:sprint9-inventario": "node --experimental-strip-types --test tests/estoque-gerencial-sprint9.test.mjs tests/estoque-gerencial-sprint9-postgres.test.mjs"
+  },
+  "dependencies": {
+    "dotenv": "17.3.1",
+    "drizzle-orm": "0.45.2",
+    "fast-xml-parser": "^5.3.6",
+    "next": "16.2.6",
+    "pg": "8.20.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.17",
+    "@types/node": "22.19.15",
+    "@types/pg": "8.18.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "drizzle-kit": "0.31.10",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.6",
+    "postcss": "8.5.8",
+    "tailwindcss": "4.1.17",
+    "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "sharp@0.34.5": true,
+    "unrs-resolver@1.12.2": true
+  }
+}

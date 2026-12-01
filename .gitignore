@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Next.js generated output
+.next/
+out/
+build/
+dist/
+
+# Local uploads and runtime data
+uploads/
+docs.zip
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# TypeScript and tooling caches
+*.tsbuildinfo
+.eslintcache
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+backups/
+*.bak

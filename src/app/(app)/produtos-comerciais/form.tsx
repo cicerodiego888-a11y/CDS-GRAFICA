@@ -1,0 +1,82 @@
+import type { itens } from "@/db/schema";
+import { Card, Field, btn, input } from "@/components/ui";
+import { UNIDADES } from "@/lib/pricing";
+import { salvarProdutoComercialAction } from "./actions";
+
+type Item = typeof itens.$inferSelect;
+
+export function ProdutoComercialForm({ item }: { item?: Item }) {
+  const i = item;
+  return (
+    <form action={salvarProdutoComercialAction} className="space-y-6">
+      {i && <input type="hidden" name="id" value={i.id} />}
+      <Card titulo="Identificação do produto comercial">
+        <p className="mb-4 text-sm text-slate-600">
+          Cadastro exclusivo em itens com finalidade de revenda (produtoRevenda = true). Não grava em materiais,
+          não cria produto gráfico e não movimenta estoque nesta sprint.
+        </p>
+        <div className="grid gap-4 md:grid-cols-4">
+          <Field rotulo="Código interno">
+            <input name="codigo" defaultValue={i?.codigo ?? ""} placeholder="Automático se vazio" className={input} maxLength={40} />
+          </Field>
+          <Field rotulo="Código de barras (opcional)">
+            <input name="codigoBarras" defaultValue={i?.codigoBarras ?? ""} className={input} maxLength={40} />
+          </Field>
+          <Field rotulo="Nome" className="md:col-span-2">
+            <input name="nome" required defaultValue={i?.nome ?? ""} className={input} />
+          </Field>
+          <Field rotulo="Categoria">
+            <input name="categoria" defaultValue={i?.categoria ?? ""} placeholder="Ex.: Cadernos, Canetas" className={input} />
+          </Field>
+          <Field rotulo="Unidade comercial">
+            <select name="unidadeComercial" defaultValue={i?.unidadeComercial ?? "un"} className={input}>
+              {UNIDADES.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </Field>
+          <Field rotulo="Estoque mínimo">
+            <input name="estoqueMinimo" type="number" step="0.01" min="0" defaultValue={i?.estoqueMinimo ?? 0} className={input} />
+          </Field>
+          <Field rotulo="Custo de aquisição (R$)">
+            <input name="custoEstimado" type="number" step="0.01" min="0" defaultValue={i?.custoEstimado ?? 0} className={input} />
+          </Field>
+          <Field rotulo="Preço de venda (R$)">
+            <input name="precoVenda" type="number" step="0.01" min="0" defaultValue={i?.precoVenda ?? 0} className={input} />
+          </Field>
+          <Field rotulo="Descrição" className="md:col-span-4">
+            <textarea name="descricao" rows={2} defaultValue={i?.descricao ?? ""} className={input} />
+          </Field>
+          <div className="flex items-end md:col-span-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="ativo" defaultChecked={i?.ativo ?? true} />
+              Produto ativo
+            </label>
+          </div>
+        </div>
+      </Card>
+
+      <Card titulo="Identificação fiscal (não define a finalidade comercial)">
+        <p className="mb-4 text-sm text-slate-600">
+          A finalidade comercial desta tela é sempre revenda. Natureza fiscal apenas classifica o documento (NF-e / NFS-e).
+        </p>
+        <div className="grid gap-4 md:grid-cols-4">
+          <Field rotulo="Natureza fiscal">
+            <select name="naturezaFiscal" defaultValue={i?.naturezaFiscal ?? "mercadoria"} className={input}>
+              <option value="mercadoria">Mercadoria (NF-e)</option>
+              <option value="servico">Serviço (NFS-e)</option>
+            </select>
+          </Field>
+          <Field rotulo="NCM"><input name="ncm" defaultValue={i?.ncm ?? ""} className={input} /></Field>
+          <Field rotulo="CFOP"><input name="cfop" defaultValue={i?.cfop ?? ""} className={input} /></Field>
+          <Field rotulo="Observações" className="md:col-span-4">
+            <textarea name="observacoes" rows={2} defaultValue={i?.observacoes ?? ""} className={input} />
+          </Field>
+        </div>
+      </Card>
+
+      <div className="flex justify-end gap-2">
+        <a href="/produtos-comerciais" className={btn.secondary}>Cancelar</a>
+        <button className={btn.primary}>{i ? "Salvar alterações" : "Cadastrar produto comercial"}</button>
+      </div>
+    </form>
+  );
+}
