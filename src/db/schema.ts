@@ -56,6 +56,8 @@ export type EmpresaConfig = {
     ambiente?: "homologacao" | "producao";
     serieNfe?: string;
     proximoNumeroNfe?: number;
+    serieNfce?: string;
+    proximoNumeroNfce?: number;
     serieNfse?: string;
     proximoNumeroNfse?: number;
     provedorNfse?: string;
@@ -67,6 +69,106 @@ export type EmpresaConfig = {
     codigoServicoPadrao?: string;
   };
 };
+
+export type FiscalCscStatus =
+  | "nao_cadastrado"
+  | "cadastrado"
+  | "validado"
+  | "erro"
+  | "pendente_validacao";
+
+export type FiscalCscEnvironment = "homologacao" | "producao";
+
+export type FiscalCertificadoStatus =
+  | "nao_configurado"
+  | "aguardando_validacao"
+  | "validado"
+  | "expirado"
+  | "invalido"
+  | "erro_armazenamento";
+
+export type FiscalSecretEnvelopeDb = {
+  version: 1;
+  algorithm: "AES-256-GCM";
+  iv: string;
+  tag: string;
+  ciphertext: string;
+};
+
+export const fiscalCsc = pgTable("fiscal_csc", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  ambiente: text("ambiente").notNull().$type<FiscalCscEnvironment>(),
+  identifierEnvelope: jsonb("identifier_envelope").notNull().$type<FiscalSecretEnvelopeDb>(),
+  secretEnvelope: jsonb("secret_envelope").notNull().$type<FiscalSecretEnvelopeDb>(),
+  status: text("status").notNull().$type<FiscalCscStatus>().default("pendente_validacao"),
+  motivoStatus: text("motivo_status"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+  cadastradoPor: integer("cadastrado_por").references(() => usuarios.id),
+  atualizadoPor: integer("atualizado_por").references(() => usuarios.id),
+}, (t) => [
+  uniqueIndex("fiscal_csc_empresa_ambiente_idx").on(t.empresaId, t.ambiente),
+  index("fiscal_csc_status_idx").on(t.status, t.atualizadoEm),
+]);
+
+export const fiscalCertificado = pgTable("fiscal_certificado", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  certificateEnvelope: jsonb("certificate_envelope").notNull().$type<FiscalSecretEnvelopeDb>(),
+  passwordEnvelope: jsonb("password_envelope").notNull().$type<FiscalSecretEnvelopeDb>(),
+  status: text("status").notNull().$type<FiscalCertificadoStatus>().default("aguardando_validacao"),
+  motivoStatus: text("motivo_status"),
+  titular: text("titular"),
+  cnpjCertificado: text("cnpj_certificado"),
+  serialNumber: text("serial_number"),
+  fingerprintSha256: text("fingerprint_sha256"),
+  validoDesde: timestamp("valido_desde"),
+  validoAte: timestamp("valido_ate"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+  cadastradoPor: integer("cadastrado_por").references(() => usuarios.id),
+  atualizadoPor: integer("atualizado_por").references(() => usuarios.id),
+}, (t) => [
+  uniqueIndex("fiscal_certificado_empresa_uidx").on(t.empresaId),
+  index("fiscal_certificado_status_idx").on(t.status, t.atualizadoEm),
+]);
+
+export type FiscalAmbienteComunicacao = "homologacao" | "producao";
+export type FiscalModeloDocumentoComunicacao = "55" | "65" | "NFS";
+
+export type FiscalEndpointUrlsDb = Partial<Record<
+  "autorizacao" | "retAutorizacao" | "consultaProtocolo" | "statusServico" | "evento" | "inutilizacao" | "qrCode",
+  string
+>>;
+
+export const fiscalAmbienteComunicacao = pgTable("fiscal_ambiente_comunicacao", {
+  ambiente: text("ambiente").primaryKey().$type<FiscalAmbienteComunicacao>(),
+  uf: text("uf").notNull(),
+  cnpjInstalacao: text("cnpj_instalacao").notNull(),
+  urls: jsonb("urls").$type<FiscalEndpointUrlsDb>().notNull().default({}),
+  modeloDocumento: text("modelo_documento").notNull().$type<FiscalModeloDocumentoComunicacao>().default("55"),
+  versaoLeiaute: text("versao_leiaute").notNull().default("4.00"),
+  timeoutMs: integer("timeout_ms").notNull().default(15_000),
+  parametros: jsonb("parametros").$type<Record<string, string | number | boolean>>().notNull().default({}),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+});
+
+export const fiscalComunicacaoEventos = pgTable("fiscal_comunicacao_eventos", {
+  id: serial("id").primaryKey(),
+  ambiente: text("ambiente").notNull().$type<FiscalAmbienteComunicacao>(),
+  endpoint: text("endpoint").notNull(),
+  resultado: text("resultado").notNull(),
+  codigoErro: text("codigo_erro"),
+  mensagem: text("mensagem"),
+  httpStatus: integer("http_status"),
+  duracaoMs: integer("duracao_ms"),
+  detalhes: jsonb("detalhes").$type<Record<string, unknown>>().notNull().default({}),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  index("fiscal_comunicacao_eventos_ambiente_idx").on(t.ambiente, t.criadoEm),
+]);
 
 // ---------------------------------------------------------------------------
 // Usuários, perfis e permissões

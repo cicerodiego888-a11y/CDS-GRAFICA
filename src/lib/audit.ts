@@ -1,5 +1,6 @@
 import { db } from "@/db";
 import { auditoria, notificacoes, eventosIntegracao } from "@/db/schema";
+import { redigirDadosAuditoria, redigirTextoAuditoria } from "@/lib/audit-redaction";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0] | typeof db;
 
@@ -10,11 +11,11 @@ export async function registrarAuditoria(
   await tx.insert(auditoria).values({
     empresaId: params.empresaId,
     usuarioId: params.usuarioId ?? null,
-    entidade: params.entidade,
+    entidade: redigirTextoAuditoria(params.entidade),
     entidadeId: params.entidadeId ?? null,
-    acao: params.acao,
-    descricao: params.descricao ?? null,
-    dados: params.dados ?? null,
+    acao: redigirTextoAuditoria(params.acao),
+    descricao: params.descricao ? redigirTextoAuditoria(params.descricao) : null,
+    dados: params.dados === undefined ? null : redigirDadosAuditoria(params.dados),
   });
 }
 
@@ -39,12 +40,12 @@ export async function registrarEventoIntegracao(
   await tx.insert(eventosIntegracao).values({
     empresaId: params.empresaId,
     direcao: params.direcao,
-    evento: params.evento,
-    entidade: params.entidade ?? null,
+    evento: redigirTextoAuditoria(params.evento),
+    entidade: params.entidade ? redigirTextoAuditoria(params.entidade) : null,
     entidadeId: params.entidadeId ?? null,
-    idExterno: params.idExterno ?? null,
+    idExterno: params.idExterno ? redigirTextoAuditoria(params.idExterno) : null,
     status: params.status ?? "sucesso",
-    mensagem: params.mensagem ?? null,
-    payload: params.payload ?? null,
+    mensagem: params.mensagem ? redigirTextoAuditoria(params.mensagem) : null,
+    payload: params.payload === undefined ? null : redigirDadosAuditoria(params.payload),
   });
 }

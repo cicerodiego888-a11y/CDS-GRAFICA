@@ -6,17 +6,27 @@ import { db } from "@/db";
 import { clientes, documentosFiscais, empresas, eventosFiscais, itens, pedidoItens, pedidos, type EmpresaConfig } from "@/db/schema";
 import { exigirPermissao } from "@/lib/auth";
 import { notificar, registrarAuditoria } from "@/lib/audit";
-import { configFiscal, MotorNFe, MotorNFSe, type ItemFiscal } from "@/lib/fiscal";
+import { redigirDadosAuditoria, redigirTextoAuditoria } from "@/lib/audit-redaction";
+import { configFiscal, MotorNFe, MotorNFSe, type ItemFiscal, type RetornoTransmissao } from "@/lib/fiscal";
+import { classificarResultadoTransmissao } from "@/lib/fiscal-event-status";
 import { emitirNfceSimulada } from "@/lib/nfce-simulacao";
 import { mensagemErro, str } from "@/lib/utils";
 
 async function registrarEvento(documentoId: number, evento: string, statusRetorno: string | null, mensagem: string, usuarioId: number, payload?: unknown) {
-  await db.insert(eventosFiscais).values({ documentoId, evento, statusRetorno, mensagem, payload: payload ?? null, usuarioId });
+  const [gravado] = await db.insert(eventosFiscais).values({
+    documentoId,
+    evento: redigirTextoAuditoria(evento),
+    statusRetorno,
+    mensagem: redigirTextoAuditoria(mensagem),
+    payload: payload === undefined ? null : redigirDadosAuditoria(payload),
+    usuarioId,
+  }).returning({ id: eventosFiscais.id });
+  return gravado.id;
 }
 
 /**
- * Emissão idempotente: chave = empresa+pedido+tipo. Se já existir documento
- * autorizado/transmitido para a chave, nenhuma nova emissão é criada.
+ * Processamento idempotente: chave = empresa+pedido+tipo. Documentos já
+ * processados não são recriados para a mesma chave.
  */
 export async function emitirDocumentoAction(fd: FormData) {
   const pedidoId = Number(fd.get("pedidoId"));
@@ -36,8 +46,11 @@ export async function emitirDocumentoAction(fd: FormData) {
 
     const idemp = `${s.empresa.id}:${pedidoId}:${tipo}`;
     const [existente] = await db.select().from(documentosFiscais).where(eq(documentosFiscais.idempotenciaChave, idemp));
-    if (existente && ["autorizada", "transmitida", "assinada", "validada"].includes(existente.status)) {
-      redirect(`/fiscal/${existente.id}?msg=${encodeURIComponent("Já existe documento emitido para este pedido (idempotência). Nenhuma duplicidade gerada.")}`);
+    if (existente && ["autorizada", "transmitida", "assinada", "validada", "simulada"].includes(existente.status)) {
+      const mensagem = existente.status === "simulada"
+        ? "Já existe um processamento SIMULADO para este pedido. Nenhum envio externo ou documento fiscal foi criado."
+        : "Já existe documento processado para este pedido (idempotência). Nenhuma duplicidade gerada.";
+      redirect(`/fiscal/${existente.id}?msg=${encodeURIComponent(mensagem)}`);
     }
 
     const emitente = { razaoSocial: emp.razaoSocial, cnpj: emp.cnpj, inscricaoEstadual: emp.inscricaoEstadual, inscricaoMunicipal: emp.inscricaoMunicipal, uf: emp.uf, codigoMunicipioIbge: emp.codigoMunicipioIbge, regimeTributario: emp.regimeTributario };
@@ -89,19 +102,76 @@ export async function emitirDocumentoAction(fd: FormData) {
 
     // 4. Assinatura
     const assinado = (tipo === "nfe" ? MotorNFe : MotorNFSe).assinar(xml);
-    await db.update(documentosFiscais).set({ status: "assinada", xml: assinado }).where(eq(documentosFiscais.id, docId));
-    await registrarEvento(docId, "assinatura", "ok", cfg.certificadoConfigurado ? "XML assinado com certificado A1" : "XML assinado (simulação — certificado não configurado)", s.usuario.id);
+    await db.update(documentosFiscais).set({ status: "validada", xml: assinado }).where(eq(documentosFiscais.id, docId));
+    await registrarEvento(
+      docId,
+      "assinatura",
+      "SIMULADO",
+      "Assinatura digital não realizada. Foi gerado apenas um digest demonstrativo; nenhum certificado A1 foi utilizado.",
+      s.usuario.id,
+    );
 
     // 5. Transmissão
-    await db.update(documentosFiscais).set({ status: "transmitida" }).where(eq(documentosFiscais.id, docId));
-    await registrarEvento(docId, "transmissao", "enviado", tipo === "nfe" ? `Lote enviado à SEFAZ (${cfg.ambiente})` : `RPS enviado ao provedor ${cfg.provedorNfse} (${cfg.ambiente})`, s.usuario.id);
-    const ret = tipo === "nfe" ? await MotorNFe.transmitir(assinado, cfg.ambiente) : await MotorNFSe.transmitir(assinado, cfg.ambiente, cfg.provedorNfse);
+    const tentativaId = await registrarEvento(
+      docId,
+      "transmissao",
+      "TENTATIVA",
+      cfg.ambiente === "homologacao"
+        ? "Tentativa de processamento no adaptador de simulação; nenhum envio externo foi iniciado."
+        : "Tentativa de processamento; nenhum envio foi confirmado.",
+      s.usuario.id,
+    );
+    let ret: RetornoTransmissao;
+    try {
+      ret = tipo === "nfe"
+        ? await MotorNFe.transmitir(assinado, cfg.ambiente)
+        : await MotorNFSe.transmitir(assinado, cfg.ambiente, cfg.provedorNfse);
+    } catch (error) {
+      await db.update(eventosFiscais).set({
+        statusRetorno: "ERRO_ADAPTER",
+        mensagem: "O adaptador falhou antes de retornar; não há confirmação de envio.",
+      }).where(eq(eventosFiscais.id, tentativaId));
+      await db.update(documentosFiscais).set({
+        status: "erro",
+        protocolo: null,
+        motivoRejeicao: "O adaptador falhou antes de retornar; não há confirmação de envio.",
+        autorizadaEm: null,
+      }).where(eq(documentosFiscais.id, docId));
+      throw error;
+    }
 
     // 6. Retorno
-    await db.update(documentosFiscais).set({ status: ret.status, protocolo: ret.protocolo ?? null, motivoRejeicao: ret.sucesso ? null : ret.mensagem, autorizadaEm: ret.sucesso ? new Date() : null }).where(eq(documentosFiscais.id, docId));
-    await registrarEvento(docId, ret.sucesso ? "autorizacao" : ret.status === "rejeitada" ? "rejeicao" : "erro", ret.codigoRetorno, ret.mensagem, s.usuario.id, ret);
-    await registrarAuditoria({ empresaId: s.empresa.id, usuarioId: s.usuario.id, entidade: "documento_fiscal", entidadeId: docId, acao: ret.sucesso ? "autorizada" : ret.status, descricao: `${tipo.toUpperCase()} nº ${numero} série ${serie} — ${ret.mensagem}` });
-    if (!ret.sucesso) await notificar({ empresaId: s.empresa.id, tipo: "fiscal_rejeitado", titulo: `${tipo === "nfe" ? "NF-e" : "NFS-e"} nº ${numero} ${ret.status}`, mensagem: ret.mensagem, link: `/fiscal/${docId}` });
+    const estado = classificarResultadoTransmissao(cfg.ambiente, ret);
+    const mensagemEvento = estado.eventoStatus === "SIMULADO"
+      ? `Resultado SIMULADO — sem transmissão externa: ${ret.mensagem}`
+      : `ADAPTER_INDISPONIVEL — nenhuma transmissão realizada: ${ret.mensagem}`;
+    await db.update(eventosFiscais).set({
+      statusRetorno: estado.eventoStatus,
+      mensagem: redigirTextoAuditoria(mensagemEvento),
+    }).where(eq(eventosFiscais.id, tentativaId));
+    await db.update(documentosFiscais).set({
+      status: estado.documentoStatus,
+      protocolo: null,
+      motivoRejeicao: estado.motivo,
+      autorizadaEm: null,
+    }).where(eq(documentosFiscais.id, docId));
+    await registrarAuditoria({
+      empresaId: s.empresa.id,
+      usuarioId: s.usuario.id,
+      entidade: "documento_fiscal",
+      entidadeId: docId,
+      acao: estado.acaoAuditoria,
+      descricao: `${tipo.toUpperCase()} nº ${numero} série ${serie} — ${mensagemEvento}`,
+    });
+    if (estado.eventoStatus === "ADAPTER_INDISPONIVEL") {
+      await notificar({
+        empresaId: s.empresa.id,
+        tipo: "fiscal_adapter_indisponivel",
+        titulo: `${tipo === "nfe" ? "NF-e" : "NFS-e"} não transmitida`,
+        mensagem: ret.mensagem,
+        link: `/fiscal/${docId}`,
+      });
+    }
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e) throw e;
     redirect(docId ? `/fiscal/${docId}?erro=${encodeURIComponent(mensagemErro(e))}` : `/fiscal/emitir?pedidoId=${pedidoId}&erro=${encodeURIComponent(mensagemErro(e))}`);

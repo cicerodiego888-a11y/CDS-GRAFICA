@@ -27,20 +27,31 @@
     "test:sprint6-insumos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-movimentacao.test.mjs tests/estoque-gerencial-sprint6.test.mjs",
     "test:sprint7-comerciais-mov": "node --experimental-strip-types --test tests/estoque-gerencial-comerciais.test.mjs tests/estoque-gerencial-sprint7.test.mjs",
     "test:sprint8-graficos-mov": "node --experimental-strip-types --test tests/estoque-gerencial-graficos.test.mjs tests/estoque-gerencial-sprint8.test.mjs",
-    "test:sprint9-inventario": "node --experimental-strip-types --test tests/estoque-gerencial-sprint9.test.mjs tests/estoque-gerencial-sprint9-postgres.test.mjs"
+    "test:sprint9-inventario": "node --experimental-strip-types --test tests/estoque-gerencial-sprint9.test.mjs tests/estoque-gerencial-sprint9-postgres.test.mjs",
+    "test:config01a": "node --experimental-strip-types --test tests/config-01a.test.mjs tests/audit-redaction.test.mjs",
+    "test:config01b": "node --experimental-strip-types --test tests/config-01b.test.mjs",
+    "test:config02": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/config-02.test.mjs",
+    "test:config02:postgres": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/config-02-postgres.test.mjs",
+    "test:fiscal012": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-01.2-hardening.test.mjs",
+    "test:fiscal02": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-02-certificado-a1.test.mjs",
+    "test:fiscal03": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-03-comunicacao.test.mjs",
+    "test:implantacao:postgres": "node --experimental-strip-types --test tests/implantacao-empresa-postgres.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
     "fast-xml-parser": "^5.3.6",
     "next": "16.2.6",
+    "node-forge": "^1.4.4",
     "pg": "8.20.0",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
     "@types/node": "22.19.15",
+    "@types/node-forge": "^1.3.14",
     "@types/pg": "8.18.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

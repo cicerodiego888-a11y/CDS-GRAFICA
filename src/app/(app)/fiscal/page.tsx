@@ -6,6 +6,7 @@ import { exigirSessao } from "@/lib/auth";
 import { Badge, Card, Flash, PageHeader, Stat, Tabela, btn } from "@/components/ui";
 import { fmtDataHora, fmtMoeda, STATUS_FISCAL } from "@/lib/utils";
 import { configFiscal, PROVEDORES_NFSE } from "@/lib/fiscal";
+import { ehDocumentoFiscalSimulado } from "@/lib/fiscal-event-status";
 import { listarDocumentosFiscaisEmpresa } from "@/lib/fiscal-consultas";
 
 export const dynamic = "force-dynamic";
@@ -15,21 +16,22 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
   const { tipo, msg, erro } = await searchParams;
   const cfg = configFiscal(s.empresa.config);
   const docs = await listarDocumentosFiscaisEmpresa(s.empresa.id, tipo);
-  const cont = (st: string, t?: string) => docs.filter((x) => x.d.status === st && (!t || x.d.tipo === t)).length;
+  const documentosReais = docs.filter((x) => !ehDocumentoFiscalSimulado(x.d));
+  const cont = (st: string, t?: string) => documentosReais.filter((x) => x.d.status === st && (!t || x.d.tipo === t)).length;
   const pendentes = await db.select({ p: pedidos, cliente: clientes.nome }).from(pedidos).innerJoin(clientes, eq(pedidos.clienteId, clientes.id)).where(and(eq(pedidos.empresaId, s.empresa.id), eq(pedidos.status, "concluido"))).orderBy(desc(pedidos.concluidoEm)).limit(10);
-  const comDoc = new Set(docs.filter((x) => ["autorizada", "transmitida"].includes(x.d.status)).map((x) => x.d.pedidoId));
+  const comDoc = new Set(documentosReais.filter((x) => ["autorizada", "transmitida"].includes(x.d.status)).map((x) => x.d.pedidoId));
   return (
     <>
-      <PageHeader titulo="Fiscal — NF-e / NFS-e" subtitulo={`Ambiente: ${cfg.ambiente.toUpperCase()} • NF-e série ${cfg.serieNfe} • NFS-e provedor ${PROVEDORES_NFSE[cfg.provedorNfse] ?? cfg.provedorNfse} • Certificado: ${cfg.certificadoConfigurado ? "configurado" : "não configurado"}`}
+      <PageHeader titulo="Fiscal — NF-e / NFS-e" subtitulo={`Ambiente: ${cfg.ambiente.toUpperCase()} • NF-e série ${cfg.serieNfe} • NFS-e provedor ${PROVEDORES_NFSE[cfg.provedorNfse] ?? cfg.provedorNfse} • Certificado: não validado nesta versão`}
         acoes={<Link href="/configuracoes#fiscal" className={btn.secondary}>Configurações fiscais</Link>} />
       <Flash msg={msg} erro={erro} />
-      {cfg.ambiente === "homologacao" && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Ambiente de homologação: documentos emitidos não têm validade fiscal. A transmissão em produção exige certificado digital A1, homologação com o contador e autorização expressa em Configurações.</div>}
+      <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Transmissão fiscal real desabilitada nesta versão. Em homologação, os resultados são simulados; em produção, o adaptador indisponível não envia documentos.</div>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat rotulo="NF-e autorizadas" valor={cont("autorizada", "nfe")} cor="text-emerald-600" href="/fiscal?tipo=nfe" />
         <Stat rotulo="NFS-e autorizadas" valor={cont("autorizada", "nfse")} cor="text-emerald-600" href="/fiscal?tipo=nfse" />
         <Stat rotulo="Rejeitadas / erro" valor={cont("rejeitada") + cont("erro")} cor="text-red-600" />
         <Stat rotulo="Canceladas" valor={cont("cancelada")} />
-        <Stat rotulo="Total faturado (autorizadas)" valor={fmtMoeda(docs.filter((x) => x.d.status === "autorizada").reduce((a, x) => a + x.d.valorTotal, 0))} />
+        <Stat rotulo="Total faturado (autorizadas)" valor={fmtMoeda(documentosReais.filter((x) => x.d.status === "autorizada").reduce((a, x) => a + x.d.valorTotal, 0))} />
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <Card titulo="Documentos emitidos" className="xl:col-span-2">
@@ -43,7 +45,7 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
                 <td className="px-4 py-2 text-xs">{d.pedidoId ? <Link href={`/pedidos/${d.pedidoId}`} className="text-indigo-600">#{pedidoNumero}</Link> : "—"}</td>
                 <td className="px-4 py-2 text-sm font-medium">{fmtMoeda(d.valorTotal)}</td>
                 <td className="px-4 py-2 text-xs">{d.ambiente}</td>
-                <td className="px-4 py-2"><Badge cor={STATUS_FISCAL[d.status]?.cor}>{STATUS_FISCAL[d.status]?.nome}</Badge></td>
+                <td className="px-4 py-2"><Badge cor={STATUS_FISCAL[ehDocumentoFiscalSimulado(d) ? "simulada" : d.status]?.cor}>{STATUS_FISCAL[ehDocumentoFiscalSimulado(d) ? "simulada" : d.status]?.nome}</Badge></td>
                 <td className="px-4 py-2 text-xs">{fmtDataHora(d.criadoEm)}</td>
               </tr>
             ))}

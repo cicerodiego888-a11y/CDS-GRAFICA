@@ -1,3 +1,4 @@
+import type { ModalidadePreco } from "../db/schema.ts";
 import {
   salvarItemCatalogo,
   type DadosItemCatalogo,
@@ -6,6 +7,21 @@ import {
 
 export const TIPOS_GRAFICOS = ["produto_grafico", "servico"] as const;
 export type TipoGrafico = (typeof TIPOS_GRAFICOS)[number];
+
+const MODALIDADES_VALIDAS = [
+  "fixo",
+  "unidade",
+  "faixa",
+  "medida_m2",
+  "medida_linear",
+  "composicao",
+  "sob_consulta",
+  "manual",
+] as const satisfies readonly ModalidadePreco[];
+
+function ehModalidadePreco(valor: string): valor is ModalidadePreco {
+  return (MODALIDADES_VALIDAS as readonly string[]).includes(valor);
+}
 
 export type DadosGraficoEntrada = {
   tipoGrafico?: unknown;
@@ -94,8 +110,7 @@ export function montarDadosProdutoGrafico(
   const precoVenda = dinheiro(entrada.precoVenda, "Preço de venda");
   const custoEstimado = dinheiro(entrada.custoEstimado, "Custo estimado");
   const modalidadeBruta = typeof entrada.modalidade === "string" ? entrada.modalidade.trim() : "unidade";
-  const modalidadesOk = new Set(["fixo", "unidade", "faixa", "medida_m2", "medida_linear", "composicao", "sob_consulta", "manual"]);
-  const modalidade = modalidadesOk.has(modalidadeBruta) ? modalidadeBruta : "unidade";
+  const modalidade: ModalidadePreco = ehModalidadePreco(modalidadeBruta) ? modalidadeBruta : "unidade";
 
   // Finalidade operacional ≠ naturezaFiscal. Defaults só orientam o tipo escolhido.
   let naturezaFiscal = typeof entrada.naturezaFiscal === "string" && entrada.naturezaFiscal.trim()
@@ -129,7 +144,7 @@ export function montarDadosProdutoGrafico(
     unidadeProducao: familia === "produto_grafico" ? textoOpcional(entrada.unidadeProducao, 40) : null,
     custoEstimado,
     precoVenda,
-    regraPreco: { modalidade: modalidade as DadosItemCatalogo["regraPreco"]["modalidade"], precoBase: precoVenda },
+    regraPreco: { modalidade, precoBase: precoVenda },
     prazoPadraoDias: Math.round(prazo),
     ncm: naturezaFiscal === "mercadoria" ? textoOpcional(entrada.ncm, 20) : null,
     cfop: naturezaFiscal === "mercadoria" ? textoOpcional(entrada.cfop, 10) : null,

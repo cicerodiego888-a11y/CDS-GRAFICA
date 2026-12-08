@@ -267,10 +267,25 @@ async function run() {
           throw new Error("Migration PAP-03B-COR 0010 nao encontrada.");
         }
         for (const migration of pap03bMigrations) await client.query(migration.sql);
+        const cscMigration = migrations.find((migration) => migration.name.startsWith("0014_"));
+        if (cscMigration) await client.query(cscMigration.sql);
+        const certMigration = migrations.find((migration) => migration.name.startsWith("0015_"));
+        if (certMigration) await client.query(certMigration.sql);
+        const commMigration = migrations.find((migration) => migration.name.startsWith("0016_"));
+        if (commMigration) await client.query(commMigration.sql);
         const pap03bTables = await schemaTables(client, schema);
         if (!["documentos_entrada_nfe_itens", "documentos_entrada_nfe_revisoes", "documentos_entrada_nfe_revisao_historico"]
           .every((name) => pap03bTables.has(name))) {
           throw new Error("Validacao PAP-03B falhou; transacao sera revertida.");
+        }
+        if (!pap03bTables.has("fiscal_csc")) {
+          throw new Error("Migration CSC 0014 falhou; transacao sera revertida.");
+        }
+        if (!pap03bTables.has("fiscal_certificado")) {
+          throw new Error("Migration certificado A1 0015 falhou; transacao sera revertida.");
+        }
+        if (!pap03bTables.has("fiscal_ambiente_comunicacao")) {
+          throw new Error("Migration comunicacao fiscal 0016 falhou; transacao sera revertida.");
         }
         await client.query(
           `CREATE TABLE ${quoteIdentifier(schema)}.${quoteIdentifier(journalTable)} (

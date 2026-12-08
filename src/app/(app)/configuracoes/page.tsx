@@ -1,30 +1,30 @@
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { empresas } from "@/db/schema";
-import { exigirSessao, temPermissao } from "@/lib/auth";
+import { exigirPermissao, temPermissao } from "@/lib/auth";
 import { Card, Field, Flash, PageHeader, btn, input } from "@/components/ui";
 import { ETAPAS_PRODUCAO_PADRAO, FORMAS_PAGAMENTO_PADRAO, SETORES_PADRAO } from "@/lib/utils";
-import { PROVEDORES_NFSE } from "@/lib/fiscal";
-import { salvarFiscalAction, salvarOperacionalAction } from "./actions";
+import { salvarOperacionalAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<{ msg?: string; erro?: string }> }) {
-  const s = await exigirSessao();
+  const s = await exigirPermissao("configuracoes.consultar");
   const { msg, erro } = await searchParams;
   const [e] = await db.select().from(empresas).where(eq(empresas.id, s.empresa.id));
   const cfg = e.config ?? {};
-  const f = cfg.fiscal ?? {};
   const ro = !temPermissao(s, "configuracoes.alterar");
 
   return (
     <>
-      <PageHeader titulo="Configurações da empresa" subtitulo="Parâmetros operacionais e configuração fiscal. O cadastro cadastral fica no Centro de Configurações." />
+      <PageHeader titulo="Configurações da empresa" subtitulo="Parâmetros operacionais. Dados cadastrais e fiscais ficam no Centro de Configurações Avançadas." />
       <Flash msg={msg} erro={erro} />
       <div className="space-y-6">
         <Card titulo="Empresa">
-          <p className="text-sm text-slate-600">O cadastro oficial da empresa fica no Centro de Configurações e só o Super Administrador, com a própria senha, pode consultá-lo ou alterá-lo. Esta tela mantém os parâmetros operacionais e a configuração fiscal, sem uma segunda cópia dos dados cadastrais.</p>
+          <p className="text-sm text-slate-600">O cadastro oficial da empresa e os parâmetros fiscais são protegidos no Centro de Configurações Avançadas, com acesso do Super Administrador.</p>
           <p className="mt-3 text-sm font-medium text-slate-800">{e.nomeFantasia || e.razaoSocial}</p>
+          {s.usuario.perfil === "super_admin" && <Link href="/configuracoes-avancadas" className="mt-3 inline-block text-sm font-medium text-indigo-600 hover:underline">Abrir Centro de Configurações Avançadas</Link>}
         </Card>
 
         <Card titulo="Configurações operacionais">
@@ -39,31 +39,6 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
             </fieldset>
             <p className="text-xs text-slate-500 md:col-span-3">O fluxo de produção é configurável: uma gráfica digital pode usar &quot;Impressão → Acabamento → Pronto&quot;; uma empresa de comunicação visual pode incluir Recorte, Instalação e Terceirização. Numeração de orçamentos e pedidos é sequencial por empresa.</p>
             {!ro && <div className="md:col-span-3 flex justify-end"><button className={btn.primary}>Salvar operacionais</button></div>}
-          </form>
-        </Card>
-
-        <div id="fiscal" />
-        <Card titulo="Configuração fiscal — NF-e e NFS-e">
-          <form action={salvarFiscalAction} className="grid gap-3 md:grid-cols-4">
-            <fieldset disabled={ro} className="contents">
-              <Field rotulo="Ambiente"><select name="ambiente" defaultValue={f.ambiente ?? "homologacao"} className={input}><option value="homologacao">Homologação (testes)</option><option value="producao">Produção</option></select></Field>
-              <Field rotulo="Certificado digital A1"><label className="flex h-10 items-center gap-2 text-sm"><input type="checkbox" name="certificadoConfigurado" defaultChecked={f.certificadoConfigurado} /> Instalado no servidor</label></Field>
-              <Field rotulo="Validade do certificado"><input name="certificadoValidade" type="date" defaultValue={f.certificadoValidade ?? ""} className={input} /></Field>
-              <Field rotulo="Autorização de transmissão em produção"><label className="flex h-10 items-center gap-2 text-sm"><input type="checkbox" name="transmissaoProducaoAutorizada" defaultChecked={f.transmissaoProducaoAutorizada} /> Homologado com o contador</label></Field>
-              <div className="md:col-span-4 mt-2 border-t border-slate-100 pt-3 text-xs font-bold uppercase text-slate-500">Motor NF-e (mercadorias — SEFAZ)</div>
-              <Field rotulo="Série NF-e"><input name="serieNfe" defaultValue={f.serieNfe ?? "1"} className={input} /></Field>
-              <Field rotulo="Próximo número NF-e"><input name="proximoNumeroNfe" type="number" defaultValue={f.proximoNumeroNfe ?? 1} className={input} /></Field>
-              <Field rotulo="CFOP padrão"><input name="cfopPadrao" defaultValue={f.cfopPadrao ?? "5101"} className={input} /></Field>
-              <div />
-              <div className="md:col-span-4 mt-2 border-t border-slate-100 pt-3 text-xs font-bold uppercase text-slate-500">Motor NFS-e (serviços — provedor municipal)</div>
-              <Field rotulo="Provedor / padrão municipal"><select name="provedorNfse" defaultValue={f.provedorNfse ?? "padrao_nacional"} className={input}>{Object.entries(PROVEDORES_NFSE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-              <Field rotulo="Série RPS"><input name="serieNfse" defaultValue={f.serieNfse ?? "NFS"} className={input} /></Field>
-              <Field rotulo="Próximo número RPS"><input name="proximoNumeroNfse" type="number" defaultValue={f.proximoNumeroNfse ?? 1} className={input} /></Field>
-              <Field rotulo="Alíquota ISS (%)"><input name="aliquotaIss" type="number" step="0.01" defaultValue={f.aliquotaIss ?? 5} className={input} /></Field>
-              <Field rotulo="Código de serviço padrão (LC 116)"><input name="codigoServicoPadrao" defaultValue={f.codigoServicoPadrao ?? "13.05"} className={input} /></Field>
-            </fieldset>
-            <p className="text-xs text-slate-500 md:col-span-4">Nenhum documento é transmitido em produção sem certificado válido, homologação adequada e autorização expressa. Os adaptadores de provedores NFS-e são configurados por município; a numeração e os eventos são controlados por documento e auditados.</p>
-            {!ro && <div className="md:col-span-4 flex justify-end"><button className={btn.primary}>Salvar configuração fiscal</button></div>}
           </form>
         </Card>
 

@@ -5,6 +5,15 @@ import { cookies } from "next/headers";
 import { db } from "@/db";
 import { empresas, usuarios } from "@/db/schema";
 import { COOKIE_SESSAO, getSessao } from "@/lib/auth";
+import { projetarConfiguracaoFiscalPublica, type ConfiguracaoFiscalPublica } from "@/lib/configuracao-fiscal-publica";
+import { consultarStatusCertificado } from "@/lib/fiscal-certificate-server";
+import { obterEstadoPreparacaoSegredosFiscais } from "@/lib/fiscal-secret-server";
+import { consultarStatusCsc } from "@/lib/fiscal-csc-server";
+import type {
+  CertificadoPublicStatus,
+  CscPublicStatus,
+  FiscalSecretReadiness,
+} from "@/lib/fiscal-secret-types";
 import {
   COOKIE_ACESSO_AVANCADO,
   decidirAcessoAvancado,
@@ -22,7 +31,17 @@ export async function quantidadeEmpresas() {
 
 export async function carregarAcessoAvancado(): Promise<{
   decisao: DecisaoAcessoAvancado;
-  empresa: (DadosEmpresa & { id: number }) | null;
+  empresa: (DadosEmpresa & {
+    id: number;
+    fiscalConfig: ConfiguracaoFiscalPublica;
+    validadeOrcamentoDias: number | undefined;
+    cscStatus: {
+      homologacao: CscPublicStatus;
+      producao: CscPublicStatus;
+    };
+    certificadoStatus: CertificadoPublicStatus;
+  }) | null;
+  fiscalSecretReadiness: FiscalSecretReadiness | null;
 }> {
   const modo = modoInstalacao();
   const total = await quantidadeEmpresas();
@@ -42,13 +61,25 @@ export async function carregarAcessoAvancado(): Promise<{
     perfil: sessao?.usuario.perfil ?? null,
     provaValida,
   });
-  if (decisao.tipo !== "liberado" || !sessao) return { decisao, empresa: null };
+  if (decisao.tipo !== "liberado" || !sessao) return { decisao, empresa: null, fiscalSecretReadiness: null };
   const [empresa] = await db.select().from(empresas).where(eq(empresas.id, sessao.empresa.id));
-  if (!empresa) return { decisao, empresa: null };
+  if (!empresa) return { decisao, empresa: null, fiscalSecretReadiness: null };
+  const [cscHomologacao, cscProducao, certificadoStatus] = await Promise.all([
+    consultarStatusCsc(sessao.empresa.id, "homologacao"),
+    consultarStatusCsc(sessao.empresa.id, "producao"),
+    consultarStatusCertificado(sessao.empresa.id),
+  ]);
   return {
     decisao,
     empresa: {
       id: empresa.id,
+      fiscalConfig: projetarConfiguracaoFiscalPublica(empresa.config?.fiscal),
+      validadeOrcamentoDias: empresa.config?.validadeOrcamentoDias,
+      cscStatus: {
+        homologacao: cscHomologacao,
+        producao: cscProducao,
+      },
+      certificadoStatus,
       razaoSocial: empresa.razaoSocial,
       nomeFantasia: empresa.nomeFantasia,
       cnpj: empresa.cnpj ?? "",
@@ -66,5 +97,6 @@ export async function carregarAcessoAvancado(): Promise<{
       uf: empresa.uf ?? "",
       codigoMunicipioIbge: empresa.codigoMunicipioIbge,
     },
+    fiscalSecretReadiness: obterEstadoPreparacaoSegredosFiscais(),
   };
 }

@@ -137,6 +137,10 @@ test("Sprint A: rotas e seed separam instalação real de demonstração", async
   assert.match(acoes, /hashSenha/);
   assert.match(acoes, /cadastrarEmpresaInicial/);
   assert.match(acoes, /editarEmpresaExistente/);
+  assert.match(acoes, /persistirPrimeiraEmpresa/);
+  assert.match(acoes, /criarSessao\(admin\.id\)/);
+  assert.match(acoes, /gravarProva\(sessaoId, admin\.senhaHash\)/);
+  assert.match(await readFile(new URL("../src/lib/empresa-inicial-persistence.ts", import.meta.url), "utf8"), /pg_advisory_xact_lock/);
   assert.match(seed, /deveExecutarSeedDemonstracao/);
   assert.match(seed, /super_admin/);
   assert.doesNotMatch(configuracoes, /salvarEmpresaAction/);

@@ -4,6 +4,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { sessoes, usuarios, empresas, type EmpresaConfig } from "@/db/schema";
+import { sessionCookieOptions } from "@/lib/session-cookie-options";
 import { cache } from "react";
 
 export const COOKIE_SESSAO = "cds_sessao";
@@ -136,7 +137,7 @@ export async function criarSessao(usuarioId: number) {
   await db.insert(sessoes).values({ id, usuarioId, expiraEm });
   await db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, usuarioId));
   const jar = await cookies();
-  jar.set(COOKIE_SESSAO, id, { httpOnly: true, sameSite: "lax", path: "/", expires: expiraEm });
+  jar.set(COOKIE_SESSAO, id, sessionCookieOptions(expiraEm));
 }
 
 export async function encerrarSessao() {
