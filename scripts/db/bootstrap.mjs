@@ -25,6 +25,22 @@ const requiredColumns = [
   ["itens", "saldo_estoque"],
   ["itens", "estoque_minimo"],
   ["itens", "custo_medio_estoque"],
+  ["itens", "cst"],
+  ["itens", "csosn"],
+  ["itens", "origem_mercadoria"],
+  ["itens", "cest"],
+  ["itens", "aliquota_icms"],
+  ["itens", "aliquota_pis"],
+  ["itens", "aliquota_cofins"],
+  ["materiais", "ncm"],
+  ["materiais", "cfop"],
+  ["materiais", "cst"],
+  ["materiais", "csosn"],
+  ["materiais", "origem_mercadoria"],
+  ["materiais", "cest"],
+  ["materiais", "aliquota_icms"],
+  ["materiais", "aliquota_pis"],
+  ["materiais", "aliquota_cofins"],
   ["movimentacoes_estoque", "item_id"],
   ["movimentacoes_estoque", "origem"],
   ["documentos_entrada_nfe", "xml_sha256"],
@@ -221,10 +237,6 @@ async function run() {
     const entries = await journalEntries(client, schema);
     if (entries !== null) {
       const pending = validateJournal(entries, migrations);
-      const issues = await schemaIssues(client, schema, expectedTables);
-      if (issues.length > 0) {
-        throw new Error(`Schema com journal incompleto (${issues.join(", ")}); nenhuma migration aplicada.`);
-      }
       if (mode === "check") {
         console.log(`Schema ${schema}: inicializado; pendentes=${pending.length}; PostgreSQL ${version.rows[0].version}.`);
         await client.query("ROLLBACK");
@@ -238,6 +250,10 @@ async function run() {
            VALUES ($1, $2)`,
           [migration.name, migration.checksum],
         );
+      }
+      const issues = await schemaIssues(client, schema, expectedTables);
+      if (issues.length > 0) {
+        throw new Error(`Validacao pos-migration falhou (${issues.join(", ")}); transacao sera revertida.`);
       }
       if (pending.length === 0) {
         console.log(`Schema ${schema}: ja atualizado; nenhuma migration reaplicada.`);

@@ -4,6 +4,7 @@ import {
   type DadosItemCatalogo,
   type RepositorioItemCatalogo,
 } from "./catalogo-produtos.ts";
+import { montarClassificacaoFiscal } from "./classificacao-fiscal.ts";
 
 export const TIPOS_GRAFICOS = ["produto_grafico", "servico"] as const;
 export type TipoGrafico = (typeof TIPOS_GRAFICOS)[number];
@@ -36,6 +37,13 @@ export type DadosGraficoEntrada = {
   modalidade?: unknown;
   ncm?: unknown;
   cfop?: unknown;
+  cst?: unknown;
+  csosn?: unknown;
+  origemMercadoria?: unknown;
+  cest?: unknown;
+  aliquotaIcms?: unknown;
+  aliquotaPis?: unknown;
+  aliquotaCofins?: unknown;
   codigoServico?: unknown;
   naturezaFiscal?: unknown;
   prazoPadraoDias?: unknown;
@@ -132,6 +140,7 @@ export function montarDadosProdutoGrafico(
     tipo = opts.tipoExistente;
   }
 
+  const fiscal = montarClassificacaoFiscal(entrada);
   return {
     codigo,
     codigoBarras: null,
@@ -146,8 +155,15 @@ export function montarDadosProdutoGrafico(
     precoVenda,
     regraPreco: { modalidade, precoBase: precoVenda },
     prazoPadraoDias: Math.round(prazo),
-    ncm: naturezaFiscal === "mercadoria" ? textoOpcional(entrada.ncm, 20) : null,
-    cfop: naturezaFiscal === "mercadoria" ? textoOpcional(entrada.cfop, 10) : null,
+    ncm: naturezaFiscal === "mercadoria" ? fiscal.ncm : null,
+    cfop: naturezaFiscal === "mercadoria" ? fiscal.cfop : null,
+    cst: naturezaFiscal === "mercadoria" ? fiscal.cst : null,
+    csosn: naturezaFiscal === "mercadoria" ? fiscal.csosn : null,
+    origemMercadoria: naturezaFiscal === "mercadoria" ? fiscal.origemMercadoria : null,
+    cest: naturezaFiscal === "mercadoria" ? fiscal.cest : null,
+    aliquotaIcms: naturezaFiscal === "mercadoria" ? fiscal.aliquotaIcms : null,
+    aliquotaPis: naturezaFiscal === "mercadoria" ? fiscal.aliquotaPis : null,
+    aliquotaCofins: naturezaFiscal === "mercadoria" ? fiscal.aliquotaCofins : null,
     codigoServico: familia === "servico" || naturezaFiscal === "servico"
       ? textoOpcional(entrada.codigoServico, 20)
       : null,

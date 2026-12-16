@@ -107,3 +107,46 @@ test("preserva tipo gráfico legado ao editar como produto", async () => {
 test("rejeita tipo ausente", () => {
   assert.throws(() => montarDadosProdutoGrafico({ nome: "X" }), ErroProdutoGrafico);
 });
+
+test("produto gráfico persiste classificação fiscal própria e serviço não recebe mercadoria", async () => {
+  const repo = new RepositorioMemoria();
+  await salvarProdutoGrafico(repo, {
+    empresaId: 1,
+    dados: {
+      tipoGrafico: "produto_grafico",
+      codigo: "GRAF-FISCAL",
+      nome: "Panfleto",
+      ncm: "49011000",
+      cfop: "5101",
+      cst: "00",
+      csosn: "102",
+      origemMercadoria: "0",
+      cest: "0100100",
+      aliquotaIcms: "18",
+      aliquotaPis: "1.65",
+      aliquotaCofins: "7.60",
+    },
+  });
+  assert.equal(repo.registros[0].ncm, "49011000");
+  assert.equal(repo.registros[0].cst, "00");
+  assert.equal(repo.registros[0].aliquotaIcms, 18);
+
+  await salvarProdutoGrafico(repo, {
+    empresaId: 1,
+    dados: {
+      tipoGrafico: "servico",
+      codigo: "SRV-FISCAL",
+      nome: "Serviço gráfico",
+      ncm: "49011000",
+      cfop: "5101",
+      cst: "00",
+      csosn: "102",
+      origemMercadoria: "0",
+      cest: "0100100",
+    },
+  });
+  assert.equal(repo.registros[1].ncm, null);
+  assert.equal(repo.registros[1].cfop, null);
+  assert.equal(repo.registros[1].cst, null);
+  assert.equal(repo.registros[1].csosn, null);
+});

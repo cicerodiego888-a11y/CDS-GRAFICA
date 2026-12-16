@@ -160,7 +160,7 @@ export const MotorNFe = {
       pis: r2(pis),
       cofins: r2(cofins),
       tributosAproximados: r2(aproximado),
-      cst: simples ? "CSOSN 102" : "CST 00",
+      cst: "Não informado",
       total: r2(simples ? aproximado : icms + pis + cofins),
     };
   },

@@ -113,3 +113,41 @@ test("gera código automático quando omitido", () => {
   const v = validarDadosInsumo(dados({ codigo: "" }));
   assert.match(v.codigo, /^INS-\d+$/);
 });
+
+test("preserva classificação fiscal própria do insumo sem alterar o saldo", async () => {
+  const repo = new RepositorioMemoria();
+  await salvarInsumoCadastro(repo, {
+    empresaId: 1,
+    dados: dados({
+      ncm: "49011000",
+      cfop: "5101",
+      cst: "00",
+      csosn: "102",
+      origemMercadoria: "0",
+      cest: "0100100",
+      aliquotaIcms: "18",
+      aliquotaPis: "1.65",
+      aliquotaCofins: "7.60",
+    }),
+  });
+  assert.deepEqual(
+    {
+      ncm: repo.registros[0].ncm,
+      cfop: repo.registros[0].cfop,
+      cst: repo.registros[0].cst,
+      csosn: repo.registros[0].csosn,
+      origemMercadoria: repo.registros[0].origemMercadoria,
+      cest: repo.registros[0].cest,
+      aliquotaIcms: repo.registros[0].aliquotaIcms,
+    },
+    {
+      ncm: "49011000",
+      cfop: "5101",
+      cst: "00",
+      csosn: "102",
+      origemMercadoria: "0",
+      cest: "0100100",
+      aliquotaIcms: 18,
+    },
+  );
+});

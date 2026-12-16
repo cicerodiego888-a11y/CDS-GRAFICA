@@ -155,7 +155,14 @@ export async function encerrarAcessoAvancadoAction() {
   destino("msg", "Acesso avançado encerrado.");
 }
 
-export async function cadastrarEmpresaInicialAction(fd: FormData) {
+export type CadastroEmpresaInicialState = {
+  erro: string | null;
+};
+
+export async function cadastrarEmpresaInicialAction(
+  _estado: CadastroEmpresaInicialState,
+  fd: FormData,
+): Promise<CadastroEmpresaInicialState> {
   const empresa = lerEmpresa(fd);
   const credencial = validarCredencialInicial({
     nome: str(fd.get("adminNome")) ?? "",
@@ -165,7 +172,7 @@ export async function cadastrarEmpresaInicialAction(fd: FormData) {
   });
   if (!empresa.ok || !credencial.ok) {
     const erros = [...(empresa.ok ? [] : empresa.erros), ...(credencial.ok ? [] : credencial.erros)];
-    destino("erro", erros[0] ?? "Dados da empresa inválidos.");
+    return { erro: erros[0] ?? "Dados da empresa inválidos." };
   }
   try {
     const senhaHash = hashSenha(credencial.senha);
@@ -193,7 +200,7 @@ export async function cadastrarEmpresaInicialAction(fd: FormData) {
       descricao: "Empresa cadastrada no Centro de Configurações.",
     });
   } catch (e) {
-    destino("erro", mensagemErro(e));
+    return { erro: mensagemErro(e) };
   }
   destino("msg", "Empresa cadastrada.");
 }

@@ -1,3 +1,5 @@
+import { montarClassificacaoFiscal } from "./classificacao-fiscal.ts";
+
 export type DadosInsumoCadastro = {
   codigo: string;
   nome: string;
@@ -6,6 +8,15 @@ export type DadosInsumoCadastro = {
   estoqueMinimo: number;
   custoMedio: number;
   fornecedorId: number | null;
+  ncm: string | null;
+  cfop: string | null;
+  cst: string | null;
+  csosn: string | null;
+  origemMercadoria: string | null;
+  cest: string | null;
+  aliquotaIcms: number | null;
+  aliquotaPis: number | null;
+  aliquotaCofins: number | null;
   ativo: boolean;
 };
 
@@ -45,6 +56,15 @@ export function validarDadosInsumo(entrada: {
   estoqueMinimo?: unknown;
   custoMedio?: unknown;
   fornecedorId?: unknown;
+  ncm?: unknown;
+  cfop?: unknown;
+  cst?: unknown;
+  csosn?: unknown;
+  origemMercadoria?: unknown;
+  cest?: unknown;
+  aliquotaIcms?: unknown;
+  aliquotaPis?: unknown;
+  aliquotaCofins?: unknown;
   ativo?: unknown;
 }): DadosInsumoCadastro {
   const nome = typeof entrada.nome === "string" ? entrada.nome.trim() : "";
@@ -86,11 +106,30 @@ export function validarDadosInsumo(entrada: {
     fornecedorId = id;
   }
 
+  const fiscal = montarClassificacaoFiscal(entrada);
   const ativo = entrada.ativo === false || entrada.ativo === "off" || entrada.ativo === "false"
     ? false
     : true;
 
-  return { codigo, nome, categoria, unidade, estoqueMinimo, custoMedio, fornecedorId, ativo };
+  return {
+    codigo,
+    nome,
+    categoria,
+    unidade,
+    estoqueMinimo,
+    custoMedio,
+    fornecedorId,
+    ncm: fiscal.ncm,
+    cfop: fiscal.cfop,
+    cst: fiscal.cst,
+    csosn: fiscal.csosn,
+    origemMercadoria: fiscal.origemMercadoria,
+    cest: fiscal.cest,
+    aliquotaIcms: fiscal.aliquotaIcms,
+    aliquotaPis: fiscal.aliquotaPis,
+    aliquotaCofins: fiscal.aliquotaCofins,
+    ativo,
+  };
 }
 
 export async function salvarInsumoCadastro(

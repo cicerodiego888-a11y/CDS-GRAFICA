@@ -3,6 +3,7 @@ import {
   type DadosItemCatalogo,
   type RepositorioItemCatalogo,
 } from "./catalogo-produtos.ts";
+import { montarClassificacaoFiscal } from "./classificacao-fiscal.ts";
 
 export type DadosProdutoComercialEntrada = {
   codigo?: unknown;
@@ -16,6 +17,13 @@ export type DadosProdutoComercialEntrada = {
   estoqueMinimo?: unknown;
   ncm?: unknown;
   cfop?: unknown;
+  cst?: unknown;
+  csosn?: unknown;
+  origemMercadoria?: unknown;
+  cest?: unknown;
+  aliquotaIcms?: unknown;
+  aliquotaPis?: unknown;
+  aliquotaCofins?: unknown;
   naturezaFiscal?: unknown;
   observacoes?: unknown;
   ativo?: unknown;
@@ -91,6 +99,7 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
     : true;
 
   // Finalidade comercial é explícita e independente de naturezaFiscal.
+  const fiscal = montarClassificacaoFiscal(entrada);
   return {
     codigo,
     codigoBarras,
@@ -105,8 +114,15 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
     precoVenda,
     regraPreco: { modalidade: "unidade", precoBase: precoVenda },
     prazoPadraoDias: 0,
-    ncm: textoOpcional(entrada.ncm, 20),
-    cfop: textoOpcional(entrada.cfop, 10),
+    ncm: fiscal.ncm,
+    cfop: fiscal.cfop,
+    cst: fiscal.cst,
+    csosn: fiscal.csosn,
+    origemMercadoria: fiscal.origemMercadoria,
+    cest: fiscal.cest,
+    aliquotaIcms: fiscal.aliquotaIcms,
+    aliquotaPis: fiscal.aliquotaPis,
+    aliquotaCofins: fiscal.aliquotaCofins,
     codigoServico: null,
     naturezaFiscal,
     permiteOrcamento: false,

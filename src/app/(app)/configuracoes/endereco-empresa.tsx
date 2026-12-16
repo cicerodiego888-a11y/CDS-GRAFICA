@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type FocusEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
 import { Field, input } from "@/components/ui";
 
-type EnderecoEmpresaProps = {
+export type EnderecoEmpresaValores = {
   cep: string;
   endereco: string;
   numero: string;
@@ -11,6 +11,10 @@ type EnderecoEmpresaProps = {
   cidade: string;
   uf: string;
   codigoMunicipioIbge: string;
+};
+
+type EnderecoEmpresaProps = EnderecoEmpresaValores & {
+  onChange?: (valores: EnderecoEmpresaValores) => void;
 };
 
 type RespostaViaCep = {
@@ -34,6 +38,20 @@ export function EnderecoEmpresa(props: EnderecoEmpresaProps) {
   const [buscando, setBuscando] = useState(false);
   const consultaAtual = useRef<AbortController | null>(null);
   const ultimoCepConsultado = useRef("");
+  const onChangeRef = useRef(props.onChange);
+  onChangeRef.current = props.onChange;
+
+  useEffect(() => {
+    onChangeRef.current?.({
+      cep,
+      endereco,
+      numero,
+      bairro,
+      cidade,
+      uf,
+      codigoMunicipioIbge,
+    });
+  }, [cep, endereco, numero, bairro, cidade, uf, codigoMunicipioIbge]);
 
   async function consultarCep(valor: string, forcar = false) {
     if (!forcar && ultimoCepConsultado.current === valor) return;

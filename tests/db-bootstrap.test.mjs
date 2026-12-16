@@ -95,6 +95,11 @@ test("bootstrap versionado reconhece legado e prepara somente schemas isolados v
       "0010_nfe_associacao_empresa_segura.sql",
       "0011_estoque_contrato_operacional.sql",
       "0012_estoque_movimentacoes_custo.sql",
+      "0013_estoque_gerencial_independente.sql",
+      "0014_fiscal_csc_segredos.sql",
+      "0015_fiscal_certificado_a1.sql",
+      "0016_fiscal_comunicacao_ambientes.sql",
+      "0017_classificacao_fiscal_legada.sql",
     ]);
 
     await pool.query(`CREATE SCHEMA "${partialSchema}"`);

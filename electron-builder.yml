@@ -1,0 +1,50 @@
+# Referência declarativa do empacotamento Windows da estação (thin-client).
+# O script `scripts/electron-pack.mjs` gera um staging em release/station-app
+# (package.json sem dependencies) e invoca o electron-builder a partir dele,
+# para não embutir Next.js, cliente de banco, arquivos .env nem credenciais de servidor.
+#
+# Artefatos finais: release/station/
+
+appId: br.com.cdssistemas.cds-grafica.station
+productName: CDS Grafica Estacao
+copyright: Copyright © CDS Sistemas
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+directories:
+  output: release/station
+  buildResources: build/electron
+
+# Conteúdo permitido no pacote da estação (política).
+files:
+  - package.json
+  - dist-electron/**/*
+  - "!dist-electron/**/*.map"
+  - electron/offline.html
+  - electron/configure.html
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: dir
+      arch:
+        - x64
+  forceCodeSigning: false
+  signAndEditExecutable: false
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CDS Grafica
+  uninstallDisplayName: CDS Grafica Estacao
+  deleteAppDataOnUninstall: false
+
+publish: null

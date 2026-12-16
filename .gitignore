@@ -6,15 +6,23 @@ node_modules/
 out/
 build/
 dist/
+dist-electron/
+release/
+build/electron/
 
 # Local uploads and runtime data
 uploads/
 docs.zip
+runtime/
+logs/
 
 # Environment files and secrets
 .env
 .env.*
 !.env.example
+cds-fiscal-key.v1
+cds-fiscal-key-backup.v1
+cds-fiscal-key-recovery.v1
 
 # TypeScript and tooling caches
 *.tsbuildinfo

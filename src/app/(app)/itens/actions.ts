@@ -8,6 +8,7 @@ import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErro, num, str } from "@/lib/utils";
 import { lerValorMonetario, mensagemErroUnicidadeItem, salvarItemCatalogo } from "@/lib/catalogo-produtos";
+import { montarClassificacaoFiscal } from "@/lib/classificacao-fiscal";
 
 export async function salvarItemAction(fd: FormData) {
   const valorId = str(fd.get("id"));
@@ -37,6 +38,17 @@ export async function salvarItemAction(fd: FormData) {
       faixas: faixas.length ? faixas : undefined,
     };
     const naturezaFiscal = str(fd.get("naturezaFiscal")) ?? "mercadoria";
+    const fiscal = montarClassificacaoFiscal({
+      ncm: fd.get("ncm"),
+      cfop: fd.get("cfop"),
+      cst: fd.get("cst"),
+      csosn: fd.get("csosn"),
+      origemMercadoria: fd.get("origemMercadoria"),
+      cest: fd.get("cest"),
+      aliquotaIcms: fd.get("aliquotaIcms"),
+      aliquotaPis: fd.get("aliquotaPis"),
+      aliquotaCofins: fd.get("aliquotaCofins"),
+    });
     const dados = {
       codigo: str(fd.get("codigo")) ?? `ITEM-${Date.now().toString().slice(-6)}`,
       codigoBarras: str(fd.get("codigoBarras")),
@@ -51,8 +63,15 @@ export async function salvarItemAction(fd: FormData) {
       precoVenda,
       regraPreco: regra,
       prazoPadraoDias: Math.round(num(fd.get("prazoPadraoDias"), 3)),
-      ncm: str(fd.get("ncm")),
-      cfop: str(fd.get("cfop")),
+      ncm: naturezaFiscal === "mercadoria" ? fiscal.ncm : null,
+      cfop: naturezaFiscal === "mercadoria" ? fiscal.cfop : null,
+      cst: naturezaFiscal === "mercadoria" ? fiscal.cst : null,
+      csosn: naturezaFiscal === "mercadoria" ? fiscal.csosn : null,
+      origemMercadoria: naturezaFiscal === "mercadoria" ? fiscal.origemMercadoria : null,
+      cest: naturezaFiscal === "mercadoria" ? fiscal.cest : null,
+      aliquotaIcms: naturezaFiscal === "mercadoria" ? fiscal.aliquotaIcms : null,
+      aliquotaPis: naturezaFiscal === "mercadoria" ? fiscal.aliquotaPis : null,
+      aliquotaCofins: naturezaFiscal === "mercadoria" ? fiscal.aliquotaCofins : null,
       codigoServico: str(fd.get("codigoServico")),
       naturezaFiscal,
       permiteOrcamento: fd.get("permiteOrcamento") === "on",

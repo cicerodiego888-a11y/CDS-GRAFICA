@@ -118,3 +118,30 @@ test("edita comercial sem alterar saldo", async () => {
   assert.equal(repo.registros[0].saldoEstoque, 17);
   assert.equal(repo.movimentacoes, 0);
 });
+
+test("persiste classificação fiscal legada no produto comercial", async () => {
+  const repo = new RepositorioMemoria();
+  await salvarProdutoComercial(repo, {
+    empresaId: 1,
+    dados: dados({
+      ncm: "49011000",
+      cfop: "5101",
+      cst: "00",
+      csosn: "102",
+      origemMercadoria: "0",
+      cest: "0100100",
+      aliquotaIcms: "18",
+      aliquotaPis: "1.65",
+      aliquotaCofins: "7.60",
+    }),
+  });
+  assert.equal(repo.registros[0].ncm, "49011000");
+  assert.equal(repo.registros[0].cfop, "5101");
+  assert.equal(repo.registros[0].cst, "00");
+  assert.equal(repo.registros[0].csosn, "102");
+  assert.equal(repo.registros[0].origemMercadoria, "0");
+  assert.equal(repo.registros[0].cest, "0100100");
+  assert.equal(repo.registros[0].aliquotaIcms, 18);
+  assert.equal(repo.registros[0].aliquotaPis, 1.65);
+  assert.equal(repo.registros[0].aliquotaCofins, 7.6);
+});

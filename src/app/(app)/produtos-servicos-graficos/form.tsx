@@ -126,8 +126,15 @@ export function ProdutoGraficoForm({ item }: { item?: Item }) {
           </Field>
           {!ehServico && (
             <>
-              <Field rotulo="NCM"><input name="ncm" defaultValue={i?.ncm ?? ""} className={input} /></Field>
-              <Field rotulo="CFOP"><input name="cfop" defaultValue={i?.cfop ?? ""} className={input} /></Field>
+              <Field rotulo="NCM"><input name="ncm" inputMode="numeric" maxLength={8} defaultValue={i?.ncm ?? ""} placeholder="8 dígitos" className={input} /></Field>
+              <Field rotulo="CFOP"><input name="cfop" inputMode="numeric" maxLength={4} defaultValue={i?.cfop ?? ""} placeholder="4 dígitos" className={input} /></Field>
+              <Field rotulo="CST"><input name="cst" inputMode="numeric" maxLength={2} defaultValue={i?.cst ?? ""} placeholder="2 dígitos" className={input} /></Field>
+              <Field rotulo="CSOSN"><input name="csosn" inputMode="numeric" maxLength={3} defaultValue={i?.csosn ?? ""} placeholder="3 dígitos" className={input} /></Field>
+              <Field rotulo="Origem da mercadoria"><input name="origemMercadoria" inputMode="numeric" maxLength={1} defaultValue={i?.origemMercadoria ?? ""} placeholder="Código aprovado" className={input} /></Field>
+              <Field rotulo="CEST"><input name="cest" inputMode="numeric" maxLength={7} defaultValue={i?.cest ?? ""} placeholder="7 dígitos" className={input} /></Field>
+              <Field rotulo="Alíquota ICMS (%)"><input name="aliquotaIcms" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaIcms ?? ""} className={input} /></Field>
+              <Field rotulo="Alíquota PIS (%)"><input name="aliquotaPis" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaPis ?? ""} className={input} /></Field>
+              <Field rotulo="Alíquota COFINS (%)"><input name="aliquotaCofins" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaCofins ?? ""} className={input} /></Field>
             </>
           )}
           {ehServico && (

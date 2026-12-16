@@ -17,6 +17,7 @@ import { sql } from "drizzle-orm";
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 4, mode: "number" });
+const aliquota = (name: string) => numeric(name, { precision: 5, scale: 2, mode: "number" });
 
 // ---------------------------------------------------------------------------
 // Empresas e configurações
@@ -275,6 +276,13 @@ export const itens = pgTable("itens", {
   prazoPadraoDias: integer("prazo_padrao_dias").default(3),
   ncm: text("ncm"),
   cfop: text("cfop"),
+  cst: text("cst"),
+  csosn: text("csosn"),
+  origemMercadoria: text("origem_mercadoria"),
+  cest: text("cest"),
+  aliquotaIcms: aliquota("aliquota_icms"),
+  aliquotaPis: aliquota("aliquota_pis"),
+  aliquotaCofins: aliquota("aliquota_cofins"),
   codigoServico: text("codigo_servico"), // LC 116 para NFS-e
   naturezaFiscal: text("natureza_fiscal").notNull().default("mercadoria"), // mercadoria -> NF-e | servico -> NFS-e
   permiteOrcamento: boolean("permite_orcamento").notNull().default(true),
@@ -327,6 +335,15 @@ export const materiais = pgTable("materiais", {
   saldo: qty("saldo").notNull().default(0),
   estoqueMinimo: qty("estoque_minimo").default(0),
   custoMedio: money("custo_medio").default(0),
+  ncm: text("ncm"),
+  cfop: text("cfop"),
+  cst: text("cst"),
+  csosn: text("csosn"),
+  origemMercadoria: text("origem_mercadoria"),
+  cest: text("cest"),
+  aliquotaIcms: aliquota("aliquota_icms"),
+  aliquotaPis: aliquota("aliquota_pis"),
+  aliquotaCofins: aliquota("aliquota_cofins"),
   fornecedorId: integer("fornecedor_id").references(() => fornecedores.id),
   ativo: boolean("ativo").notNull().default(true),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),

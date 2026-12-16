@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { EnderecoEmpresa } from "@/app/(app)/configuracoes/endereco-empresa";
 import { CentroConfiguracoesShell } from "@/app/configuracoes-avancadas/centro-configuracoes-shell";
+import { FormularioEmpresaCampos } from "@/app/configuracoes-avancadas/formulario-empresa";
 import {
   autorizarAcessoAvancadoAction,
-  cadastrarEmpresaInicialAction,
   cadastrarCscAvancadoAction,
   encerrarAcessoAvancadoAction,
   enviarCertificadoAvancadoAction,
-  salvarEmpresaAvancadaAction,
   salvarFiscalAvancadaAction,
   substituirCertificadoAvancadoAction,
   substituirCscAvancadoAction,
@@ -20,7 +18,7 @@ import { Badge, Card, Dl, Field, Flash, btn, input } from "@/components/ui";
 import { codigoUfSefaz, PROVEDORES_NFSE } from "@/lib/fiscal";
 import { carregarAcessoAvancado } from "@/lib/configuracoes-avancadas-servidor";
 import type { ConfiguracaoFiscalPublica } from "@/lib/configuracao-fiscal-publica";
-import { modoInstalacao, REGIMES_TRIBUTARIOS, type DadosEmpresa, type ModoInstalacao } from "@/lib/implantacao-empresa";
+import { modoInstalacao, type DadosEmpresa, type ModoInstalacao } from "@/lib/implantacao-empresa";
 import type {
   CertificadoPublicStatus,
   CscPublicStatus,
@@ -117,52 +115,7 @@ function FormularioEmpresa({
 }) {
   return (
     <div className="space-y-4">
-      <form action={inicial ? cadastrarEmpresaInicialAction : salvarEmpresaAvancadaAction} className="space-y-4">
-        <CartaoBusca titulo="Identificação" busca="empresa razão social nome fantasia cnpj regime tributário inscrição estadual municipal telefone whatsapp email">
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field rotulo="Razão social"><input name="razaoSocial" required defaultValue={empresa?.razaoSocial ?? ""} className={input} /></Field>
-            <Field rotulo="Nome fantasia"><input name="nomeFantasia" defaultValue={empresa?.nomeFantasia ?? ""} className={input} /></Field>
-            <Field rotulo="CNPJ"><input name="cnpj" required defaultValue={empresa?.cnpj ?? ""} className={input} /></Field>
-            <Field rotulo="Regime tributário">
-              <select name="regimeTributario" required defaultValue={empresa?.regimeTributario ?? "simples_nacional"} className={input}>
-                {REGIMES_TRIBUTARIOS.map((regime) => <option key={regime} value={regime}>{REGIME_ROTULO[regime]}</option>)}
-              </select>
-            </Field>
-            <Field rotulo="Inscrição estadual"><input name="inscricaoEstadual" defaultValue={empresa?.inscricaoEstadual ?? ""} className={input} /></Field>
-            <Field rotulo="Inscrição municipal"><input name="inscricaoMunicipal" defaultValue={empresa?.inscricaoMunicipal ?? ""} className={input} /></Field>
-            <Field rotulo="Telefone"><input name="telefone" defaultValue={empresa?.telefone ?? ""} className={input} /></Field>
-            <Field rotulo="WhatsApp"><input name="whatsapp" defaultValue={empresa?.whatsapp ?? ""} className={input} /></Field>
-            <Field rotulo="E-mail" className="md:col-span-2"><input name="email" type="email" defaultValue={empresa?.email ?? ""} className={input} /></Field>
-          </div>
-        </CartaoBusca>
-        <CartaoBusca titulo="Endereço oficial" busca="endereço cep logradouro número bairro cidade uf código ibge município">
-          <div className="grid gap-3 md:grid-cols-4">
-            <EnderecoEmpresa
-              cep={empresa?.cep ?? ""}
-              endereco={empresa?.endereco ?? ""}
-              numero={empresa?.numero ?? ""}
-              bairro={empresa?.bairro ?? ""}
-              cidade={empresa?.cidade ?? ""}
-              uf={empresa?.uf ?? ""}
-              codigoMunicipioIbge={empresa?.codigoMunicipioIbge ?? ""}
-            />
-          </div>
-        </CartaoBusca>
-        {inicial && (
-          <Card titulo="Super Administrador">
-            <div className="grid gap-3 md:grid-cols-2">
-              <Field rotulo="Nome"><input name="adminNome" required className={input} /></Field>
-              <Field rotulo="E-mail de acesso"><input name="adminEmail" type="email" required className={input} /></Field>
-              <Field rotulo="Senha"><input name="adminSenha" type="password" required minLength={6} className={input} /></Field>
-              <Field rotulo="Confirmar senha"><input name="adminConfirmacao" type="password" required minLength={6} className={input} /></Field>
-            </div>
-            <p className="mt-3 text-xs text-slate-500">A senha é armazenada com o mesmo hash já usado no login. Ela não fica gravada em texto puro.</p>
-          </Card>
-        )}
-        <div className="flex justify-end">
-          <button className={btn.primary}>{inicial ? "Cadastrar empresa" : "Salvar dados da empresa"}</button>
-        </div>
-      </form>
+      <FormularioEmpresaCampos empresa={empresa} inicial={inicial} />
 
       {empresa && (
         <CartaoBusca titulo="Configurações da empresa" busca="tipo implantação validade orçamento cfop csosn crt origem cest bonificação padrões">
@@ -500,15 +453,7 @@ export default async function ConfiguracoesAvancadasPage({ searchParams }: { sea
             cnpj={empresa.cnpj}
             painelExecutivo={<PainelExecutivo empresa={empresa} fiscal={empresa.fiscalConfig} certificado={empresa.certificadoStatus} />}
             empresaPane={<FormularioEmpresa empresa={empresa} modo={modoInstalacao()} validadeOrcamentoDias={empresa.validadeOrcamentoDias} />}
-            fiscalPane={(
-              <FormularioFiscal
-                fiscal={empresa.fiscalConfig}
-                empresa={empresa}
-                estadoSegredos={fiscalSecretReadiness}
-                cscStatus={empresa.cscStatus}
-                certificadoStatus={empresa.certificadoStatus}
-              />
-            )}
+            fiscalPane={<FormularioFiscal fiscal={empresa.fiscalConfig} empresa={empresa} estadoSegredos={fiscalSecretReadiness} cscStatus={empresa.cscStatus} certificadoStatus={empresa.certificadoStatus} />}
           />
         ) : (
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

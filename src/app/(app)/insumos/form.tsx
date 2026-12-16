@@ -74,6 +74,22 @@ export function InsumoForm({
           </div>
         </div>
       </Card>
+      <Card titulo="Tributação">
+        <p className="mb-4 text-sm text-slate-600">
+          Classificação fiscal própria do insumo. Campos opcionais devem permanecer vazios até haver informação fiscal aprovada.
+        </p>
+        <div className="grid gap-4 md:grid-cols-4">
+          <Field rotulo="NCM"><input name="ncm" inputMode="numeric" maxLength={8} defaultValue={m?.ncm ?? ""} placeholder="8 dígitos" className={input} /></Field>
+          <Field rotulo="CFOP"><input name="cfop" inputMode="numeric" maxLength={4} defaultValue={m?.cfop ?? ""} placeholder="4 dígitos" className={input} /></Field>
+          <Field rotulo="CST"><input name="cst" inputMode="numeric" maxLength={2} defaultValue={m?.cst ?? ""} placeholder="2 dígitos" className={input} /></Field>
+          <Field rotulo="CSOSN"><input name="csosn" inputMode="numeric" maxLength={3} defaultValue={m?.csosn ?? ""} placeholder="3 dígitos" className={input} /></Field>
+          <Field rotulo="Origem da mercadoria"><input name="origemMercadoria" inputMode="numeric" maxLength={1} defaultValue={m?.origemMercadoria ?? ""} placeholder="Código aprovado" className={input} /></Field>
+          <Field rotulo="CEST"><input name="cest" inputMode="numeric" maxLength={7} defaultValue={m?.cest ?? ""} placeholder="7 dígitos" className={input} /></Field>
+          <Field rotulo="Alíquota ICMS (%)"><input name="aliquotaIcms" type="number" min="0" max="100" step="0.01" defaultValue={m?.aliquotaIcms ?? ""} className={input} /></Field>
+          <Field rotulo="Alíquota PIS (%)"><input name="aliquotaPis" type="number" min="0" max="100" step="0.01" defaultValue={m?.aliquotaPis ?? ""} className={input} /></Field>
+          <Field rotulo="Alíquota COFINS (%)"><input name="aliquotaCofins" type="number" min="0" max="100" step="0.01" defaultValue={m?.aliquotaCofins ?? ""} className={input} /></Field>
+        </div>
+      </Card>
       <div className="flex justify-end gap-2">
         <a href="/insumos" className={btn.secondary}>Cancelar</a>
         <button className={btn.primary}>{m ? "Salvar alterações" : "Cadastrar insumo"}</button>
