@@ -205,10 +205,19 @@ export async function cadastrarEmpresaInicialAction(
   destino("msg", "Empresa cadastrada.");
 }
 
-export async function salvarEmpresaAvancadaAction(fd: FormData) {
+export type SalvarEmpresaAvancadaState = {
+  erro: string | null;
+};
+
+export async function salvarEmpresaAvancadaAction(
+  _estado: SalvarEmpresaAvancadaState,
+  fd: FormData,
+): Promise<SalvarEmpresaAvancadaState> {
   const { sessao, quantidade } = await exigirAcessoAvancado();
   const empresa = lerEmpresa(fd);
-  if (!empresa.ok) destino("erro", empresa.erros[0]);
+  if (!empresa.ok) {
+    return { erro: empresa.erros[0] ?? "Dados da empresa inválidos." };
+  }
   try {
     await editarEmpresaExistente(quantidade, () => db.update(empresas).set(empresa.dados).where(eq(empresas.id, sessao.empresa.id)).then(() => undefined));
     await registrarAuditoria({
@@ -220,7 +229,7 @@ export async function salvarEmpresaAvancadaAction(fd: FormData) {
       descricao: "Cadastro da empresa atualizado no Centro de Configurações.",
     });
   } catch (e) {
-    destino("erro", mensagemErro(e));
+    return { erro: mensagemErro(e) };
   }
   destino("msg", "Dados da empresa salvos.");
 }

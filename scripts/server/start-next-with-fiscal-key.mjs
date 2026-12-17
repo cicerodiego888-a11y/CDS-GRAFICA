@@ -41,10 +41,18 @@ if (existsSync(storePath)) {
   console.error("[cds-fiscal-key] store ausente; Next inicia sem chave fiscal.");
 }
 
+function argValor(nome) {
+  const index = process.argv.indexOf(nome);
+  if (index < 0) return null;
+  return process.argv[index + 1] ?? null;
+}
+
 const nextCli = path.join(root, "node_modules", "next", "dist", "bin", "next");
+const host = argValor("--hostname") || process.env.CDS_SERVER_HOST || (modo === "start" ? "0.0.0.0" : "127.0.0.1");
+const port = argValor("--port") || process.env.CDS_SERVER_PORT || process.env.PORT || "3000";
 const args = modo === "start"
-  ? [nextCli, "start", "--hostname", process.env.CDS_SERVER_HOST || "0.0.0.0", "--port", process.env.CDS_SERVER_PORT || "3000"]
-  : [nextCli, "dev"];
+  ? [nextCli, "start", "--hostname", host, "--port", port]
+  : [nextCli, "dev", "--hostname", host, "--port", port];
 
 const child = spawn(process.execPath, args, {
   cwd: root,

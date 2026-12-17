@@ -1,0 +1,97 @@
+{
+  "identidade": {
+    "whoami": {
+      "nome": "desktop-0s2vi75\\user",
+      "csv": "\"desktop-0s2vi75\\user\",\"S-1-5-21-1826395908-3051810566-3851380758-1000\""
+    },
+    "identidadeAtual": "DESKTOP-0S2VI75\\User",
+    "pid": 8188
+  },
+  "programDataAcl": {
+    "status": 0,
+    "stdout": "C:\\ProgramData AUTORIDADE NT\\SISTEMA:(OI)(CI)(F)\n               BUILTIN\\Administradores:(OI)(CI)(F)\n               PROPRIET�RIO CRIADOR:(OI)(CI)(IO)(F)\n               BUILTIN\\Usu�rios:(OI)(CI)(RX)\n               BUILTIN\\Usu�rios:(CI)(WD,AD,WEA,WA)\n\nProcessados com sucesso 1 arquivos; falha no processamento de 0 arquivos",
+    "oficialDirExiste": false,
+    "oficialFileExiste": false,
+    "parentExiste": false
+  },
+  "storeTempAcl": {
+    "dir": "C:\\Users\\User\\AppData\\Local\\Temp\\cds-05b2-acl-ZjbtDN BUILTIN\\Administradores:(OI)(CI)(F)\n                                                     AUTORIDADE NT\\SISTEMA:(OI)(CI)(F)\n                                                     DESKTOP-0S2VI75\\User:(OI)(CI)(F)\n\nProcessados com sucesso 1 arquivos; falha no processamento de 0 arquivos",
+    "file": "C:\\Users\\User\\AppData\\Local\\Temp\\cds-05b2-acl-ZjbtDN\\cds-fiscal-key.v1 BUILTIN\\Administradores:(F)\n                                                                       AUTORIDADE NT\\SISTEMA:(F)\n                                                                       DESKTOP-0S2VI75\\User:(F)\n\nProcessados com sucesso 1 arquivos; falha no processamento de 0 arquivos"
+  },
+  "reparse": {
+    "storeDir": {
+      "symlink": false,
+      "status": 0,
+      "stdout": "attrs=Directory\r\nreparse=False\r\nlink=",
+      "stderr": ""
+    },
+    "storeFile": {
+      "symlink": false,
+      "status": 0,
+      "stdout": "attrs=Archive\r\nreparse=False\r\nlink=",
+      "stderr": ""
+    },
+    "programData": {
+      "symlink": false,
+      "status": 0,
+      "stdout": "attrs=Hidden, Directory, NotContentIndexed\r\nreparse=False\r\nlink=",
+      "stderr": ""
+    },
+    "oficialAusente": true
+  },
+  "substituicao": {
+    "provisionadorNaoSobrescreve": true,
+    "writeWxRecusado": true,
+    "aclAmplARecusaRecuperacao": true,
+    "storePreservado": true
+  },
+  "nextInit": {
+    "recuperadaAntesDoListen": true,
+    "healthOk": true,
+    "reinicioOk": true,
+    "portaIsolada": 3011,
+    "serverDevRecuperouAntes": true,
+    "reinicioServerDevOk": true,
+    "portaAlternativaSolicitada": 3012,
+    "porta3000Antes": 200,
+    "porta3000Depois": 200,
+    "porta3000AindaEscutando": true,
+    "serverDevStderrSemSegredo": true,
+    "nextDevCompletoEvitado": "segundo next:dev completo no mesmo workspace foi evitado para não disputar .next com o processo oficial"
+  },
+  "isolamento": {
+    "chaveAusenteEmLogs": true,
+    "chaveAusenteEmHealth": true,
+    "chaveAusenteEmProbeJson": true,
+    "electronSemChave": true,
+    "redactionOk": true
+  },
+  "backup": {
+    "ciphertextSemChave": true,
+    "recoverySemChave": true,
+    "algoritmo": "aes-256-gcm",
+    "kdf": "scrypt",
+    "ensaioIsolado": true
+  },
+  "recuperacao": {
+    "novoDiretorioIsolado": true,
+    "storeOriginalIntacto": true,
+    "mesmoUsuarioWindows": true,
+    "outroUsuarioWindows": "não executado — sem ambiente autorizado para criar/usar outra conta",
+    "outroComputador": "não executado"
+  },
+  "midias": {
+    "ciphertextDestinoSugerido": "mídia offline A (somente cds-fiscal-key-backup.v1)",
+    "recoveryDestinoSugerido": "mídia offline B distinta (somente cds-fiscal-key-recovery.v1)",
+    "midiaFisicaDisponivelNestaSprint": false,
+    "copiaParaMidiaReal": false,
+    "pendencia": "Não há mídia física offline identificada/autorizada neste servidor de testes; ensaio ficou em diretórios temporários locais."
+  },
+  "storeOficial": {
+    "status": 0,
+    "stdout": "C:\\ProgramData AUTORIDADE NT\\SISTEMA:(OI)(CI)(F)\n               BUILTIN\\Administradores:(OI)(CI)(F)\n               PROPRIET�RIO CRIADOR:(OI)(CI)(IO)(F)\n               BUILTIN\\Usu�rios:(OI)(CI)(RX)\n               BUILTIN\\Usu�rios:(CI)(WD,AD,WEA,WA)\n\nProcessados com sucesso 1 arquivos; falha no processamento de 0 arquivos",
+    "oficialDirExiste": false,
+    "oficialFileExiste": false,
+    "parentExiste": false
+  }
+}

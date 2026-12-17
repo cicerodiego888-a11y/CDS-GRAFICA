@@ -1,0 +1,6 @@
+[cds-fiscal-key] chave fiscal recuperada para a memória do processo Next.
+⚠ Turbopack's filesystem cache has been deleted because we previously detected an internal error in Turbopack. Builds or page loads may be slower as a result.
+⚠ Slow filesystem detected. The benchmark took 272ms. If E:\PROJETOS CDS\CDS-GRAFICA\.next/dev is a network drive, consider moving it to a local folder.
+See more: https://nextjs.org/docs/app/guides/local-development
+(node:10252) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)

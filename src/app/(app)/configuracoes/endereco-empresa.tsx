@@ -40,8 +40,24 @@ export function EnderecoEmpresa(props: EnderecoEmpresaProps) {
   const ultimoCepConsultado = useRef("");
   const onChangeRef = useRef(props.onChange);
   onChangeRef.current = props.onChange;
+  const sincronizandoProps = useRef(false);
 
   useEffect(() => {
+    sincronizandoProps.current = true;
+    setCep(props.cep);
+    setEndereco(props.endereco);
+    setNumero(props.numero);
+    setBairro(props.bairro);
+    setCidade(props.cidade);
+    setUf(props.uf);
+    setCodigoMunicipioIbge(props.codigoMunicipioIbge);
+  }, [props.cep, props.endereco, props.numero, props.bairro, props.cidade, props.uf, props.codigoMunicipioIbge]);
+
+  useEffect(() => {
+    if (sincronizandoProps.current) {
+      sincronizandoProps.current = false;
+      return;
+    }
     onChangeRef.current?.({
       cep,
       endereco,
@@ -128,10 +144,10 @@ export function EnderecoEmpresa(props: EnderecoEmpresaProps) {
         <input name="bairro" value={bairro} onChange={(event) => setBairro(event.target.value)} autoComplete="address-level3" className={input} />
       </Field>
       <Field rotulo="Cidade" className="md:col-span-2">
-        <input name="cidade" value={cidade} onChange={(event) => setCidade(event.target.value)} autoComplete="address-level2" className={input} />
+        <input name="cidade" required value={cidade} onChange={(event) => setCidade(event.target.value)} autoComplete="address-level2" className={input} />
       </Field>
       <Field rotulo="UF">
-        <input name="uf" maxLength={2} value={uf} onChange={(event) => setUf(event.target.value.toUpperCase())} autoComplete="address-level1" className={input} />
+        <input name="uf" required maxLength={2} value={uf} onChange={(event) => setUf(event.target.value.toUpperCase())} autoComplete="address-level1" className={input} />
       </Field>
       <Field rotulo="Código IBGE do município">
         <input name="codigoMunicipioIbge" value={codigoMunicipioIbge} onChange={(event) => setCodigoMunicipioIbge(event.target.value)} className={input} />

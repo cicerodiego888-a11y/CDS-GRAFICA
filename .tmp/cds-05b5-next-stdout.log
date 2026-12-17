@@ -1,0 +1,11 @@
+▲ Next.js 16.2.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://0.0.0.0:3000
+- Environments: .env.local
+✓ Ready in 1119ms
+
+○ Compiling /api/health ...
+ GET /api/health 200 in 3.0s (next.js: 2.9s, application-code: 56ms)
+ GET /api/health 200 in 17ms (next.js: 3ms, application-code: 14ms)
+ GET /configuracoes-avancadas?msg=Acesso%20avan%C3%A7ado%20autorizado. 200 in 13.8s (next.js: 12.4s, application-code: 1377ms)
+ GET /login 200 in 13.8s (next.js: 13.0s, application-code: 798ms)

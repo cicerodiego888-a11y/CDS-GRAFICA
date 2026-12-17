@@ -7,6 +7,7 @@ import {
   cadastrarEmpresaInicialAction,
   salvarEmpresaAvancadaAction,
   type CadastroEmpresaInicialState,
+  type SalvarEmpresaAvancadaState,
 } from "@/app/configuracoes-avancadas/actions";
 import { Card, Field, btn, input } from "@/components/ui";
 import { REGIMES_TRIBUTARIOS, type DadosEmpresa } from "@/lib/implantacao-empresa";
@@ -104,9 +105,12 @@ export function FormularioEmpresaCampos({
   inicial?: boolean;
 }) {
   const inicialState: CadastroEmpresaInicialState = { erro: null };
+  const edicaoState: SalvarEmpresaAvancadaState = { erro: null };
   const [estadoCadastro, acaoCadastro] = useActionState(cadastrarEmpresaInicialAction, inicialState);
+  const [estadoEdicao, acaoEdicao] = useActionState(salvarEmpresaAvancadaAction, edicaoState);
   const [rascunho, setRascunho] = useState<RascunhoEmpresa>(() => rascunhoVazio(empresa));
   const [restaurado, setRestaurado] = useState(!inicial);
+  const erroFormulario = inicial ? estadoCadastro.erro : estadoEdicao.erro;
 
   useEffect(() => {
     if (!inicial) return;
@@ -145,7 +149,6 @@ export function FormularioEmpresaCampos({
 
   function aoEnviar(event: FormEvent<HTMLFormElement>) {
     if (inicial) gravarRascunho(rascunho);
-    if (!inicial) return;
     if (!event.currentTarget.checkValidity()) {
       event.preventDefault();
     }
@@ -153,14 +156,19 @@ export function FormularioEmpresaCampos({
 
   return (
     <form
-      action={inicial ? acaoCadastro : salvarEmpresaAvancadaAction}
+      action={inicial ? acaoCadastro : acaoEdicao}
       className="space-y-4"
       onKeyDown={impedirEnvioPorEnter}
       onSubmit={aoEnviar}
     >
-      {inicial && estadoCadastro.erro && (
+      {erroFormulario && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-          {estadoCadastro.erro}
+          {erroFormulario}
+        </div>
+      )}
+      {!inicial && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          O cadastro empresarial é independente da chave criptográfica, do certificado A1 e do CSC. A ausência da infraestrutura fiscal não impede salvar estes dados.
         </div>
       )}
       <div data-config-card data-search="empresa razão social nome fantasia cnpj regime tributário inscrição estadual municipal telefone whatsapp email">

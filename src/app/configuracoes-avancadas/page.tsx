@@ -432,7 +432,12 @@ export default async function ConfiguracoesAvancadasPage({ searchParams }: { sea
   const { decisao, empresa, fiscalSecretReadiness } = await carregarAcessoAvancado();
   if (decisao.tipo === "exigir_login") redirect("/login");
 
-  const liberado = decisao.tipo === "liberado" && empresa && fiscalSecretReadiness;
+  // Cadastro empresarial não depende da chave A1/CSC nem do readiness criptográfico.
+  const liberado = decisao.tipo === "liberado" && empresa;
+  const estadoSegredos: FiscalSecretReadiness = fiscalSecretReadiness ?? {
+    status: "indisponivel",
+    reason: "chave_externa_ausente",
+  };
 
   return (
     <main className="min-h-screen bg-slate-100 p-4 md:p-8">
@@ -453,7 +458,7 @@ export default async function ConfiguracoesAvancadasPage({ searchParams }: { sea
             cnpj={empresa.cnpj}
             painelExecutivo={<PainelExecutivo empresa={empresa} fiscal={empresa.fiscalConfig} certificado={empresa.certificadoStatus} />}
             empresaPane={<FormularioEmpresa empresa={empresa} modo={modoInstalacao()} validadeOrcamentoDias={empresa.validadeOrcamentoDias} />}
-            fiscalPane={<FormularioFiscal fiscal={empresa.fiscalConfig} empresa={empresa} estadoSegredos={fiscalSecretReadiness} cscStatus={empresa.cscStatus} certificadoStatus={empresa.certificadoStatus} />}
+            fiscalPane={<FormularioFiscal fiscal={empresa.fiscalConfig} empresa={empresa} estadoSegredos={estadoSegredos} cscStatus={empresa.cscStatus} certificadoStatus={empresa.certificadoStatus} />}
           />
         ) : (
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

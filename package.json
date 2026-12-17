@@ -58,6 +58,7 @@
     "test:fiscal02": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-02-certificado-a1.test.mjs",
     "test:fiscal03": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-03-comunicacao.test.mjs",
     "test:fiscal05b1": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-05b1-provisionador.test.mjs",
+    "test:fiscal05b2": "node --test tests/fiscal-05b2-homologacao.mjs",
     "test:implantacao:postgres": "node --experimental-strip-types --test tests/implantacao-empresa-postgres.test.mjs"
   },
   "dependencies": {
