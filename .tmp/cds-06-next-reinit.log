@@ -1,0 +1,135 @@
+[cds-fiscal-key] chave fiscal recuperada para a memória do processo Next.
+(node:9256) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:119:17)
+    at async FiscalPage (src\app\(app)\fiscal\page.tsx:15:13)
+  117 | export async function exigirSessao(): Promise<Sessao> {
+  118 |   const s = await getSessao();
+> 119 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  120 |   return s;
+  121 | }
+  122 | {
+  digest: '1326764355'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:119:17)
+    at async exigirPermissao (src\lib\auth.ts:129:13)
+    at async ConfiguracoesPage (src\app\(app)\configuracoes\page.tsx:13:13)
+  117 | export async function exigirSessao(): Promise<Sessao> {
+  118 |   const s = await getSessao();
+> 119 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  120 |   return s;
+  121 | }
+  122 | {
+  digest: '1190960891'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:119:17)
+    at async FiscalPage (src\app\(app)\fiscal\page.tsx:15:13)
+  117 | export async function exigirSessao(): Promise<Sessao> {
+  118 |   const s = await getSessao();
+> 119 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  120 |   return s;
+  121 | }
+  122 | {
+  digest: '1326764355'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:119:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  117 | export async function exigirSessao(): Promise<Sessao> {
+  118 |   const s = await getSessao();
+> 119 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  120 |   return s;
+  121 | }
+  122 | {
+  digest: '3967830476'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '3879505892'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '3879505892'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '3879505892'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async UsuariosPage (src\app\(app)\usuarios\page.tsx:13:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '1113104629'
+}
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '3879505892'
+}
+⚠ Blocked cross-origin request to Next.js dev resource /_next/webpack-hmr from "192.168.0.10".
+Cross-origin access to Next.js dev resources is blocked by default for safety.
+
+To allow this host in development, add it to "allowedDevOrigins" in next.config.js and restart the dev server:
+
+// next.config.js
+module.exports = {
+  allowedDevOrigins: ['192.168.0.10'],
+}
+
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+⨯ Error: Sessão expirada. Faça login novamente.
+    at exigirSessao (src\lib\auth.ts:121:17)
+    at async DashboardPage (src\app\(app)\page.tsx:12:13)
+  119 | export async function exigirSessao(): Promise<Sessao> {
+  120 |   const s = await getSessao();
+> 121 |   if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+      |                 ^
+  122 |   return s;
+  123 | }
+  124 | {
+  digest: '3879505892'
+}

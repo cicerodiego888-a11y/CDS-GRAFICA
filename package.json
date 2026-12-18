@@ -59,7 +59,15 @@
     "test:fiscal03": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-03-comunicacao.test.mjs",
     "test:fiscal05b1": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-05b1-provisionador.test.mjs",
     "test:fiscal05b2": "node --test tests/fiscal-05b2-homologacao.mjs",
-    "test:implantacao:postgres": "node --experimental-strip-types --test tests/implantacao-empresa-postgres.test.mjs"
+    "test:implantacao:postgres": "node --experimental-strip-types --test tests/implantacao-empresa-postgres.test.mjs",
+    "test:pdv04": "node --experimental-strip-types --test tests/pdv-terminais.test.mjs",
+    "test:pdv05": "node --experimental-strip-types --test tests/pdv-caixa-abertura.test.mjs",
+    "test:pdv06": "node --experimental-strip-types --test tests/pdv-caixa-consulta.test.mjs",
+    "test:pdv07": "node --experimental-strip-types --test tests/pdv-produtos.test.mjs",
+    "test:pdv07b": "node --experimental-strip-types --test tests/pdv-produtos.test.mjs",
+    "test:pdv08": "node --experimental-strip-types --test tests/pdv-carrinho.test.mjs",
+    "test:pdv09": "node --test tests/pdv-ui.test.mjs",
+    "test:pdv10": "node --experimental-strip-types --test tests/pdv-venda-finalizar.test.mjs tests/pdv-venda-finalizar-postgres.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",

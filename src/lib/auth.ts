@@ -8,6 +8,8 @@ import { sessionCookieOptions } from "@/lib/session-cookie-options";
 import { cache } from "react";
 
 export const COOKIE_SESSAO = "cds_sessao";
+/** Último e-mail autenticado com sucesso neste navegador (não é segredo; só conveniência de login). */
+export const COOKIE_ULTIMO_EMAIL = "cds_ultimo_email";
 
 // ---------------------------------------------------------------------------
 // Senhas
@@ -35,6 +37,8 @@ export const MODULOS_PERMISSAO: Record<string, string[]> = {
   catalogo: ["visualizar", "criar", "editar"],
   orcamentos: ["visualizar", "criar", "editar", "aprovar", "desconto"],
   pedidos: ["visualizar", "criar", "editar", "cancelar"],
+  pdv: ["visualizar", "vender", "desconto", "cancelar"],
+  caixa: ["abrir", "fechar", "movimentar", "autorizar_divergencia"],
   producao: ["visualizar", "iniciar", "finalizar"],
   arquivos: ["visualizar", "enviar", "aprovar"],
   estoque: ["consultar", "movimentar", "ajustar"],
@@ -84,7 +88,11 @@ export const PERFIS: Record<string, { nome: string; permissoes: string[] }> = {
   },
   operador: {
     nome: "Operador",
-    permissoes: ["dashboard.visualizar", "clientes.visualizar", "catalogo.visualizar", "orcamentos.visualizar", "pedidos.visualizar", "producao.visualizar"],
+    permissoes: [
+      "dashboard.visualizar", "clientes.visualizar", "catalogo.visualizar", "orcamentos.visualizar",
+      "pedidos.visualizar", "producao.visualizar",
+      "pdv.visualizar", "pdv.vender", "caixa.movimentar",
+    ],
   },
 };
 

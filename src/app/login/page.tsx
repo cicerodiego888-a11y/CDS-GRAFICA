@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSessao } from "@/lib/auth";
+import { COOKIE_ULTIMO_EMAIL, getSessao } from "@/lib/auth";
 import { garantirDadosIniciais } from "@/db/seed";
 import { quantidadeEmpresas } from "@/lib/configuracoes-avancadas-servidor";
 import { modoInstalacao } from "@/lib/implantacao-empresa";
@@ -9,6 +10,13 @@ import { LoginForm } from "./login-form";
 import "./login.css";
 
 export const dynamic = "force-dynamic";
+
+function emailSalvoValido(valor: string | undefined) {
+  if (!valor) return "";
+  const email = valor.trim().toLowerCase();
+  if (!email || email.length > 254 || !email.includes("@")) return "";
+  return email;
+}
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   const modo = modoInstalacao();
@@ -19,6 +27,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const empresas = await quantidadeEmpresas();
   const demonstracao = modo === "demonstracao";
   const instalacaoVazia = !demonstracao && empresas === 0;
+  const jar = await cookies();
+  const emailInicial = emailSalvoValido(jar.get(COOKIE_ULTIMO_EMAIL)?.value);
 
   return (
     <main className="login-shell">
@@ -46,7 +56,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <p>
               {instalacaoVazia
                 ? "Esta instalação ainda não tem empresa configurada."
-                : "Informe suas credenciais para continuar."}
+                : emailInicial
+                  ? "Confirme o usuário e digite a senha para continuar."
+                  : "Informe suas credenciais para continuar."}
             </p>
 
             {erro && (
@@ -60,7 +72,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 Cadastrar a empresa
               </Link>
             ) : (
-              <LoginForm action={entrarAction} />
+              <LoginForm action={entrarAction} emailInicial={emailInicial} />
             )}
           </div>
 

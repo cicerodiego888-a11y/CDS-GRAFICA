@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 
 type LoginFormProps = {
   action: (formData: FormData) => void | Promise<void>;
+  emailInicial?: string;
 };
 
 function MailIcon() {
@@ -59,14 +60,22 @@ function SubmitButton() {
   );
 }
 
-export function LoginForm({ action }: LoginFormProps) {
+export function LoginForm({ action, emailInicial = "" }: LoginFormProps) {
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const temEmailSalvo = emailInicial.trim().length > 0;
 
   return (
     <form className="login-form" action={action}>
       <label className="login-field">
         <span className="login-field-icon"><MailIcon /></span>
-        <input name="email" type="email" autoComplete="username" placeholder="E-mail" required />
+        <input
+          name="email"
+          type="email"
+          autoComplete="username"
+          placeholder="E-mail"
+          defaultValue={emailInicial}
+          required
+        />
       </label>
 
       <label className="login-field">
@@ -76,6 +85,7 @@ export function LoginForm({ action }: LoginFormProps) {
           type={mostrarSenha ? "text" : "password"}
           autoComplete="current-password"
           placeholder="Senha"
+          autoFocus={temEmailSalvo}
           required
         />
         <button

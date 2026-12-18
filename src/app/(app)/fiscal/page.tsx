@@ -23,7 +23,7 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader titulo="Fiscal — NF-e / NFS-e" subtitulo={`Ambiente: ${cfg.ambiente.toUpperCase()} • NF-e série ${cfg.serieNfe} • NFS-e provedor ${PROVEDORES_NFSE[cfg.provedorNfse] ?? cfg.provedorNfse} • Certificado: não validado nesta versão`}
-        acoes={<Link href="/configuracoes#fiscal" className={btn.secondary}>Configurações fiscais</Link>} />
+        acoes={<Link href="/configuracoes-avancadas?aba=fiscal" className={btn.secondary}>Configurações fiscais</Link>} />
       <Flash msg={msg} erro={erro} />
       <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Transmissão fiscal real desabilitada nesta versão. Em homologação, os resultados são simulados; em produção, o adaptador indisponível não envia documentos.</div>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">

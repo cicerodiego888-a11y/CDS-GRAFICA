@@ -1,0 +1,37 @@
+﻿{
+  "db": "cds_Grafica",
+  "orphan_venda_itens": 0,
+  "migrations_count": 0,
+  "last_migrations": [],
+  "indexes": [
+    "pagamentos_recebimentos_id_empresa_pedido_idx",
+    "pedidos_id_empresa_unico_idx",
+    "vendas_chave_importacao_idx",
+    "vendas_pedido_unico_idx"
+  ],
+  "constraints": [
+    "pagamentos_alocacoes_conta_integridade_fk",
+    "pagamentos_alocacoes_recebimento_integridade_fk",
+    "pagamentos_recebimentos_pedido_fk"
+  ],
+  "vendas_cols": [
+    {
+      "column_name": "chave_importacao",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "pedido_id",
+      "is_nullable": "YES"
+    }
+  ],
+  "recebimentos_cols": [
+    {
+      "column_name": "pedido_id",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "venda_id",
+      "is_nullable": "YES"
+    }
+  ]
+}

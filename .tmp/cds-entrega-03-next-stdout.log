@@ -1,0 +1,16 @@
+▲ Next.js 16.2.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://0.0.0.0:3000
+- Environments: .env.local
+✓ Ready in 733ms
+
+ GET /api/health 200 in 612ms (next.js: 284ms, application-code: 328ms)
+ GET /api/health 200 in 65ms (next.js: 8ms, application-code: 58ms)
+ GET /api/health 200 in 13ms (next.js: 4ms, application-code: 9ms)
+ GET / 200 in 1259ms (next.js: 140ms, application-code: 1118ms)
+✓ Compiled in 446ms
+✓ Compiled in 2.3s
+✓ Compiled in 279ms
+✓ Compiled in 408ms
+✓ Compiled in 276ms
+✓ Compiled in 261ms

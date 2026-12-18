@@ -12,7 +12,12 @@ test("login reutiliza a ação de autenticação existente", async () => {
     "utf8",
   );
   assert.match(page, /LoginForm/);
+  assert.match(page, /COOKIE_ULTIMO_EMAIL/);
+  assert.match(page, /emailInicial=\{emailInicial\}/);
   assert.match(form, /action=\{action\}/);
+  assert.match(form, /emailInicial/);
+  assert.match(form, /defaultValue=\{emailInicial\}/);
+  assert.match(form, /autoFocus=\{temEmailSalvo\}/);
   assert.match(form, /name="email"/);
   assert.match(form, /name="senha"/);
   assert.match(form, /Mostrar senha/);

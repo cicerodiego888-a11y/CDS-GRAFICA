@@ -17,14 +17,17 @@ export function CentroConfiguracoesShell({
   painelExecutivo,
   empresaPane,
   fiscalPane,
+  categoriaInicial = "empresa",
 }: {
   empresa: string;
   cnpj: string;
   painelExecutivo: ReactNode;
   empresaPane: ReactNode;
   fiscalPane: ReactNode;
+  categoriaInicial?: (typeof CATEGORIAS)[number]["id"];
 }) {
-  const [categoriaAtiva, setCategoriaAtiva] = useState<(typeof CATEGORIAS)[number]["id"]>("empresa");
+  const inicial = CATEGORIAS.some((item) => item.id === categoriaInicial) ? categoriaInicial : "empresa";
+  const [categoriaAtiva, setCategoriaAtiva] = useState<(typeof CATEGORIAS)[number]["id"]>(inicial);
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState(0);
 

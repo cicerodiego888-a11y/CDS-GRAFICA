@@ -1,0 +1,7 @@
+{
+  "stamp": "2026-12-18T03-29-12-866Z",
+  "database": "cds_Grafica",
+  "bytes": 233356,
+  "sha256": "5780e21b18c686ef0aa6583cc4059b646f8571964cf0deed4c46804085378aa9",
+  "tool": "pg_dump -Fc"
+}

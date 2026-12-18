@@ -427,8 +427,12 @@ function FormularioFiscal({
   );
 }
 
-export default async function ConfiguracoesAvancadasPage({ searchParams }: { searchParams: Promise<{ msg?: string; erro?: string }> }) {
-  const { msg, erro } = await searchParams;
+export default async function ConfiguracoesAvancadasPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ msg?: string; erro?: string; aba?: string }>;
+}) {
+  const { msg, erro, aba } = await searchParams;
   const { decisao, empresa, fiscalSecretReadiness } = await carregarAcessoAvancado();
   if (decisao.tipo === "exigir_login") redirect("/login");
 
@@ -438,6 +442,7 @@ export default async function ConfiguracoesAvancadasPage({ searchParams }: { sea
     status: "indisponivel",
     reason: "chave_externa_ausente",
   };
+  const categoriaInicial = aba === "fiscal" ? "fiscal" : "empresa";
 
   return (
     <main className="min-h-screen bg-slate-100 p-4 md:p-8">
@@ -456,6 +461,7 @@ export default async function ConfiguracoesAvancadasPage({ searchParams }: { sea
           <CentroConfiguracoesShell
             empresa={empresa.nomeFantasia || empresa.razaoSocial}
             cnpj={empresa.cnpj}
+            categoriaInicial={categoriaInicial}
             painelExecutivo={<PainelExecutivo empresa={empresa} fiscal={empresa.fiscalConfig} certificado={empresa.certificadoStatus} />}
             empresaPane={<FormularioEmpresa empresa={empresa} modo={modoInstalacao()} validadeOrcamentoDias={empresa.validadeOrcamentoDias} />}
             fiscalPane={<FormularioFiscal fiscal={empresa.fiscalConfig} empresa={empresa} estadoSegredos={estadoSegredos} cscStatus={empresa.cscStatus} certificadoStatus={empresa.certificadoStatus} />}

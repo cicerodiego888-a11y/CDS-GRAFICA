@@ -13,6 +13,7 @@ const MENU: { href: string; nome: string; icone: string; permissao: string }[] =
   { href: "/precificacao", nome: "Precificação", icone: "🧮", permissao: "catalogo.visualizar" },
   { href: "/orcamentos", nome: "Orçamentos", icone: "📝", permissao: "orcamentos.visualizar" },
   { href: "/pedidos", nome: "Pedidos", icone: "📦", permissao: "pedidos.visualizar" },
+  { href: "/pdv", nome: "PDV", icone: "▦", permissao: "pdv.visualizar" },
   { href: "/producao", nome: "Produção", icone: "🖨️", permissao: "producao.visualizar" },
   { href: "/arquivos", nome: "Artes e arquivos", icone: "🎨", permissao: "arquivos.visualizar" },
   { href: "/compras", nome: "Compras e fornecedores", icone: "🛒", permissao: "compras.visualizar" },

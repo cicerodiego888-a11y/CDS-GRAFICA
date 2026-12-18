@@ -1,0 +1,172 @@
+﻿{
+  "ok": true,
+  "db": "cds_Grafica",
+  "tables": [
+    "pdv_caixa_sessoes",
+    "pdv_terminais",
+    "venda_eventos"
+  ],
+  "cols": [
+    {
+      "table_name": "documentos_fiscais",
+      "column_name": "venda_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "movimentos_caixa",
+      "column_name": "caixa_sessao_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "movimentos_caixa",
+      "column_name": "venda_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "pagamentos_recebimentos",
+      "column_name": "pedido_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "pagamentos_recebimentos",
+      "column_name": "venda_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "caixa_sessao_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "chave_importacao",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "idempotency_key",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "pedido_id",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "terminal_id",
+      "is_nullable": "YES"
+    }
+  ],
+  "idxs": [
+    "pagamentos_recebimentos_id_empresa_pedido_idx",
+    "pdv_caixa_sessoes_aberta_terminal_idx",
+    "vendas_chave_importacao_idx",
+    "vendas_empresa_idempotency_idx",
+    "vendas_pedido_unico_idx"
+  ],
+  "aloc": [
+    "pagamentos_alocacoes_conta_integridade_fk",
+    "pagamentos_alocacoes_recebimento_integridade_fk",
+    "pagamentos_recebimentos_pedido_fk",
+    "pagamentos_recebimentos_vinculo_ck"
+  ],
+  "partial": [
+    {
+      "indexname": "pdv_caixa_sessoes_aberta_terminal_idx",
+      "indexdef": "CREATE UNIQUE INDEX pdv_caixa_sessoes_aberta_terminal_idx ON public.pdv_caixa_sessoes USING btree (empresa_id, terminal_id) WHERE (status = 'aberta'::text)"
+    },
+    {
+      "indexname": "vendas_pedido_unico_idx",
+      "indexdef": "CREATE UNIQUE INDEX vendas_pedido_unico_idx ON public.vendas USING btree (pedido_id) WHERE (pedido_id IS NOT NULL)"
+    }
+  ],
+  "orphans": 0,
+  "counts": {
+    "vendas": 0,
+    "venda_itens": 0,
+    "recebimentos": 0,
+    "alocacoes": 0,
+    "terminais": 0,
+    "sessoes": 0,
+    "eventos": 0
+  },
+  "journal": [
+    {
+      "migration_name": "0000_initial_schema.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0001_endereco_empresa.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0002_exigir_limite_credito.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0003_venda_importacao.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0004_recebimentos_transacionais.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0005_recebimentos_integridade.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0006_catalogo_produtos_papelaria.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0007_estoque_produtos_papelaria.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0008_central_entradas_nfe.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0009_nfe_itens_revisao.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0010_nfe_associacao_empresa_segura.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0011_estoque_contrato_operacional.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0012_estoque_movimentacoes_custo.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0013_estoque_gerencial_independente.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0014_fiscal_csc_segredos.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0015_fiscal_certificado_a1.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0016_fiscal_comunicacao_ambientes.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0017_classificacao_fiscal_legada.sql",
+      "applied_at": "2026-12-16T01:59:54.348Z"
+    },
+    {
+      "migration_name": "0018_pdv_fundacao.sql",
+      "applied_at": "2026-12-18T03:29:13.512Z"
+    }
+  ]
+}

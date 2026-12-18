@@ -20,7 +20,8 @@ export type PedidoRecebimentoCore = {
 export type RecebimentoCore = {
   id: number;
   empresaId: number;
-  pedidoId: number;
+  pedidoId: number | null;
+  vendaId?: number | null;
   valorCentavos: bigint;
   formaPagamento: string;
   status: StatusRecebimento;

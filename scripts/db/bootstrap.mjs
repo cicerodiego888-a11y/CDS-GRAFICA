@@ -49,6 +49,17 @@ const requiredColumns = [
   ["estoque_gerencial_saldos", "item_id"],
   ["estoque_gerencial_movimentos", "grupo_catalogo"],
   ["estoque_gerencial_movimentos", "chave_idempotencia"],
+  ["pdv_terminais", "codigo"],
+  ["pdv_caixa_sessoes", "terminal_id"],
+  ["pdv_caixa_sessoes", "status"],
+  ["venda_eventos", "venda_id"],
+  ["vendas", "idempotency_key"],
+  ["vendas", "caixa_sessao_id"],
+  ["pagamentos_recebimentos", "venda_id"],
+  ["movimentos_caixa", "caixa_sessao_id"],
+  ["movimentos_caixa", "venda_id"],
+  ["documentos_fiscais", "venda_id"],
+  ["clientes", "eh_consumidor_padrao"],
 ];
 const requiredConstraints = [
   "pagamentos_recebimentos_pedido_fk",
@@ -59,6 +70,8 @@ const requiredConstraints = [
   "movimentacoes_estoque_entidade_chk",
   "docentrada_chave_chk",
   "docentrada_xml_status_chk",
+  "pagamentos_recebimentos_vinculo_ck",
+  "pdv_caixa_sessoes_status_ck",
 ];
 
 function parseArguments(args) {

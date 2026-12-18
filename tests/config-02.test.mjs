@@ -207,6 +207,7 @@ test("Centro de Configurações habilita CSC protegido sem expor segredo ou rece
   assert.doesNotMatch(page, /name="fiscal_token_csc"/);
   assert.match(shell, /Pesquisar configuração/);
   assert.match(shell, /Categorias de configuração/);
+  assert.match(shell, /categoriaInicial/);
   assert.match(actions, /const \{ sessao, quantidade \} = await exigirAcessoAvancado\(\)/);
   assert.match(server, /projetarConfiguracaoFiscalPublica/);
 });

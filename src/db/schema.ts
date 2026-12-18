@@ -225,8 +225,13 @@ export const clientes = pgTable("clientes", {
   ativo: boolean("ativo").notNull().default(true),
   origem: text("origem").notNull().default("cds_grafica"), // cds_grafica | cds_sistemas
   idExterno: text("id_externo"), // identidade no CDS Sistemas
+  ehConsumidorPadrao: boolean("eh_consumidor_padrao").notNull().default(false),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-}, (t) => [index("clientes_nome_idx").on(t.nome), index("clientes_doc_idx").on(t.documento)]);
+}, (t) => [
+  index("clientes_nome_idx").on(t.nome),
+  index("clientes_doc_idx").on(t.documento),
+  uniqueIndex("clientes_consumidor_padrao_empresa_idx").on(t.empresaId).where(sql`${t.ehConsumidorPadrao} = true`),
+]);
 
 // ---------------------------------------------------------------------------
 // Catálogo: Item Comercial + regras de preço
@@ -530,17 +535,54 @@ export const pedidoHistorico = pgTable("pedido_historico", {
 });
 
 // ---------------------------------------------------------------------------
-// Venda derivada da importação de pedido
+// PDV: terminais e sessões de caixa (CG-PDV-03)
+// ---------------------------------------------------------------------------
+export const pdvTerminais = pgTable("pdv_terminais", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  codigo: text("codigo").notNull(),
+  nome: text("nome").notNull(),
+  ativo: boolean("ativo").notNull().default(true),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("pdv_terminais_empresa_codigo_idx").on(t.empresaId, t.codigo),
+  index("pdv_terminais_empresa_idx").on(t.empresaId),
+]);
+
+export const pdvCaixaSessoes = pgTable("pdv_caixa_sessoes", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  terminalId: integer("terminal_id").notNull().references(() => pdvTerminais.id),
+  operadorId: integer("operador_id").notNull().references(() => usuarios.id),
+  status: text("status").notNull(), // aberta | fechada | cancelada
+  saldoAbertura: money("saldo_abertura").notNull().default(0),
+  abertoEm: timestamp("aberto_em").defaultNow().notNull(),
+  fechadoEm: timestamp("fechado_em"),
+  saldoInformadoFechamento: money("saldo_informado_fechamento"),
+  saldoCalculadoFechamento: money("saldo_calculado_fechamento"),
+  divergencia: money("divergencia"),
+  autorizacaoDivergenciaUsuarioId: integer("autorizacao_divergencia_usuario_id").references(() => usuarios.id),
+  observacaoFechamento: text("observacao_fechamento"),
+}, (t) => [
+  index("pdv_caixa_sessoes_empresa_idx").on(t.empresaId),
+  index("pdv_caixa_sessoes_terminal_idx").on(t.terminalId),
+  uniqueIndex("pdv_caixa_sessoes_aberta_terminal_idx").on(t.empresaId, t.terminalId).where(sql`${t.status} = 'aberta'`),
+  check("pdv_caixa_sessoes_status_ck", sql`${t.status} IN ('aberta', 'fechada', 'cancelada')`),
+  check("pdv_caixa_sessoes_saldo_abertura_ck", sql`${t.saldoAbertura} >= 0`),
+]);
+
+// ---------------------------------------------------------------------------
+// Venda: importação de pedido e venda direta PDV
 // ---------------------------------------------------------------------------
 export const vendas = pgTable("vendas", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
-  pedidoId: integer("pedido_id").notNull().references(() => pedidos.id),
+  pedidoId: integer("pedido_id").references(() => pedidos.id),
   numero: integer("numero").notNull(),
   clienteId: integer("cliente_id").notNull().references(() => clientes.id),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
-  origem: text("origem").notNull(), // importacao_automatica | importacao_manual
-  status: text("status").notNull().default("aberta"), // aberta | cancelada
+  origem: text("origem").notNull(), // importacao_automatica | importacao_manual | pdv
+  status: text("status").notNull().default("aberta"), // aberta | confirmada | cancelada
   pedidoNumeroSnapshot: integer("pedido_numero_snapshot").notNull(),
   pedidoOrigemSnapshot: text("pedido_origem_snapshot").notNull(),
   pedidoStatusSnapshot: text("pedido_status_snapshot").notNull(),
@@ -555,12 +597,34 @@ export const vendas = pgTable("vendas", {
   totalPagoSnapshot: money("total_pago_snapshot").notNull().default(0),
   saldoPendenteSnapshot: money("saldo_pendente_snapshot").notNull().default(0),
   chaveImportacao: text("chave_importacao").notNull(),
+  caixaSessaoId: integer("caixa_sessao_id").references(() => pdvCaixaSessoes.id),
+  terminalId: integer("terminal_id").references(() => pdvTerminais.id),
+  idempotencyKey: text("idempotency_key"),
+  idempotencyFingerprint: text("idempotency_fingerprint"),
+  idempotencyResponseJson: text("idempotency_response_json"),
+  fiscalStatus: text("fiscal_status"),
+  emitirFiscal: boolean("emitir_fiscal").notNull().default(false),
   importadoEm: timestamp("importado_em").defaultNow().notNull(),
   atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
 }, (t) => [
-  uniqueIndex("vendas_pedido_unico_idx").on(t.pedidoId),
+  uniqueIndex("vendas_pedido_unico_idx").on(t.pedidoId).where(sql`${t.pedidoId} IS NOT NULL`),
   uniqueIndex("vendas_empresa_pedido_numero_idx").on(t.empresaId, t.numero),
   uniqueIndex("vendas_chave_importacao_idx").on(t.chaveImportacao),
+  uniqueIndex("vendas_empresa_idempotency_idx").on(t.empresaId, t.idempotencyKey).where(sql`${t.idempotencyKey} IS NOT NULL`),
+  index("vendas_caixa_sessao_idx").on(t.caixaSessaoId),
+]);
+
+export const vendaEventos = pgTable("venda_eventos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  vendaId: integer("venda_id").notNull().references(() => vendas.id, { onDelete: "cascade" }),
+  usuarioId: integer("usuario_id").references(() => usuarios.id),
+  tipo: text("tipo").notNull(),
+  descricao: text("descricao").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  index("venda_eventos_empresa_venda_idx").on(t.empresaId, t.vendaId),
 ]);
 
 export const vendaItens = pgTable("venda_itens", {
@@ -690,13 +754,19 @@ export const movimentosCaixa = pgTable("movimentos_caixa", {
   recebimentoId: integer("recebimento_id").references(() => pagamentosRecebimentos.id),
   movimentoEstornadoId: integer("movimento_estornado_id"),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
+  caixaSessaoId: integer("caixa_sessao_id").references(() => pdvCaixaSessoes.id),
+  vendaId: integer("venda_id").references(() => vendas.id),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-});
+}, (t) => [
+  index("movimentos_caixa_sessao_idx").on(t.caixaSessaoId),
+  index("movimentos_caixa_venda_idx").on(t.vendaId),
+]);
 
 export const pagamentosRecebimentos = pgTable("pagamentos_recebimentos", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
-  pedidoId: integer("pedido_id").notNull().references(() => pedidos.id),
+  pedidoId: integer("pedido_id").references(() => pedidos.id),
+  vendaId: integer("venda_id").references(() => vendas.id),
   valor: numeric("valor", { precision: 14, scale: 2, mode: "string" }).notNull(),
   formaPagamento: text("forma_pagamento").notNull(),
   status: text("status").notNull().default("INFORMADO"), // INFORMADO | CONFIRMADO | ESTORNADO | CANCELADO
@@ -708,6 +778,11 @@ export const pagamentosRecebimentos = pgTable("pagamentos_recebimentos", {
 }, (t) => [
   uniqueIndex("pagamentos_recebimentos_empresa_chave_idx").on(t.empresaId, t.chaveIdempotencia),
   index("pagamentos_recebimentos_pedido_idx").on(t.empresaId, t.pedidoId),
+  index("pagamentos_recebimentos_venda_idx").on(t.empresaId, t.vendaId),
+  check("pagamentos_recebimentos_vinculo_ck", sql`(
+    (${t.pedidoId} IS NOT NULL AND ${t.vendaId} IS NULL)
+    OR (${t.pedidoId} IS NULL AND ${t.vendaId} IS NOT NULL)
+  )`),
 ]);
 
 export const pagamentosRecebimentoAlocacoes = pgTable("pagamentos_recebimento_alocacoes", {
@@ -731,6 +806,7 @@ export const documentosFiscais = pgTable("documentos_fiscais", {
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
   tipo: text("tipo").notNull(), // nfe | nfce | nfse
   pedidoId: integer("pedido_id").references(() => pedidos.id),
+  vendaId: integer("venda_id").references(() => vendas.id),
   clienteId: integer("cliente_id").notNull().references(() => clientes.id),
   serie: text("serie"),
   numero: integer("numero"),

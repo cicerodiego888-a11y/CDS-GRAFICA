@@ -107,16 +107,33 @@ async function lerDadosSnapshot({
       ))
       .orderBy(asc(vendaItens.id));
 
+    const primeiro = rows[0];
+    if (!primeiro || primeiro.venda.pedidoId == null) {
+      return { linhas: [], pedidoAtual: null };
+    }
+    const pedidoId = primeiro.venda.pedidoId;
+
     const linhas = rows.map(({ venda, pedido, item }) => ({
-      ...venda,
+      id: venda.id,
+      empresaId: venda.empresaId,
+      numeroVenda: venda.numeroVenda,
+      pedidoId: venda.pedidoId as number,
+      clienteId: venda.clienteId,
+      statusVenda: venda.statusVenda,
+      pedidoNumeroSnapshot: venda.pedidoNumeroSnapshot,
+      pedidoOrigemSnapshot: venda.pedidoOrigemSnapshot,
+      pedidoStatusSnapshot: venda.pedidoStatusSnapshot,
       pedidoStatusAtual: pedido.status,
+      clienteNomeSnapshot: venda.clienteNomeSnapshot,
+      clienteDocumentoSnapshot: venda.clienteDocumentoSnapshot,
+      subtotalSnapshot: venda.subtotalSnapshot,
+      descontoSnapshot: venda.descontoSnapshot,
+      acrescimoSnapshot: venda.acrescimoSnapshot,
+      totalSnapshot: venda.totalSnapshot,
+      totalPagoSnapshot: venda.totalPagoSnapshot,
+      saldoPendenteSnapshot: venda.saldoPendenteSnapshot,
       item: item ? { ...item } : null,
     }));
-
-    const primeiro = rows[0];
-    if (!primeiro) {
-      return { linhas, pedidoAtual: null };
-    }
 
     const itensAtuais = await tx
       .select({
@@ -132,7 +149,7 @@ async function lerDadosSnapshot({
         acabamentos: pedidoItens.acabamentos,
       })
       .from(pedidoItens)
-      .where(eq(pedidoItens.pedidoId, primeiro.venda.pedidoId))
+      .where(eq(pedidoItens.pedidoId, pedidoId))
       .orderBy(asc(pedidoItens.id));
 
     return {
