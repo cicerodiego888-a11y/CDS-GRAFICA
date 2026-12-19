@@ -142,6 +142,8 @@ export function ProdutoGraficoForm({ item }: { item?: Item }) {
               <input name="codigoServico" defaultValue={i?.codigoServico ?? ""} placeholder="Ex.: 13.05" className={input} />
             </Field>
           )}
+          <Field rotulo="CST IBS/CBS"><input name="cstIbsCbs" inputMode="numeric" maxLength={3} defaultValue={i?.cstIbsCbs ?? ""} placeholder="3 dígitos, opcional" className={input} /></Field>
+          <Field rotulo="cClassTrib"><input name="cClassTrib" inputMode="numeric" maxLength={6} defaultValue={i?.cClassTrib ?? ""} placeholder="6 dígitos, opcional" className={input} /></Field>
           <Field rotulo="Observações" className="md:col-span-4">
             <textarea name="observacoes" rows={2} defaultValue={i?.observacoes ?? ""} className={input} />
           </Field>

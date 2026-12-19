@@ -5,6 +5,7 @@ import {
   type RepositorioItemCatalogo,
 } from "./catalogo-produtos.ts";
 import { montarClassificacaoFiscal } from "./classificacao-fiscal.ts";
+import { montarClassificacaoRtcCadastro } from "./classificacao-rtc-cadastro.ts";
 
 export const TIPOS_GRAFICOS = ["produto_grafico", "servico"] as const;
 export type TipoGrafico = (typeof TIPOS_GRAFICOS)[number];
@@ -44,6 +45,8 @@ export type DadosGraficoEntrada = {
   aliquotaIcms?: unknown;
   aliquotaPis?: unknown;
   aliquotaCofins?: unknown;
+  cstIbsCbs?: unknown;
+  cClassTrib?: unknown;
   codigoServico?: unknown;
   naturezaFiscal?: unknown;
   prazoPadraoDias?: unknown;
@@ -141,6 +144,7 @@ export function montarDadosProdutoGrafico(
   }
 
   const fiscal = montarClassificacaoFiscal(entrada);
+  const rtc = montarClassificacaoRtcCadastro(entrada);
   return {
     codigo,
     codigoBarras: null,
@@ -164,6 +168,8 @@ export function montarDadosProdutoGrafico(
     aliquotaIcms: naturezaFiscal === "mercadoria" ? fiscal.aliquotaIcms : null,
     aliquotaPis: naturezaFiscal === "mercadoria" ? fiscal.aliquotaPis : null,
     aliquotaCofins: naturezaFiscal === "mercadoria" ? fiscal.aliquotaCofins : null,
+    cstIbsCbs: rtc.cstIbsCbs,
+    cClassTrib: rtc.cClassTrib,
     codigoServico: familia === "servico" || naturezaFiscal === "servico"
       ? textoOpcional(entrada.codigoServico, 20)
       : null,

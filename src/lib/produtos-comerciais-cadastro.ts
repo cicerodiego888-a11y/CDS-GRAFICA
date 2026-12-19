@@ -4,6 +4,7 @@ import {
   type RepositorioItemCatalogo,
 } from "./catalogo-produtos.ts";
 import { montarClassificacaoFiscal } from "./classificacao-fiscal.ts";
+import { montarClassificacaoRtcCadastro } from "./classificacao-rtc-cadastro.ts";
 
 export type DadosProdutoComercialEntrada = {
   codigo?: unknown;
@@ -24,6 +25,8 @@ export type DadosProdutoComercialEntrada = {
   aliquotaIcms?: unknown;
   aliquotaPis?: unknown;
   aliquotaCofins?: unknown;
+  cstIbsCbs?: unknown;
+  cClassTrib?: unknown;
   naturezaFiscal?: unknown;
   observacoes?: unknown;
   ativo?: unknown;
@@ -100,6 +103,7 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
 
   // Finalidade comercial é explícita e independente de naturezaFiscal.
   const fiscal = montarClassificacaoFiscal(entrada);
+  const rtc = montarClassificacaoRtcCadastro(entrada);
   return {
     codigo,
     codigoBarras,
@@ -123,6 +127,8 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
     aliquotaIcms: fiscal.aliquotaIcms,
     aliquotaPis: fiscal.aliquotaPis,
     aliquotaCofins: fiscal.aliquotaCofins,
+    cstIbsCbs: rtc.cstIbsCbs,
+    cClassTrib: rtc.cClassTrib,
     codigoServico: null,
     naturezaFiscal,
     permiteOrcamento: false,

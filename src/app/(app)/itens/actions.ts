@@ -9,6 +9,7 @@ import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErro, num, str } from "@/lib/utils";
 import { lerValorMonetario, mensagemErroUnicidadeItem, salvarItemCatalogo } from "@/lib/catalogo-produtos";
 import { montarClassificacaoFiscal } from "@/lib/classificacao-fiscal";
+import { montarClassificacaoRtcCadastro } from "@/lib/classificacao-rtc-cadastro";
 
 export async function salvarItemAction(fd: FormData) {
   const valorId = str(fd.get("id"));
@@ -49,6 +50,10 @@ export async function salvarItemAction(fd: FormData) {
       aliquotaPis: fd.get("aliquotaPis"),
       aliquotaCofins: fd.get("aliquotaCofins"),
     });
+    const rtc = montarClassificacaoRtcCadastro({
+      cstIbsCbs: fd.get("cstIbsCbs"),
+      cClassTrib: fd.get("cClassTrib"),
+    });
     const dados = {
       codigo: str(fd.get("codigo")) ?? `ITEM-${Date.now().toString().slice(-6)}`,
       codigoBarras: str(fd.get("codigoBarras")),
@@ -72,6 +77,8 @@ export async function salvarItemAction(fd: FormData) {
       aliquotaIcms: naturezaFiscal === "mercadoria" ? fiscal.aliquotaIcms : null,
       aliquotaPis: naturezaFiscal === "mercadoria" ? fiscal.aliquotaPis : null,
       aliquotaCofins: naturezaFiscal === "mercadoria" ? fiscal.aliquotaCofins : null,
+      cstIbsCbs: rtc.cstIbsCbs,
+      cClassTrib: rtc.cClassTrib,
       codigoServico: str(fd.get("codigoServico")),
       naturezaFiscal,
       permiteOrcamento: fd.get("permiteOrcamento") === "on",

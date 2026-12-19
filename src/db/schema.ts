@@ -18,6 +18,7 @@ import { sql } from "drizzle-orm";
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 4, mode: "number" });
 const aliquota = (name: string) => numeric(name, { precision: 5, scale: 2, mode: "number" });
+const percentualRtc = (name: string) => numeric(name, { precision: 7, scale: 4, mode: "string" });
 
 // ---------------------------------------------------------------------------
 // Empresas e configurações
@@ -186,7 +187,10 @@ export const usuarios = pgTable("usuarios", {
   ativo: boolean("ativo").notNull().default(true),
   ultimoAcesso: timestamp("ultimo_acesso"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
-}, (t) => [uniqueIndex("usuarios_email_idx").on(t.email)]);
+}, (t) => [
+  uniqueIndex("usuarios_email_idx").on(t.email),
+  uniqueIndex("usuarios_id_empresa_uidx").on(t.id, t.empresaId),
+]);
 
 export const sessoes = pgTable("sessoes", {
   id: text("id").primaryKey(),
@@ -288,6 +292,8 @@ export const itens = pgTable("itens", {
   aliquotaIcms: aliquota("aliquota_icms"),
   aliquotaPis: aliquota("aliquota_pis"),
   aliquotaCofins: aliquota("aliquota_cofins"),
+  cstIbsCbs: text("cst_ibs_cbs"),
+  cClassTrib: text("c_class_trib"),
   codigoServico: text("codigo_servico"), // LC 116 para NFS-e
   naturezaFiscal: text("natureza_fiscal").notNull().default("mercadoria"), // mercadoria -> NF-e | servico -> NFS-e
   permiteOrcamento: boolean("permite_orcamento").notNull().default(true),
@@ -329,6 +335,99 @@ export const fornecedores = pgTable("fornecedores", {
   ativo: boolean("ativo").notNull().default(true),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
+
+// Parâmetros tributários IBS/CBS por empresa e vigência.
+// Percentuais numeric(7,4), nulos e sem default. Não usa o helper legado aliquota().
+// A proteção de imutabilidade por trigger fica na migration 0021, porque o Drizzle não modela trigger.
+export const parametrosTributariosRtc = pgTable("parametros_tributarios_rtc", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  codigoVersao: text("codigo_versao").notNull(),
+  vigenciaInicio: date("vigencia_inicio").notNull(),
+  vigenciaFim: date("vigencia_fim"),
+  aliquotaIbsUf: percentualRtc("aliquota_ibs_uf"),
+  aliquotaIbsMun: percentualRtc("aliquota_ibs_mun"),
+  aliquotaCbs: percentualRtc("aliquota_cbs"),
+  reducaoBasePercentual: percentualRtc("reducao_base_percentual"),
+  fonteInformacao: text("fonte_informacao"),
+  informadoPor: integer("informado_por").notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  substituiId: integer("substitui_id"),
+  status: text("status").notNull(),
+  ativadoPor: integer("ativado_por"),
+  ativadoEm: timestamp("ativado_em"),
+  encerradoPor: integer("encerrado_por"),
+  encerradoEm: timestamp("encerrado_em"),
+}, (t) => [
+  uniqueIndex("parametros_tributarios_rtc_empresa_codigo_uidx").on(t.empresaId, t.codigoVersao),
+  uniqueIndex("parametros_tributarios_rtc_id_empresa_uidx").on(t.id, t.empresaId),
+  index("parametros_tributarios_rtc_empresa_idx").on(t.empresaId),
+  foreignKey({
+    name: "parametros_tributarios_rtc_informado_por_empresa_fk",
+    columns: [t.informadoPor, t.empresaId],
+    foreignColumns: [usuarios.id, usuarios.empresaId],
+  }),
+  foreignKey({
+    name: "parametros_tributarios_rtc_substitui_empresa_fk",
+    columns: [t.substituiId, t.empresaId],
+    foreignColumns: [t.id, t.empresaId],
+  }),
+  foreignKey({
+    name: "parametros_tributarios_rtc_ativado_por_empresa_fk",
+    columns: [t.ativadoPor, t.empresaId],
+    foreignColumns: [usuarios.id, usuarios.empresaId],
+  }),
+  foreignKey({
+    name: "parametros_tributarios_rtc_encerrado_por_empresa_fk",
+    columns: [t.encerradoPor, t.empresaId],
+    foreignColumns: [usuarios.id, usuarios.empresaId],
+  }),
+  check("parametros_tributarios_rtc_status_ck", sql`${t.status} IN ('rascunho', 'ativo', 'encerrado')`),
+  check(
+    "parametros_tributarios_rtc_codigo_ck",
+    sql`${t.codigoVersao} ~ '^[A-Za-z0-9._:-]{1,80}$'`,
+  ),
+  check(
+    "parametros_tributarios_rtc_vigencia_ck",
+    sql`${t.vigenciaFim} IS NULL OR ${t.vigenciaFim} >= ${t.vigenciaInicio}`,
+  ),
+  check(
+    "parametros_tributarios_rtc_substitui_ck",
+    sql`${t.substituiId} IS NULL OR ${t.substituiId} <> ${t.id}`,
+  ),
+  check(
+    "parametros_tributarios_rtc_aliquota_ibs_uf_ck",
+    sql`${t.aliquotaIbsUf} IS NULL OR (${t.aliquotaIbsUf} >= 0 AND ${t.aliquotaIbsUf} <= 100)`,
+  ),
+  check(
+    "parametros_tributarios_rtc_aliquota_ibs_mun_ck",
+    sql`${t.aliquotaIbsMun} IS NULL OR (${t.aliquotaIbsMun} >= 0 AND ${t.aliquotaIbsMun} <= 100)`,
+  ),
+  check(
+    "parametros_tributarios_rtc_aliquota_cbs_ck",
+    sql`${t.aliquotaCbs} IS NULL OR (${t.aliquotaCbs} >= 0 AND ${t.aliquotaCbs} <= 100)`,
+  ),
+  check(
+    "parametros_tributarios_rtc_reducao_ck",
+    sql`${t.reducaoBasePercentual} IS NULL OR (${t.reducaoBasePercentual} >= 0 AND ${t.reducaoBasePercentual} <= 100)`,
+  ),
+  check(
+    "parametros_tributarios_rtc_estado_ck",
+    sql`(
+      (${t.status} = 'rascunho'
+        AND ${t.ativadoPor} IS NULL AND ${t.ativadoEm} IS NULL
+        AND ${t.encerradoPor} IS NULL AND ${t.encerradoEm} IS NULL)
+      OR (${t.status} = 'ativo'
+        AND ${t.vigenciaFim} IS NULL
+        AND ${t.ativadoPor} IS NOT NULL AND ${t.ativadoEm} IS NOT NULL
+        AND ${t.encerradoPor} IS NULL AND ${t.encerradoEm} IS NULL)
+      OR (${t.status} = 'encerrado'
+        AND ${t.vigenciaFim} IS NOT NULL
+        AND ${t.ativadoPor} IS NOT NULL AND ${t.ativadoEm} IS NOT NULL
+        AND ${t.encerradoPor} IS NOT NULL AND ${t.encerradoEm} IS NOT NULL)
+    )`,
+  ),
+]);
 
 export const materiais = pgTable("materiais", {
   id: serial("id").primaryKey(),

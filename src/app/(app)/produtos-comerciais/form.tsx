@@ -74,6 +74,8 @@ export function ProdutoComercialForm({ item }: { item?: Item }) {
           <Field rotulo="Alíquota ICMS (%)"><input name="aliquotaIcms" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaIcms ?? ""} className={input} /></Field>
           <Field rotulo="Alíquota PIS (%)"><input name="aliquotaPis" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaPis ?? ""} className={input} /></Field>
           <Field rotulo="Alíquota COFINS (%)"><input name="aliquotaCofins" type="number" min="0" max="100" step="0.01" defaultValue={i?.aliquotaCofins ?? ""} className={input} /></Field>
+          <Field rotulo="CST IBS/CBS"><input name="cstIbsCbs" inputMode="numeric" maxLength={3} defaultValue={i?.cstIbsCbs ?? ""} placeholder="3 dígitos, opcional" className={input} /></Field>
+          <Field rotulo="cClassTrib"><input name="cClassTrib" inputMode="numeric" maxLength={6} defaultValue={i?.cClassTrib ?? ""} placeholder="6 dígitos, opcional" className={input} /></Field>
           <Field rotulo="Observações" className="md:col-span-4">
             <textarea name="observacoes" rows={2} defaultValue={i?.observacoes ?? ""} className={input} />
           </Field>
