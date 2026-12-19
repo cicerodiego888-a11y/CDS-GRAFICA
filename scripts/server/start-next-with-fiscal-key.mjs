@@ -10,20 +10,37 @@ import { redactSecrets } from "./lib/redact.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const modo = process.argv.includes("--start") ? "start" : "dev";
 
-function envLocalContemChaveFiscal() {
-  const envPath = path.join(root, ".env.local");
+function resolveServerEnvFile() {
+  const configured = process.env.CDS_SERVER_ENV_FILE?.trim();
+  if (configured) {
+    return path.isAbsolute(configured) ? configured : path.resolve(root, configured);
+  }
+  return path.join(root, ".env.local");
+}
+
+function envFileContemChaveFiscal(envPath) {
   if (!existsSync(envPath)) return false;
   return readFileSync(envPath, "utf8")
     .split(/\r?\n/)
     .some((line) => /^\s*CDS_FISCAL_ENCRYPTION_KEY\s*=/.test(line));
 }
 
-if (envLocalContemChaveFiscal()) {
+const serverEnvFile = resolveServerEnvFile();
+
+if (envFileContemChaveFiscal(serverEnvFile)) {
+  console.error(
+    `[cds-fiscal-key] ${path.basename(serverEnvFile)} contém CDS_FISCAL_ENCRYPTION_KEY. A chave não pode residir nesse arquivo.`,
+  );
+  process.exit(1);
+}
+
+// Isolamento: com CDS_SERVER_ENV_FILE não carregar .env.local.
+if (!process.env.CDS_SERVER_ENV_FILE?.trim() && envFileContemChaveFiscal(path.join(root, ".env.local"))) {
   console.error("[cds-fiscal-key] .env.local contém CDS_FISCAL_ENCRYPTION_KEY. A chave não pode residir nesse arquivo.");
   process.exit(1);
 }
 
-loadEnv({ path: path.join(root, ".env.local"), quiet: true });
+loadEnv({ path: serverEnvFile, quiet: true });
 
 const childEnv = { ...process.env };
 delete childEnv.CDS_FISCAL_ENCRYPTION_KEY;
@@ -60,6 +77,45 @@ const child = spawn(process.execPath, args, {
   stdio: "inherit",
   windowsHide: true,
 });
+
+let shuttingDown = false;
+
+function stopChild(signal) {
+  if (!child.pid || child.killed) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(child.pid), "/t"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    return;
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    /* ignore */
+  }
+}
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopChild(signal);
+  setTimeout(() => {
+    if (child.pid && !child.killed) {
+      if (process.platform === "win32") {
+        spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
+          stdio: "ignore",
+          windowsHide: true,
+        });
+      } else {
+        try { child.kill("SIGKILL"); } catch { /* ignore */ }
+      }
+    }
+  }, 6_000).unref?.();
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
 
 child.on("exit", (code, signal) => {
   if (signal) {

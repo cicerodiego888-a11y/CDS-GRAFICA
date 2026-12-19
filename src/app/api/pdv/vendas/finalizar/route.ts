@@ -45,6 +45,7 @@ export async function POST(request: Request) {
         idempotencyKey: body.idempotencyKey,
         itens: body.itens,
         pagamentos: body.pagamentos,
+        // f12Ativo do body é deliberadamente ignorado — o juiz é a sessão de caixa.
       },
     );
     return jsonResponse({ dados: resultado, idempotente }, idempotente ? 200 : 201);

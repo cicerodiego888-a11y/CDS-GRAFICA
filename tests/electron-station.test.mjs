@@ -99,14 +99,16 @@ test("estação: disponibilidade distingue rede de health degradado", async () =
 
 test("estação: modo estação não permite spawn e não faz fallback silencioso", () => {
   const configSource = read("electron/config.ts");
-  assert.match(configSource, /mode === "dev" && env\.CDS_ELECTRON_SPAWN_NEXT === "1"/);
+  assert.match(configSource, /spawnsLocalBackend\(mode\) && env\.CDS_ELECTRON_SPAWN_NEXT === "1"/);
   assert.match(configSource, /!packaged/);
   assert.match(configSource, /"station"/);
+  assert.match(configSource, /"desktop"/);
 
   const main = read("electron/main.ts");
   assert.match(main, /sem fallback silencioso/i);
   assert.match(main, /showOfflinePage/);
   assert.match(main, /reachable_degraded/);
+  assert.match(main, /spawnNextWithFiscalKey/);
   assert.doesNotMatch(main, /DATABASE_URL/);
   assert.doesNotMatch(main, /from ["']pg["']/);
 

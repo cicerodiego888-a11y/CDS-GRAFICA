@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
-const pagina = "src/app/(app)/pdv/page.tsx";
+const pagina = "src/app/(pdv)/pdv/page.tsx";
 const ui = "src/components/pdv-operacao.tsx";
 const menu = "src/components/sidebar.tsx";
 
@@ -43,10 +43,9 @@ test("UI consulta terminais, caixa, produtos e recalcula carrinho no servidor", 
   );
 });
 
-test("UI não abre/fecha caixa nem persiste venda", async () => {
+test("UI não abre/fecha caixa e não usa localStorage", async () => {
   const codigo = await readFile(new URL(`../${ui}`, import.meta.url), "utf8");
   assert.equal(codigo.includes('method: "POST"') && codigo.includes("/api/pdv/caixa/sessoes\""), false);
   assert.ok(codigo.includes("/api/pdv/carrinho/calcular"));
-  assert.equal(codigo.includes("finalizarVenda"), false);
   assert.equal(codigo.includes("localStorage"), false);
 });

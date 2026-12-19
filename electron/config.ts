@@ -10,7 +10,7 @@ import {
 } from "./station-config";
 import { DEFAULT_SERVER_ORIGIN } from "./url";
 
-export type ElectronShellMode = "dev" | "station";
+export type ElectronShellMode = "dev" | "desktop" | "station";
 
 export type ElectronConfigIssue = {
   kind: "missing" | "invalid";
@@ -34,11 +34,14 @@ export type ElectronShellConfig = {
   readinessPath: string;
   /** Timeout de uma verificação de health (ms). */
   probeTimeoutMs: number;
-  /** Tempo máximo aguardando Next em modo dev com spawn (ms). */
+  /** Tempo máximo aguardando Next em modo desktop/dev com spawn (ms). */
   readinessTimeoutMs: number;
-  /** Intervalo entre tentativas de readiness em modo dev (ms). */
+  /** Intervalo entre tentativas de readiness em modo desktop/dev (ms). */
   readinessPollMs: number;
-  /** Se o shell pode iniciar `next dev`. Sempre false em modo estação / empacotado. */
+  /**
+   * Se o shell pode iniciar o Next local via inicializador fiscal.
+   * Sempre false em modo estação / empacotado.
+   */
   allowSpawnNext: boolean;
   /** true quando rodando a partir do instalador/pacote Windows. */
   packaged: boolean;
@@ -57,9 +60,14 @@ function resolveMode(packaged: boolean, env: NodeJS.ProcessEnv): ElectronShellMo
   if (packaged) return "station";
   const explicit = env.CDS_ELECTRON_MODE?.trim().toLowerCase();
   if (explicit === "station") return "station";
+  if (explicit === "desktop") return "desktop";
   if (explicit === "dev") return "dev";
-  // Inferência segura: spawn só em fluxo de desenvolvimento explícito.
-  return env.CDS_ELECTRON_SPAWN_NEXT === "1" ? "dev" : "station";
+  // Inferência: spawn explícito → desktop local (comando oficial cds:start / electron:dev).
+  return env.CDS_ELECTRON_SPAWN_NEXT === "1" ? "desktop" : "station";
+}
+
+function spawnsLocalBackend(mode: ElectronShellMode): boolean {
+  return mode === "desktop" || mode === "dev";
 }
 
 export function loadElectronConfig(options: LoadElectronConfigOptions = {}): ElectronShellConfig {
@@ -78,7 +86,9 @@ export function loadElectronConfig(options: LoadElectronConfigOptions = {}): Ele
     userDataDir: options.userDataDir ?? null,
     fallback: DEFAULT_SERVER_ORIGIN,
   });
-  const allowSpawnNext = !packaged && mode === "dev" && env.CDS_ELECTRON_SPAWN_NEXT === "1";
+  const allowSpawnNext =
+    !packaged && spawnsLocalBackend(mode) && env.CDS_ELECTRON_SPAWN_NEXT === "1";
+  const localSpawnTimeouts = spawnsLocalBackend(mode);
 
   if (!resolved.ok) {
     return {
@@ -91,7 +101,7 @@ export function loadElectronConfig(options: LoadElectronConfigOptions = {}): Ele
       nextDevOrigin: null,
       readinessPath: "/api/health",
       probeTimeoutMs: 5_000,
-      readinessTimeoutMs: mode === "dev" ? 120_000 : 8_000,
+      readinessTimeoutMs: localSpawnTimeouts ? 120_000 : 8_000,
       readinessPollMs: 500,
       allowSpawnNext: false,
       packaged,
@@ -110,7 +120,7 @@ export function loadElectronConfig(options: LoadElectronConfigOptions = {}): Ele
     nextDevOrigin: resolved.origin,
     readinessPath: "/api/health",
     probeTimeoutMs: 5_000,
-    readinessTimeoutMs: mode === "dev" ? 120_000 : 8_000,
+    readinessTimeoutMs: localSpawnTimeouts ? 120_000 : 8_000,
     readinessPollMs: 500,
     allowSpawnNext,
     packaged,

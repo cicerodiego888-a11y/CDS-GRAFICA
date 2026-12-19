@@ -1,7 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Badge, Card, Field, btn, input } from "@/components/ui";
+import {
+  ConfirmacaoVendaPdv,
+  ModalPagamentoPdv,
+  pagamentosParaEnvio,
+  type LinhaPagamentoUi,
+  type VendaConfirmadaUi,
+} from "@/components/pdv-pagamento";
+import {
+  PDV_FINALIZACAO_STORAGE,
+  mensagemErroFinalizacaoPdv,
+  montarPayloadFinalizacaoPdv,
+  normalizarValorMonetarioUi,
+  novaChaveIdempotenciaPdv,
+  type PayloadFinalizacaoPdv,
+  type TentativaFinalizacaoPdv,
+} from "@/lib/pdv-ui-finalizacao";
+import {
+  bloqueioFinalizacaoPorF12,
+  estadoF12Confirmado,
+  type EstadoF12Ui,
+} from "@/lib/pdv-f12-ui";
 
 type Terminal = {
   id: number;
@@ -72,7 +94,15 @@ async function lerJson(resposta: Response) {
   return (await resposta.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
-export function PdvOperacao() {
+export function PdvOperacao({
+  operador,
+  podeVender,
+  podeAlterarF12 = false,
+}: {
+  operador: { id: number; nome: string };
+  podeVender: boolean;
+  podeAlterarF12?: boolean;
+}) {
   const [terminais, setTerminais] = useState<Terminal[]>([]);
   const [terminalId, setTerminalId] = useState<number | "">("");
   const [carregandoTerminais, setCarregandoTerminais] = useState(true);
@@ -82,6 +112,9 @@ export function PdvOperacao() {
   const [caixaCarregando, setCaixaCarregando] = useState(false);
   const [caixaMensagem, setCaixaMensagem] = useState(""); // situação operacional (fechado), não erro de sistema
   const [erroCaixa, setErroCaixa] = useState("");
+  const [f12Estado, setF12Estado] = useState<EstadoF12Ui | null>(null);
+  const [f12Disponivel, setF12Disponivel] = useState<"sem_caixa" | "carregando" | "ok" | "indisponivel">("sem_caixa");
+  const [f12Alterando, setF12Alterando] = useState(false);
 
   const [busca, setBusca] = useState("");
   const [buscaAtiva, setBuscaAtiva] = useState("");
@@ -97,8 +130,23 @@ export function PdvOperacao() {
   const [calculoPendente, setCalculoPendente] = useState(false);
   const [erroCarrinho, setErroCarrinho] = useState("");
   const calcSeq = useRef(0);
+  const enviandoRef = useRef(false);
+
+  const [modalPagamento, setModalPagamento] = useState(false);
+  const [pagamentosUi, setPagamentosUi] = useState<LinhaPagamentoUi[]>([
+    { formaPagamento: "Dinheiro", valor: "", valorEntregue: "" },
+  ]);
+  const [chaveVenda, setChaveVenda] = useState("");
+  const [payloadPendente, setPayloadPendente] = useState<PayloadFinalizacaoPdv | null>(null);
+  const [totalPendente, setTotalPendente] = useState("");
+  const [enviandoVenda, setEnviandoVenda] = useState(false);
+  const [erroVenda, setErroVenda] = useState("");
+  const [resultadoDesconhecido, setResultadoDesconhecido] = useState(false);
+  const [vendaConfirmada, setVendaConfirmada] = useState<VendaConfirmadaUi | null>(null);
+  const [confirmadoEm, setConfirmadoEm] = useState("");
 
   const limite = 20;
+  const carrinhoTravado = modalPagamento || enviandoVenda || resultadoDesconhecido || Boolean(vendaConfirmada);
 
   useEffect(() => {
     let cancelado = false;
@@ -133,6 +181,8 @@ export function PdvOperacao() {
     setErroCaixa("");
     setCaixaMensagem("");
     setCaixa(null);
+    setF12Estado(null);
+    setF12Disponivel("sem_caixa");
     try {
       const resposta = await fetch(`/api/pdv/caixa/sessoes/aberta?terminalId=${id}`, { cache: "no-store" });
       const corpo = await lerJson(resposta);
@@ -152,15 +202,93 @@ export function PdvOperacao() {
     }
   }, []);
 
+  const consultarF12 = useCallback(async (caixaSessaoId: number, silencioso = false) => {
+    if (!silencioso) setF12Disponivel("carregando");
+    try {
+      const resposta = await fetch(`/api/pdv/f12/estado?caixaSessaoId=${caixaSessaoId}`, { cache: "no-store" });
+      const corpo = await lerJson(resposta);
+      if (!resposta.ok || !estadoF12Confirmado(corpo)) {
+        setF12Estado(null);
+        setF12Disponivel("indisponivel");
+        return;
+      }
+      setF12Estado(corpo);
+      setF12Disponivel("ok");
+    } catch {
+      setF12Estado(null);
+      setF12Disponivel("indisponivel");
+    }
+  }, []);
+
   useEffect(() => {
     if (terminalId === "") {
       setCaixa(null);
       setCaixaMensagem("");
       setErroCaixa("");
+      setF12Estado(null);
+      setF12Disponivel("sem_caixa");
       return;
     }
     void carregarCaixa(terminalId);
   }, [terminalId, carregarCaixa]);
+
+  useEffect(() => {
+    if (!caixa?.id) {
+      setF12Estado(null);
+      setF12Disponivel(caixaCarregando ? "carregando" : "sem_caixa");
+      return;
+    }
+    void consultarF12(caixa.id);
+  }, [caixa?.id, caixaCarregando, consultarF12]);
+
+  useEffect(() => {
+    if (!caixa?.id) return;
+    const recarregar = () => {
+      void consultarF12(caixa.id, true);
+    };
+    const timer = window.setInterval(recarregar, 4000);
+    window.addEventListener("focus", recarregar);
+    document.addEventListener("visibilitychange", recarregar);
+    const offIpc = window.cdsDesktop?.onF12Alterado?.((payload) => {
+      if (!payload || payload.caixaSessaoId === caixa.id) recarregar();
+    });
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", recarregar);
+      document.removeEventListener("visibilitychange", recarregar);
+      offIpc?.();
+    };
+  }, [caixa?.id, consultarF12]);
+
+  async function alternarF12Pdv() {
+    if (!podeAlterarF12 || !caixa?.id || f12Disponivel !== "ok" || !f12Estado || f12Alterando) return;
+    setF12Alterando(true);
+    try {
+      const resposta = await fetch("/api/pdv/f12/estado", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ caixaSessaoId: caixa.id, ativo: !f12Estado.f12Ativo }),
+      });
+      const corpo = await lerJson(resposta);
+      if (!resposta.ok || !estadoF12Confirmado(corpo)) {
+        setF12Estado(null);
+        setF12Disponivel("indisponivel");
+        return;
+      }
+      setF12Estado(corpo);
+      setF12Disponivel("ok");
+      try {
+        await window.cdsDesktop?.notificarF12Alterado?.(corpo.caixaSessaoId);
+      } catch {
+        /* IPC opcional */
+      }
+    } catch {
+      setF12Estado(null);
+      setF12Disponivel("indisponivel");
+    } finally {
+      setF12Alterando(false);
+    }
+  }
 
   const carregarProdutos = useCallback(async (paginaAtual: number, q: string) => {
     setCarregandoProdutos(true);
@@ -260,6 +388,7 @@ export function PdvOperacao() {
   const totaisConfiaveis = Boolean(resultado) && !calculoPendente && !erroCarrinho;
 
   function atualizarLinhas(mutator: (atual: LinhaCarrinhoLocal[]) => LinhaCarrinhoLocal[]) {
+    if (carrinhoTravado) return;
     setLinhas((atual) => {
       const proximo = mutator(atual);
       void recalcular(proximo);
@@ -268,6 +397,7 @@ export function PdvOperacao() {
   }
 
   function adicionarProduto(produto: ProdutoPdv) {
+    if (carrinhoTravado) return;
     setRefsProdutos((atual) => ({ ...atual, [produto.id]: produto }));
     atualizarLinhas((atual) => {
       const idx = atual.findIndex((l) => l.produtoId === produto.id);
@@ -304,9 +434,217 @@ export function PdvOperacao() {
   );
 
   const caixaAberto = caixa?.status === "aberta";
+  const bloqueioF12 = bloqueioFinalizacaoPorF12(f12Disponivel === "ok" ? f12Estado : null);
+  const modoF12PermiteVenda = bloqueioF12.ok;
+
+  useEffect(() => {
+    const aoPressionar = (evento: KeyboardEvent) => {
+      if (evento.key !== "F12") return;
+      evento.preventDefault();
+      void alternarF12Pdv();
+    };
+    window.addEventListener("keydown", aoPressionar);
+    return () => window.removeEventListener("keydown", aoPressionar);
+  }, [podeAlterarF12, caixa?.id, f12Disponivel, f12Estado, f12Alterando]);
+
+  function persistirTentativa(tentativa: TentativaFinalizacaoPdv | null) {
+    if (typeof window === "undefined") return;
+    if (!tentativa) {
+      window.sessionStorage.removeItem(PDV_FINALIZACAO_STORAGE);
+      return;
+    }
+    window.sessionStorage.setItem(PDV_FINALIZACAO_STORAGE, JSON.stringify(tentativa));
+  }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const bruto = window.sessionStorage.getItem(PDV_FINALIZACAO_STORAGE);
+    if (!bruto) return;
+    try {
+      const salva = JSON.parse(bruto) as TentativaFinalizacaoPdv;
+      if (!salva?.chave || !salva.payload) return;
+      setChaveVenda(salva.chave);
+      setPayloadPendente(salva.payload);
+      setTotalPendente(salva.totalServidor || "");
+      setPagamentosUi(
+        salva.payload.pagamentos.map((p) => ({
+          formaPagamento: p.formaPagamento,
+          valor: p.valor,
+          valorEntregue: p.valorEntregue ?? "",
+        })),
+      );
+      setResultadoDesconhecido(true);
+      setModalPagamento(true);
+      setErroVenda("Há uma finalização sem resultado confirmado. Reconcilie a mesma solicitação.");
+    } catch {
+      window.sessionStorage.removeItem(PDV_FINALIZACAO_STORAGE);
+    }
+  }, []);
+
+  function abrirPagamento() {
+    if (!podeVender || !caixaAberto || !caixa || terminalId === "" || !totaisConfiaveis || !resultado) return;
+    if (!modoF12PermiteVenda) {
+      setErroVenda(mensagemErroFinalizacaoPdv(bloqueioF12.ok ? "" : bloqueioF12.codigo, ""));
+      return;
+    }
+    if (resultadoDesconhecido && payloadPendente) {
+      setModalPagamento(true);
+      return;
+    }
+    const chave = chaveVenda || novaChaveIdempotenciaPdv();
+    setChaveVenda(chave);
+    setPagamentosUi([{ formaPagamento: "Dinheiro", valor: resultado.total, valorEntregue: "" }]);
+    setErroVenda("");
+    setModalPagamento(true);
+  }
+
+  function montarPayloadAtual(): PayloadFinalizacaoPdv | { erro: string } {
+    if (payloadPendente && resultadoDesconhecido) return payloadPendente;
+    if (terminalId === "" || !caixa) return { erro: "Selecione o terminal e o caixa aberto." };
+    const pagos = pagamentosParaEnvio(pagamentosUi);
+    if ("erro" in pagos) return pagos;
+    const pagamentos = [];
+    for (const p of pagos) {
+      const valor = normalizarValorMonetarioUi(p.valor);
+      if (!valor) return { erro: "Valor de pagamento inválido." };
+      const linha = { formaPagamento: p.formaPagamento, valor, valorEntregue: p.valorEntregue };
+      if (p.valorEntregue) {
+        const entregue = normalizarValorMonetarioUi(p.valorEntregue);
+        if (!entregue) return { erro: "Valor recebido em dinheiro inválido." };
+        linha.valorEntregue = entregue;
+      }
+      pagamentos.push(linha);
+    }
+    const chave = chaveVenda || novaChaveIdempotenciaPdv();
+    if (!chaveVenda) setChaveVenda(chave);
+    return montarPayloadFinalizacaoPdv({
+      terminalId,
+      caixaSessaoId: caixa.id,
+      idempotencyKey: chave,
+      itens: linhas.map((l) => ({ produtoId: l.produtoId, quantidade: l.quantidade })),
+      pagamentos,
+    });
+  }
+
+  async function enviarFinalizacao(payload: PayloadFinalizacaoPdv) {
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
+    setEnviandoVenda(true);
+    setErroVenda("");
+    persistirTentativa({
+      chave: payload.idempotencyKey,
+      payload,
+      totalServidor: resultado?.total ?? totalPendente,
+      estado: "enviando",
+    });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    try {
+      const resposta = await fetch("/api/pdv/vendas/finalizar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const corpo = await lerJson(resposta);
+      if ((resposta.status === 201 || resposta.status === 200) && corpo.dados && typeof corpo.dados === "object") {
+        const dados = corpo.dados as VendaConfirmadaUi;
+        setVendaConfirmada(dados);
+        setConfirmadoEm(new Date().toLocaleString("pt-BR"));
+        setLinhas([]);
+        setResultado(null);
+        setModalPagamento(false);
+        setResultadoDesconhecido(false);
+        setPayloadPendente(null);
+        setChaveVenda("");
+        persistirTentativa(null);
+        return;
+      }
+      if (!resposta.ok) {
+        const codigo = typeof corpo.codigo === "string" ? corpo.codigo : "";
+        if (codigo === "IDEMPOTENCY_CONFLITO") {
+          setResultadoDesconhecido(true);
+          setPayloadPendente(payload);
+          persistirTentativa({
+            chave: payload.idempotencyKey,
+            payload,
+            totalServidor: resultado?.total ?? totalPendente,
+            estado: "desconhecido",
+          });
+          setErroVenda(mensagemErroFinalizacaoPdv(codigo, corpo.erro));
+          return;
+        }
+        persistirTentativa(null);
+        setPayloadPendente(null);
+        setResultadoDesconhecido(false);
+        setChaveVenda(novaChaveIdempotenciaPdv());
+        setErroVenda(mensagemErroFinalizacaoPdv(codigo, corpo.erro));
+        return;
+      }
+      setResultadoDesconhecido(true);
+      setPayloadPendente(payload);
+      persistirTentativa({
+        chave: payload.idempotencyKey,
+        payload,
+        totalServidor: resultado?.total ?? totalPendente,
+        estado: "desconhecido",
+      });
+      setErroVenda("Resposta incompleta do servidor. Repita a mesma solicitação.");
+    } catch {
+      setResultadoDesconhecido(true);
+      setPayloadPendente(payload);
+      persistirTentativa({
+        chave: payload.idempotencyKey,
+        payload,
+        totalServidor: resultado?.total ?? totalPendente,
+        estado: "desconhecido",
+      });
+      setErroVenda("Falha de comunicação ou tempo esgotado. Resultado desconhecido — repita a mesma solicitação.");
+    } finally {
+      window.clearTimeout(timer);
+      enviandoRef.current = false;
+      setEnviandoVenda(false);
+    }
+  }
+
+  function confirmarPagamento() {
+    if (!modoF12PermiteVenda) {
+      setErroVenda(mensagemErroFinalizacaoPdv(bloqueioF12.ok ? "" : bloqueioF12.codigo, ""));
+      return;
+    }
+    const payload = montarPayloadAtual();
+    if ("erro" in payload) {
+      setErroVenda(payload.erro);
+      return;
+    }
+    setPayloadPendente(payload);
+    if (resultado?.total) setTotalPendente(resultado.total);
+    void enviarFinalizacao(payload);
+  }
+
+  function repetirFinalizacao() {
+    if (!payloadPendente) return;
+    void enviarFinalizacao(payloadPendente);
+  }
+
+  function encerrarConfirmacao() {
+    setVendaConfirmada(null);
+    setConfirmadoEm("");
+    setPagamentosUi([{ formaPagamento: "Dinheiro", valor: "", valorEntregue: "" }]);
+    setErroVenda("");
+  }
 
   return (
     <div className="space-y-4">
+      {resultadoDesconhecido && !modalPagamento && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Há uma finalização com resultado desconhecido.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => setModalPagamento(true)}>
+            Reconciliar a mesma solicitação
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card titulo="Terminal" className="lg:col-span-1">
           {carregandoTerminais ? (
@@ -322,6 +660,7 @@ export function PdvOperacao() {
               <select
                 className={input}
                 value={terminalId === "" ? "" : String(terminalId)}
+                disabled={carrinhoTravado}
                 onChange={(e) => setTerminalId(e.target.value ? Number(e.target.value) : "")}
               >
                 <option value="">Selecione…</option>
@@ -352,9 +691,33 @@ export function PdvOperacao() {
                 Abertura {formatarMoedaApi(String(caixa.saldoAbertura))} ·{" "}
                 {new Date(caixa.abertoEm).toLocaleString("pt-BR")}
               </span>
+              {f12Disponivel === "ok" && f12Estado ? (
+                <Badge cor={f12Estado.f12Ativo ? "bg-blue-100 text-blue-800" : "bg-slate-100 text-slate-700"}>
+                  {f12Estado.f12Ativo ? "F12 Fiscal" : "F12 Gerencial"}
+                </Badge>
+              ) : (
+                <Badge cor="bg-amber-100 text-amber-900">
+                  {f12Disponivel === "carregando" ? "F12 consultando…" : "F12 indisponível"}
+                </Badge>
+              )}
+              <button
+                type="button"
+                className={btn.small}
+                disabled={!podeAlterarF12 || f12Disponivel !== "ok" || f12Alterando}
+                title={podeAlterarF12 ? "Alternar F12 desta sessão (F12)" : "Alteração do F12 exige caixa.abrir"}
+                onClick={() => void alternarF12Pdv()}
+              >
+                Alternar F12
+              </button>
               <button type="button" className={btn.small} onClick={() => void carregarCaixa(terminalSelecionado.id)}>
                 Atualizar
               </button>
+              <Link
+                href={`/pdv/fechamento?terminalId=${caixa.terminal.id}&caixaSessaoId=${caixa.id}`}
+                className={btn.small}
+              >
+                Fechamento de caixa
+              </Link>
             </div>
           ) : (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -427,7 +790,7 @@ export function PdvOperacao() {
                           <button
                             type="button"
                             className={btn.smallPrimary}
-                            disabled={!caixaAberto}
+                            disabled={!caixaAberto || carrinhoTravado}
                             title={!caixaAberto ? "Abra o caixa do terminal para montar o carrinho" : "Adicionar"}
                             onClick={() => adicionarProduto(p)}
                           >
@@ -509,7 +872,12 @@ export function PdvOperacao() {
                           <Badge cor={origem.cor}>{origem.nome}</Badge>
                         </div>
                       </div>
-                      <button type="button" className={btn.small} onClick={() => removerItem(linha.produtoId)}>
+                      <button
+                        type="button"
+                        className={btn.small}
+                        disabled={carrinhoTravado}
+                        onClick={() => removerItem(linha.produtoId)}
+                      >
                         Remover
                       </button>
                     </div>
@@ -518,6 +886,7 @@ export function PdvOperacao() {
                         <input
                           className={input}
                           value={linha.quantidade}
+                          disabled={carrinhoTravado}
                           onChange={(e) => alterarQuantidade(linha.produtoId, e.target.value)}
                         />
                       </Field>
@@ -551,17 +920,76 @@ export function PdvOperacao() {
                       : "Aguardando cálculo autorizado pelo servidor."}
                 </div>
               ) : (
-                <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-                  <span className="text-sm font-semibold uppercase tracking-wide text-slate-500">Total</span>
-                  <span className="text-2xl font-bold tabular-nums text-slate-900">
-                    {formatarMoedaApi(resultado!.total)}
-                  </span>
-                </div>
+                <>
+                  <div className="flex items-center justify-between border-t border-slate-200 pt-3">
+                    <span className="text-sm font-semibold uppercase tracking-wide text-slate-500">Total</span>
+                    <span className="text-2xl font-bold tabular-nums text-slate-900">
+                      {formatarMoedaApi(resultado!.total)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${btn.success} w-full`}
+                    disabled={!podeVender || !caixaAberto || !totaisConfiaveis || enviandoVenda || !modoF12PermiteVenda}
+                    onClick={abrirPagamento}
+                  >
+                    Finalizar venda
+                  </button>
+                  {!podeVender && (
+                    <p className="text-xs text-slate-500">Sem permissão pdv.vender para finalizar.</p>
+                  )}
+                  {caixaAberto && !modoF12PermiteVenda && (
+                    <p className="text-xs text-amber-800">
+                      {mensagemErroFinalizacaoPdv(bloqueioF12.ok ? "F12_MODO_DESCONHECIDO" : bloqueioF12.codigo, "")}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           )}
         </Card>
       </div>
+
+      {modalPagamento && (resultado || payloadPendente) && (
+        <ModalPagamentoPdv
+          totalServidor={resultado?.total ?? totalPendente ?? "0.00"}
+          linhas={pagamentosUi}
+          enviando={enviandoVenda}
+          bloqueado={enviandoVenda || resultadoDesconhecido}
+          erro={erroVenda}
+          desconhecido={resultadoDesconhecido}
+          onChange={(idx, patch) =>
+            setPagamentosUi((atual) => atual.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
+          }
+          onAdicionar={() =>
+            setPagamentosUi((atual) => [...atual, { formaPagamento: "PIX", valor: "", valorEntregue: "" }])
+          }
+          onRemover={(idx) => setPagamentosUi((atual) => atual.filter((_, i) => i !== idx))}
+          onFechar={() => {
+            if (enviandoVenda || resultadoDesconhecido) return;
+            setModalPagamento(false);
+            setErroVenda("");
+          }}
+          onConfirmar={confirmarPagamento}
+          onRepetir={repetirFinalizacao}
+        />
+      )}
+
+      {vendaConfirmada && (
+        <ConfirmacaoVendaPdv
+          venda={vendaConfirmada}
+          quando={confirmadoEm}
+          terminalLabel={
+            caixa?.terminal
+              ? `${caixa.terminal.codigo} — ${caixa.terminal.nome}`
+              : terminalSelecionado
+                ? `${terminalSelecionado.codigo} — ${terminalSelecionado.nome}`
+                : "—"
+          }
+          operadorLabel={`${operador.nome} (#${operador.id})`}
+          onNovaVenda={encerrarConfirmacao}
+        />
+      )}
     </div>
   );
 }

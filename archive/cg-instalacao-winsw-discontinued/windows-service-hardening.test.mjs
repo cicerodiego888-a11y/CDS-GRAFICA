@@ -148,17 +148,21 @@ test("04.1 lock: ativo nunca é removido; órfão e abrupto recuperam", async ()
   }
 });
 
-test("04.1 winSW/xml: sem DATABASE_URL e notas de LocalService", () => {
+test("04.1 winSW/xml: sem DATABASE_URL no env; identidade via install /p (05C)", () => {
   const template = readFileSync(path.join(root, "scripts/windows-service/cds-grafica-next.xml.template"), "utf8");
   assert.doesNotMatch(template, /<env\s+name="DATABASE_URL"/i);
-  assert.match(template, /LocalService/);
+  assert.doesNotMatch(template, /<serviceaccount[\s>]/i);
+  assert.doesNotMatch(template.replace(/<!--[\s\S]*?-->/g, ""), /LocalService/);
   assert.match(template, /DATABASE_URL/);
   assert.match(template, /NUNCA adicionar/i);
+  assert.match(template, /install \/p/);
+  assert.match(template, /elemento serviceaccount/);
 
   const install = readFileSync(path.join(root, "scripts/windows-service/install-service.ps1"), "utf8");
-  assert.match(install, /Escrita somente em logs/);
+  assert.match(install, /install \/p/);
   assert.match(install, /DATABASE_URL/);
   assert.match(install, /XML/);
+  assert.doesNotMatch(install, /sc\.exe config\s+CDSGraficaNext\s+obj=/i);
 });
 
 test("04.1 concorrencia: inicializacao simultanea deixa apenas uma instancia", async () => {

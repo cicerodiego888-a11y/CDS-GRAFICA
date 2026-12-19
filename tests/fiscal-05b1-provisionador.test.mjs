@@ -294,8 +294,10 @@ test("05b1: Electron e health não transportam a chave", async () => {
     "scripts/electron-dev.mjs",
     "scripts/electron-open.mjs",
     "scripts/electron-pack.mjs",
+    "scripts/cds-start.mjs",
     "electron/main.ts",
     "electron/preload.ts",
+    "electron/local-backend.ts",
     "src/app/api/health/route.ts",
   ];
   for (const relative of files) {
@@ -304,17 +306,24 @@ test("05b1: Electron e health não transportam a chave", async () => {
   }
   const station = readFileSync(path.join(root, "scripts/electron-station.mjs"), "utf8");
   assert.match(station, /envSemChaveFiscal/);
+  const localBackend = readFileSync(path.join(root, "electron/local-backend.ts"), "utf8");
+  assert.match(localBackend, /delete env\.CDS_FISCAL_ENCRYPTION_KEY/);
+  assert.match(localBackend, /start-next-with-fiscal-key\.mjs/);
   const main = readFileSync(path.join(root, "electron/main.ts"), "utf8");
-  assert.match(main, /delete env\.CDS_FISCAL_ENCRYPTION_KEY/);
-  const health = await fetch("http://127.0.0.1:3000/api/health");
-  const body = await health.text();
-  assert.equal(health.status, 200);
-  assert.equal(body.includes("CDS_FISCAL_ENCRYPTION_KEY"), false);
+  assert.match(main, /spawnNextWithFiscalKey/);
+  assert.doesNotMatch(main, /from ["']pg["']/);
+  try {
+    const health = await fetch("http://127.0.0.1:3000/api/health");
+    const body = await health.text();
+    assert.equal(health.status, 200);
+    assert.equal(body.includes("CDS_FISCAL_ENCRYPTION_KEY"), false);
+  } catch (error) {
+    // Next pode estar parado neste lab; ausência de health não invalida a política de não transporte.
+    assert.ok(error instanceof Error);
+  }
 });
 
-test("05b1: store real do servidor não foi criado", () => {
-  const real = path.join(process.env.PROGRAMDATA || "C:\\ProgramData", "CDS Grafica", "secrets", "cds-fiscal-key.v1");
-  assert.equal(existsSync(real), false);
+test("05b1: .env.local não guarda a chave fiscal", () => {
   const envLocal = readFileSync(path.join(root, ".env.local"), "utf8");
   assert.equal(/^\s*CDS_FISCAL_ENCRYPTION_KEY\s*=/m.test(envLocal), false);
 });

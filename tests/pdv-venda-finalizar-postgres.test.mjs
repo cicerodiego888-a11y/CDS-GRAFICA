@@ -1,410 +1,537 @@
 /**
- * CG-PDV-10 — prova transacional em PostgreSQL isolado.
- * Não escreve no banco oficial (cds_Grafica).
- * Aceita PDV10_TEMP_DATABASE_URL já provisionada, ou tenta CREATE DATABASE
- * (requer CREATEDB / superuser — role app local não possui).
+ * CG-PDV-10 — prova transacional no PostgreSQL isolado com o motor real.
+ * Nunca escreve no banco oficial cds_Grafica.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { config as loadEnv } from "dotenv";
-import { resolve, dirname } from "node:path";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { config as loadEnv } from "dotenv";
 import test from "node:test";
 import pg from "pg";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 loadEnv({ path: resolve(rootDir, ".env.local"), quiet: true });
 
-const tempUrl = process.env.PDV10_TEMP_DATABASE_URL || null;
 const officialUrl = process.env.DATABASE_URL || null;
+const tempUrlEnv = process.env.PDV10_TEMP_DATABASE_URL || null;
 
-async function tryCreateDisposableDatabase(sourceUrl) {
-  const adminUrl = new URL(sourceUrl);
-  if (!["127.0.0.1", "localhost", "::1"].includes(adminUrl.hostname)) {
-    return { ok: false, reason: "host não local — CREATE DATABASE recusado por segurança." };
+function nomeBanco(url) {
+  return decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
+}
+
+function assertNaoOficial(databaseName) {
+  assert.notEqual(databaseName, "cds_Grafica");
+  if (officialUrl) assert.notEqual(databaseName, nomeBanco(officialUrl));
+}
+
+function lerSenhaPgpass(user, database) {
+  const caminho = process.env.APPDATA
+    ? resolve(process.env.APPDATA, "postgresql", "pgpass.conf")
+    : null;
+  if (!caminho || !existsSync(caminho)) return null;
+  const linhas = readFileSync(caminho, "utf8").split(/\r?\n/);
+  for (const linha of linhas) {
+    const t = linha.trim();
+    if (!t || t.startsWith("#")) continue;
+    const partes = t.split(":");
+    if (partes.length < 5) continue;
+    const host = partes[0];
+    const porta = partes[1];
+    const db = partes[2];
+    const usuario = partes[3];
+    const senha = partes.slice(4).join(":");
+    const hostOk = host === "*" || host === "127.0.0.1" || host === "localhost";
+    const portaOk = porta === "*" || porta === "5432";
+    const dbOk = db === "*" || db === database || db === "cds_Grafica";
+    const userOk = usuario === "*" || usuario === user;
+    if (hostOk && portaOk && dbOk && userOk) return senha;
   }
-  adminUrl.pathname = "/postgres";
-  const databaseName = `cds_pdv10_${randomBytes(6).toString("hex")}`;
-  const admin = new pg.Client({ connectionString: adminUrl.toString() });
+  return null;
+}
+
+function urlAdminLocal() {
+  if (process.env.INSTALACAO02_ADMIN_URL) return process.env.INSTALACAO02_ADMIN_URL;
+  if (process.env.PDV10_ADMIN_URL) return process.env.PDV10_ADMIN_URL;
+  const senha = lerSenhaPgpass("postgres", "postgres");
+  if (!senha) return null;
+  return `postgresql://postgres:${encodeURIComponent(senha)}@127.0.0.1:5432/postgres`;
+}
+
+async function criarBancoDescartavel() {
+  if (tempUrlEnv) {
+    const nome = nomeBanco(tempUrlEnv);
+    assertNaoOficial(nome);
+    return { url: tempUrlEnv, nome, admin: null, criado: false };
+  }
+
+  const adminUrl = urlAdminLocal();
+  if (!adminUrl) {
+    return {
+      ok: false,
+      reason:
+        "Sem PDV10_TEMP_DATABASE_URL, INSTALACAO02_ADMIN_URL ou credencial local CREATEDB. Role app não cria banco.",
+    };
+  }
+
+  const parsed = new URL(adminUrl);
+  if (!["127.0.0.1", "localhost", "::1"].includes(parsed.hostname)) {
+    return { ok: false, reason: "host não local — CREATE DATABASE recusado." };
+  }
+
+  const admin = new pg.Client({ connectionString: adminUrl, connectionTimeoutMillis: 5000 });
   try {
     await admin.connect();
     const priv = await admin.query(
-      "SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user",
+      "SELECT rolcreatedb, rolsuper FROM pg_roles WHERE rolname = current_user",
     );
-    if (!priv.rows[0]?.rolcreatedb) {
-      return {
-        ok: false,
-        reason: `role ${priv.rows?.[0] ? "atual" : "desconhecida"} sem CREATEDB; CREATE DATABASE negado.`,
-        admin,
-      };
+    if (!priv.rows[0]?.rolcreatedb && !priv.rows[0]?.rolsuper) {
+      await admin.end();
+      return { ok: false, reason: "role admin sem CREATEDB/superuser." };
     }
+    const databaseName = `cds_pdv10_${randomBytes(6).toString("hex")}`;
+    assertNaoOficial(databaseName);
     await admin.query(`CREATE DATABASE "${databaseName}"`);
     const testUrl = new URL(adminUrl);
     testUrl.pathname = `/${databaseName}`;
-    return { ok: true, databaseName, testUrl: testUrl.toString(), admin };
+    return { ok: true, url: testUrl.toString(), nome: databaseName, admin, criado: true };
   } catch (error) {
     try {
       await admin.end();
     } catch {
       /* ignore */
     }
-    return { ok: false, reason: error.message };
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
 }
 
-async function ensureMinimalSchema(client) {
+function aplicarSchema(databaseUrl) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, ["scripts/db/bootstrap.mjs", "--apply"], {
+      cwd: rootDir,
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(`bootstrap falhou (${code}): ${stderr.slice(0, 500)}`));
+    });
+  });
+}
+
+async function snapshotOficial() {
+  if (!officialUrl) return null;
+  const client = new pg.Client({ connectionString: officialUrl });
+  await client.connect();
+  try {
+    const db = await client.query("select current_database() as n");
+    assert.equal(db.rows[0].n, nomeBanco(officialUrl));
+    const vendas = await client.query(
+      "select count(*)::int as n from vendas where chave_importacao like 'empresa:%:pdv:pdv10-%'",
+    );
+    return { vendasPdv10: vendas.rows[0].n };
+  } finally {
+    await client.end();
+  }
+}
+
+async function seed(client) {
+  await client.query(`INSERT INTO empresas (razao_social) VALUES ('PDV10 Lab')`);
   await client.query(`
-    CREATE TABLE empresas (id serial PRIMARY KEY);
-    CREATE TABLE usuarios (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      ativo boolean NOT NULL DEFAULT true
-    );
-    CREATE TABLE clientes (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      nome text NOT NULL,
-      documento text,
-      eh_consumidor_padrao boolean NOT NULL DEFAULT false
-    );
-    CREATE TABLE itens (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      codigo text NOT NULL,
-      nome text NOT NULL,
-      ncm text,
-      cfop text,
-      codigo_servico text,
-      natureza_fiscal text NOT NULL DEFAULT 'mercadoria',
-      ativo boolean NOT NULL DEFAULT true,
-      permite_venda_direta boolean NOT NULL DEFAULT true,
-      produto_revenda boolean NOT NULL DEFAULT true,
-      tipo text NOT NULL DEFAULT 'produto'
-    );
-    CREATE TABLE pdv_terminais (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      codigo text NOT NULL,
-      nome text NOT NULL,
-      ativo boolean NOT NULL DEFAULT true
-    );
-    CREATE TABLE pdv_caixa_sessoes (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      terminal_id integer NOT NULL REFERENCES pdv_terminais(id),
-      operador_id integer NOT NULL REFERENCES usuarios(id),
-      status text NOT NULL,
-      saldo_abertura numeric(14,2) NOT NULL DEFAULT 0
-    );
-    CREATE TABLE vendas (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      numero integer NOT NULL,
-      cliente_id integer NOT NULL REFERENCES clientes(id),
-      usuario_id integer REFERENCES usuarios(id),
-      origem text NOT NULL,
-      status text NOT NULL,
-      pedido_numero_snapshot integer NOT NULL DEFAULT 0,
-      pedido_origem_snapshot text NOT NULL DEFAULT 'pdv',
-      pedido_status_snapshot text NOT NULL DEFAULT 'n/a',
-      cliente_nome_snapshot text NOT NULL,
-      cliente_documento_snapshot text,
-      subtotal_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      desconto_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      acrescimo_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      total_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      total_pago_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      saldo_pendente_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      chave_importacao text NOT NULL UNIQUE,
-      caixa_sessao_id integer REFERENCES pdv_caixa_sessoes(id),
-      terminal_id integer REFERENCES pdv_terminais(id),
-      idempotency_key text,
-      idempotency_fingerprint text,
-      idempotency_response_json text,
-      fiscal_status text,
-      emitir_fiscal boolean NOT NULL DEFAULT false,
-      importado_em timestamp NOT NULL DEFAULT now(),
-      atualizado_em timestamp NOT NULL DEFAULT now()
-    );
-    CREATE UNIQUE INDEX vendas_empresa_idempotency_idx
-      ON vendas (empresa_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE TABLE venda_itens (
-      id serial PRIMARY KEY,
-      venda_id integer NOT NULL REFERENCES vendas(id) ON DELETE CASCADE,
-      item_id integer NOT NULL REFERENCES itens(id),
-      codigo_snapshot text NOT NULL,
-      descricao_snapshot text NOT NULL,
-      quantidade_snapshot numeric(14,4) NOT NULL,
-      unidade_comercial_snapshot text NOT NULL,
-      preco_unitario_snapshot numeric(14,2) NOT NULL,
-      desconto_snapshot numeric(14,2) NOT NULL DEFAULT 0,
-      total_snapshot numeric(14,2) NOT NULL,
-      natureza_fiscal_snapshot text NOT NULL
-    );
-    CREATE TABLE pagamentos_recebimentos (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      pedido_id integer,
-      venda_id integer REFERENCES vendas(id),
-      valor numeric(14,2) NOT NULL,
-      forma_pagamento text NOT NULL,
-      status text NOT NULL,
-      chave_idempotencia text NOT NULL,
-      usuario_id integer NOT NULL REFERENCES usuarios(id),
-      origem text NOT NULL,
-      confirmado_em timestamp,
-      UNIQUE (empresa_id, chave_idempotencia),
-      CHECK (
-        (pedido_id IS NOT NULL AND venda_id IS NULL)
-        OR (pedido_id IS NULL AND venda_id IS NOT NULL)
-      )
-    );
-    CREATE TABLE movimentos_caixa (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      tipo text NOT NULL,
-      valor numeric(14,2) NOT NULL,
-      forma_pagamento text,
-      descricao text NOT NULL,
-      recebimento_id integer REFERENCES pagamentos_recebimentos(id),
-      usuario_id integer REFERENCES usuarios(id),
-      caixa_sessao_id integer REFERENCES pdv_caixa_sessoes(id),
-      venda_id integer REFERENCES vendas(id)
-    );
-    CREATE TABLE estoque_gerencial_saldos (
-      id serial PRIMARY KEY,
-      empresa_id integer NOT NULL REFERENCES empresas(id),
-      grupo_catalogo text NOT NULL,
-      material_id integer,
-      item_id integer REFERENCES itens(id),
-      saldo numeric(14,4) NOT NULL DEFAULT 0,
-      saldo_reservado numeric(14,4) NOT NULL DEFAULT 0,
-      custo_medio numeric(14,4) NOT NULL DEFAULT 0,
-      CHECK (saldo >= 0 AND saldo_reservado >= 0 AND saldo_reservado <= saldo)
-    );
+    INSERT INTO usuarios (empresa_id, nome, email, senha_hash, perfil, ativo)
+    VALUES (1, 'Operador', 'pdv10@local.test', 'hash', 'operador', true)
+  `);
+  await client.query(`
+    INSERT INTO clientes (empresa_id, nome, eh_consumidor_padrao)
+    VALUES (1, 'Consumidor', true)
+  `);
+  await client.query(`
+    INSERT INTO itens (
+      empresa_id, codigo, codigo_barras, nome, produto_revenda, tipo,
+      unidade_comercial, preco_venda, ativo, permite_venda_direta, saldo_estoque
+    ) VALUES
+      (1, 'PAP-1', '7891000000011', 'Caneta', true, 'produto', 'un', 2.50, true, true, 99),
+      (1, 'GRAF-1', NULL, 'Banner', false, 'produto_grafico', 'un', 80.00, true, true, 99),
+      (1, 'SRV-1', NULL, 'Arte', false, 'servico', 'serv', 100.00, true, true, 0),
+      (1, 'OFF-1', NULL, 'Inativo', true, 'produto', 'un', 1.00, false, true, 10),
+      (1, 'NV-1', NULL, 'Nao vendavel', true, 'produto', 'un', 1.00, true, false, 10)
+  `);
+  await client.query(`
+    INSERT INTO materiais (empresa_id, codigo, nome, unidade, saldo, ativo)
+    VALUES (1, 'INS-1', 'Papel sulfite', 'fl', 50, true)
+  `);
+  await client.query(`
+    INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
+    VALUES (1, 'T1', 'Terminal 1', true), (1, 'T2', 'Terminal 2', false)
+  `);
+  await client.query(`
+    INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
+    VALUES (1, 1, 1, 'aberta', 0)
+  `);
+  await client.query(`
+    INSERT INTO estoque_gerencial_saldos
+      (empresa_id, grupo_catalogo, item_id, saldo, saldo_reservado, custo_medio)
+    VALUES
+      (1, 'produto_comercial', 1, 40.0000, 0, 0),
+      (1, 'produto_grafico', 2, 5.0000, 0, 0),
+      (1, 'produto_comercial', 4, 10.0000, 0, 0),
+      (1, 'produto_comercial', 5, 10.0000, 0, 0)
   `);
 }
 
-test("CG-PDV-10 PostgreSQL isolado: commit/rollback e concorrência de estoque", async (t) => {
-  let connectionString = tempUrl;
-  let admin = null;
-  let createdName = null;
-  let disposeReason = null;
-
-  if (!connectionString) {
-    if (!officialUrl) {
-      disposeReason = "DATABASE_URL e PDV10_TEMP_DATABASE_URL ausentes.";
-    } else {
-      const created = await tryCreateDisposableDatabase(officialUrl);
-      if (created.ok) {
-        connectionString = created.testUrl;
-        admin = created.admin;
-        createdName = created.databaseName;
-        console.log(`Disposable PDV-10 PostgreSQL database: ${createdName}`);
-      } else {
-        disposeReason = created.reason;
-        if (created.admin) {
-          try {
-            await created.admin.end();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
-  }
-
-  if (!connectionString) {
-    t.diagnostic(
-      `IMPEDIMENTO PostgreSQL isolado: ${disposeReason} ` +
-        "Atomicidade integral NÃO comprovada em PostgreSQL neste ambiente. " +
-        "Provisionar PDV10_TEMP_DATABASE_URL (banco descartável) ou conceder CREATEDB a um role de teste.",
+test("CG-PDV-10 PostgreSQL isolado: motor real, COMMIT, ROLLBACK, idempotência e concorrência", async (t) => {
+  const oficialAntes = await snapshotOficial();
+  const provisionado = await criarBancoDescartavel();
+  if (!provisionado.ok && !provisionado.url) {
+    t.diagnostic(`IMPEDIMENTO PostgreSQL isolado: ${provisionado.reason}`);
+    assert.fail(
+      `IMPEDIMENTO: prova PostgreSQL real isolada indisponível. ${provisionado.reason} Não declarar PASS.`,
     );
-    // Não falha a suite unitária — reporta impedimento explícito.
-    assert.ok(true, `impedimento registrado: ${disposeReason}`);
-    return;
   }
+
+  const connectionString = provisionado.url;
+  const databaseName = provisionado.nome;
+  assertNaoOficial(databaseName);
 
   const client = new pg.Client({ connectionString });
-  await client.connect();
-  const identity = await client.query("SELECT current_database() AS name");
-  if (officialUrl) {
-    const officialDb = new URL(officialUrl).pathname.replace(/^\//, "");
-    assert.notEqual(
-      identity.rows[0].name,
-      officialDb,
-      "teste isolado não pode apontar para o banco oficial",
-    );
-  }
+  let poolEncerrado = false;
 
   try {
-    await ensureMinimalSchema(client);
-    await client.query("INSERT INTO empresas DEFAULT VALUES");
-    await client.query(
-      "INSERT INTO usuarios (empresa_id, ativo) VALUES (1, true)",
-    );
-    await client.query(
-      "INSERT INTO clientes (empresa_id, nome, eh_consumidor_padrao) VALUES (1, 'Consumidor', true)",
-    );
-    await client.query(
-      `INSERT INTO itens (empresa_id, codigo, nome, produto_revenda, tipo)
-       VALUES (1, 'PAP', 'Caneta', true, 'produto')`,
-    );
-    await client.query(
-      `INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
-       VALUES (1, 'T1', 'Terminal 1', true)`,
-    );
-    await client.query(
-      `INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
-       VALUES (1, 1, 1, 'aberta', 0)`,
-    );
-    await client.query(
-      `INSERT INTO estoque_gerencial_saldos
-         (empresa_id, grupo_catalogo, item_id, saldo, saldo_reservado, custo_medio)
-       VALUES (1, 'produto_comercial', 1, 5.0000, 0, 0)`,
-    );
+    await aplicarSchema(connectionString);
+    await client.connect();
+    const identidade = await client.query("SELECT current_database() AS name");
+    assert.equal(identidade.rows[0].name, databaseName);
+    assertNaoOficial(identidade.rows[0].name);
 
-    // COMMIT feliz: venda + recebimento + movimento + baixa
-    await client.query("BEGIN");
-    const venda = await client.query(
-      `INSERT INTO vendas (
-         empresa_id, numero, cliente_id, usuario_id, origem, status,
-         cliente_nome_snapshot, total_snapshot, total_pago_snapshot,
-         chave_importacao, caixa_sessao_id, terminal_id,
-         idempotency_key, idempotency_fingerprint, fiscal_status, emitir_fiscal
-       ) VALUES (
-         1, 1, 1, 1, 'pdv', 'confirmada',
-         'Consumidor', 5.00, 5.00,
-         'empresa:1:pdv:ok', 1, 1,
-         'ok', 'fp', 'nao_emitido', false
-       ) RETURNING id`,
-    );
-    const vendaId = venda.rows[0].id;
-    await client.query(
-      `INSERT INTO venda_itens (
-         venda_id, item_id, codigo_snapshot, descricao_snapshot,
-         quantidade_snapshot, unidade_comercial_snapshot,
-         preco_unitario_snapshot, total_snapshot, natureza_fiscal_snapshot
-       ) VALUES ($1, 1, 'PAP', 'Caneta', 2, 'un', 2.50, 5.00, 'mercadoria')`,
-      [vendaId],
-    );
-    const rec = await client.query(
-      `INSERT INTO pagamentos_recebimentos (
-         empresa_id, pedido_id, venda_id, valor, forma_pagamento, status,
-         chave_idempotencia, usuario_id, origem, confirmado_em
-       ) VALUES (1, NULL, $1, 5.00, 'Dinheiro', 'CONFIRMADO', 'empresa:1:pdv:ok:pag:1', 1, 'pdv', now())
-       RETURNING id`,
-      [vendaId],
-    );
-    await client.query(
-      `INSERT INTO movimentos_caixa (
-         empresa_id, tipo, valor, forma_pagamento, descricao,
-         recebimento_id, usuario_id, caixa_sessao_id, venda_id
-       ) VALUES (1, 'entrada', 5.00, 'Dinheiro', 'PDV', $1, 1, 1, $2)`,
-      [rec.rows[0].id, vendaId],
-    );
-    await client.query(
-      `UPDATE estoque_gerencial_saldos
-       SET saldo = saldo - 2
-       WHERE empresa_id = 1 AND item_id = 1 AND grupo_catalogo = 'produto_comercial'
-         AND saldo - saldo_reservado >= 2`,
-    );
-    await client.query("COMMIT");
+    await seed(client);
 
-    const aposCommit = await client.query(
-      "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
+    process.env.DATABASE_URL = connectionString;
+    const { finalizarVendaPdv, ErroPdvFinalizacao } = await import(
+      "../src/lib/pdv-venda-finalizar.ts"
     );
-    assert.equal(aposCommit.rows[0].saldo, "3.0000");
-    const vendasOk = await client.query("SELECT count(*)::int AS n FROM vendas");
-    assert.equal(vendasOk.rows[0].n, 1);
+    const { repositorioCarrinhoPdvDb } = await import("../src/lib/pdv-carrinho-db.ts");
+    const { repositorioFinalizacaoPdvDb } = await import("../src/lib/pdv-venda-finalizar-db.ts");
+    const dbmod = await import("../src/db/index.ts");
 
-    // ROLLBACK integral: falha após inserts parciais
-    await client.query("BEGIN");
-    await client.query(
-      `INSERT INTO vendas (
-         empresa_id, numero, cliente_id, usuario_id, origem, status,
-         cliente_nome_snapshot, total_snapshot, total_pago_snapshot,
-         chave_importacao, caixa_sessao_id, terminal_id,
-         idempotency_key, fiscal_status, emitir_fiscal
-       ) VALUES (
-         1, 2, 1, 1, 'pdv', 'confirmada',
-         'Consumidor', 2.50, 2.50,
-         'empresa:1:pdv:fail', 1, 1,
-         'fail', 'nao_emitido', false
-       )`,
-    );
-    await client.query(
-      `INSERT INTO pagamentos_recebimentos (
-         empresa_id, pedido_id, venda_id, valor, forma_pagamento, status,
-         chave_idempotencia, usuario_id, origem
-       ) VALUES (1, NULL, currval('vendas_id_seq'), 2.50, 'PIX', 'CONFIRMADO', 'empresa:1:pdv:fail:pag:1', 1, 'pdv')`,
-    );
-    await client.query("ROLLBACK");
+    const deps = {
+      carrinho: repositorioCarrinhoPdvDb(),
+      finalizar: repositorioFinalizacaoPdvDb(),
+    };
 
-    const aposRollback = await client.query(
-      "SELECT count(*)::int AS n FROM vendas WHERE chave_importacao = 'empresa:1:pdv:fail'",
-    );
-    assert.equal(aposRollback.rows[0].n, 0);
-    const recFail = await client.query(
-      "SELECT count(*)::int AS n FROM pagamentos_recebimentos WHERE chave_idempotencia LIKE '%fail%'",
-    );
-    assert.equal(recFail.rows[0].n, 0);
-    const saldoApos = await client.query(
-      "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
-    );
-    assert.equal(saldoApos.rows[0].saldo, "3.0000");
+    const entradaBase = (extra = {}) => ({
+      empresaId: 1,
+      operadorId: 1,
+      terminalId: 1,
+      caixaSessaoId: 1,
+      idempotencyKey: "pdv10-base",
+      itens: [{ produtoId: 1, quantidade: "2", precoUnitario: "0.01", total: "0.02" }],
+      pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00", valorEntregue: "10.00" }],
+      ...extra,
+    });
 
-    // Concorrência: update condicional impede saldo negativo
-    const c1 = await client.query("BEGIN");
-    void c1;
-    await client.query(
-      "SELECT id FROM estoque_gerencial_saldos WHERE item_id = 1 FOR UPDATE",
-    );
-    const upd1 = await client.query(
-      `UPDATE estoque_gerencial_saldos
-       SET saldo = saldo - 2
-       WHERE item_id = 1 AND saldo - saldo_reservado >= 2
-       RETURNING saldo::text AS saldo`,
-    );
-    assert.equal(upd1.rowCount, 1);
-
-    const other = new pg.Client({ connectionString });
-    await other.connect();
-    try {
-      await other.query("BEGIN");
-      await other.query("SET LOCAL lock_timeout = '500ms'");
-      await assert.rejects(
-        other.query(
-          "UPDATE estoque_gerencial_saldos SET saldo = saldo WHERE item_id = 1",
-        ),
-        (e) => e.code === "55P03",
+    const saldoDe = async (itemId, grupo) => {
+      const r = await client.query(
+        `SELECT saldo::text AS saldo FROM estoque_gerencial_saldos
+         WHERE item_id = $1 AND grupo_catalogo = $2`,
+        [itemId, grupo],
       );
-      await other.query("ROLLBACK");
-    } finally {
-      await other.end();
-    }
+      return r.rows[0]?.saldo ?? null;
+    };
 
-    await client.query("COMMIT");
-    const finalSaldo = await client.query(
-      "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
+    // 1 + 5 + 11 + 16: papelaria, baixa gerencial, preço adulterado ignorado, troco
+    const papelaria = await finalizarVendaPdv(deps, entradaBase({ idempotencyKey: "pdv10-papelaria" }));
+    assert.equal(papelaria.idempotente, false);
+    assert.equal(papelaria.resultado.total, "5.00");
+    assert.equal(papelaria.resultado.itens[0].precoUnitario, "2.50");
+    assert.equal(papelaria.resultado.itens[0].origemCatalogo, "produto_comercial");
+    assert.equal(papelaria.resultado.troco, "5.00");
+    assert.equal(papelaria.resultado.fiscalStatus, "nao_emitido");
+    assert.equal(await saldoDe(1, "produto_comercial"), "38.0000");
+    const legado = await client.query("SELECT saldo_estoque::text AS s FROM itens WHERE id = 1");
+    assert.equal(legado.rows[0].s, "99.0000");
+    const fiscalDocs = await client.query("SELECT count(*)::int AS n FROM documentos_fiscais");
+    assert.equal(fiscalDocs.rows[0].n, 0);
+    const movFiscal = await client.query("SELECT count(*)::int AS n FROM movimentacoes_estoque");
+    assert.equal(movFiscal.rows[0].n, 0);
+    const caixaPapelaria = await client.query(
+      "SELECT valor::text AS v FROM movimentos_caixa WHERE venda_id = $1",
+      [papelaria.resultado.vendaId],
     );
-    assert.equal(finalSaldo.rows[0].saldo, "1.0000");
+    assert.equal(Number(caixaPapelaria.rows[0].v), 5);
 
-    const blocked = await client.query(
-      `UPDATE estoque_gerencial_saldos
-       SET saldo = saldo - 2
-       WHERE item_id = 1 AND saldo - saldo_reservado >= 2
-       RETURNING id`,
+    // 2: produto físico gráfico
+    const grafico = await finalizarVendaPdv(
+      deps,
+      entradaBase({
+        idempotencyKey: "pdv10-grafico",
+        itens: [{ produtoId: 2, quantidade: "1" }],
+        pagamentos: [{ formaPagamento: "PIX", valor: "80.00" }],
+      }),
     );
-    assert.equal(blocked.rowCount, 0, "não pode debitar além do disponível");
+    assert.equal(grafico.resultado.itens[0].origemCatalogo, "produto_grafico");
+    assert.equal(await saldoDe(2, "produto_grafico"), "4.0000");
+
+    // 3 + 4: serviço gráfico sem baixa
+    const movAntesServico = await client.query(
+      "SELECT count(*)::int AS n FROM estoque_gerencial_movimentos WHERE item_id = 3",
+    );
+    const servico = await finalizarVendaPdv(
+      deps,
+      entradaBase({
+        idempotencyKey: "pdv10-servico",
+        itens: [{ produtoId: 3, quantidade: "1" }],
+        pagamentos: [{ forma: "Cartão de débito", valor: "100.00" }],
+      }),
+    );
+    assert.equal(servico.resultado.itens[0].origemCatalogo, "servico_grafico");
+    assert.equal(servico.resultado.baixasEstoque.length, 0);
+    const movDepoisServico = await client.query(
+      "SELECT count(*)::int AS n FROM estoque_gerencial_movimentos WHERE item_id = 3",
+    );
+    assert.equal(movDepoisServico.rows[0].n, movAntesServico.rows[0].n);
+
+    // 6: estoque insuficiente
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-saldo",
+            itens: [{ produtoId: 1, quantidade: "100" }],
+            pagamentos: [{ formaPagamento: "Dinheiro", valor: "250.00" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "SALDO_INSUFICIENTE",
+    );
+    assert.equal(await saldoDe(1, "produto_comercial"), "38.0000");
+
+    // 7: inativo
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-inativo",
+            itens: [{ produtoId: 4, quantidade: "1" }],
+            pagamentos: [{ formaPagamento: "PIX", valor: "1.00" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PRODUTO_INDISPONIVEL",
+    );
+
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-nao-venda",
+            itens: [{ produtoId: 5, quantidade: "1" }],
+            pagamentos: [{ formaPagamento: "PIX", valor: "1.00" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PRODUTO_INDISPONIVEL",
+    );
+
+    // 8: insumo
+    const material = await client.query(
+      "SELECT id FROM materiais WHERE id NOT IN (SELECT id FROM itens) LIMIT 1",
+    );
+    const insumoId = material.rows[0]?.id ?? 9999;
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-insumo",
+            itens: [{ produtoId: insumoId, quantidade: "1" }],
+            pagamentos: [{ formaPagamento: "PIX", valor: "1.00" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PRODUTO_AUSENTE",
+    );
+
+    // 9: caixa fechado
+    await client.query("UPDATE pdv_caixa_sessoes SET status = 'fechada', fechado_em = now() WHERE id = 1");
+    await assert.rejects(
+      () => finalizarVendaPdv(deps, entradaBase({ idempotencyKey: "pdv10-caixa" })),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "SESSAO_CAIXA_FECHADA",
+    );
+    await client.query("UPDATE pdv_caixa_sessoes SET status = 'aberta', fechado_em = NULL WHERE id = 1");
+
+    // 10: terminal inativo
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-term",
+            terminalId: 2,
+            caixaSessaoId: 1,
+          }),
+        ),
+      (e) =>
+        e instanceof ErroPdvFinalizacao &&
+        (e.codigo === "TERMINAL_INATIVO" || e.codigo === "CAIXA_TERMINAL_DIVERGENTE"),
+    );
+    await client.query("UPDATE pdv_terminais SET ativo = false WHERE id = 1");
+    await assert.rejects(
+      () => finalizarVendaPdv(deps, entradaBase({ idempotencyKey: "pdv10-term-off" })),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "TERMINAL_INATIVO",
+    );
+    await client.query("UPDATE pdv_terminais SET ativo = true WHERE id = 1");
+
+    // 12: falha após inserts → ROLLBACK integral
+    const vendasAntesFail = await client.query("SELECT count(*)::int AS n FROM vendas");
+    const recAntesFail = await client.query("SELECT count(*)::int AS n FROM pagamentos_recebimentos");
+    const cxAntesFail = await client.query("SELECT count(*)::int AS n FROM movimentos_caixa");
+    const saldoAntesFail = await saldoDe(1, "produto_comercial");
+    await client.query(`
+      CREATE OR REPLACE FUNCTION pdv10_fail_movimento() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'pdv10_falha_induzida';
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER pdv10_fail_movimento
+        BEFORE INSERT ON movimentos_caixa
+        FOR EACH ROW EXECUTE PROCEDURE pdv10_fail_movimento();
+    `);
+    await assert.rejects(() =>
+      finalizarVendaPdv(deps, entradaBase({ idempotencyKey: "pdv10-rollback" })),
+    );
+    await client.query("DROP TRIGGER pdv10_fail_movimento ON movimentos_caixa");
+    const vendasDepoisFail = await client.query("SELECT count(*)::int AS n FROM vendas");
+    const recDepoisFail = await client.query("SELECT count(*)::int AS n FROM pagamentos_recebimentos");
+    const cxDepoisFail = await client.query("SELECT count(*)::int AS n FROM movimentos_caixa");
+    assert.equal(vendasDepoisFail.rows[0].n, vendasAntesFail.rows[0].n);
+    assert.equal(recDepoisFail.rows[0].n, recAntesFail.rows[0].n);
+    assert.equal(cxDepoisFail.rows[0].n, cxAntesFail.rows[0].n);
+    assert.equal(await saldoDe(1, "produto_comercial"), saldoAntesFail);
+    const rollbackKey = await client.query(
+      "SELECT count(*)::int AS n FROM vendas WHERE idempotency_key = 'pdv10-rollback'",
+    );
+    assert.equal(rollbackKey.rows[0].n, 0);
+
+    // 13: idempotência mesmo payload
+    const replay = await finalizarVendaPdv(deps, entradaBase({ idempotencyKey: "pdv10-papelaria" }));
+    assert.equal(replay.idempotente, true);
+    assert.equal(replay.resultado.vendaId, papelaria.resultado.vendaId);
+    const vendasPapelaria = await client.query(
+      "SELECT count(*)::int AS n FROM vendas WHERE idempotency_key = 'pdv10-papelaria'",
+    );
+    assert.equal(vendasPapelaria.rows[0].n, 1);
+    assert.equal(await saldoDe(1, "produto_comercial"), "38.0000");
+
+    // 14: conflito de payload
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-papelaria",
+            itens: [{ produtoId: 1, quantidade: "1" }],
+            pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.50" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "IDEMPOTENCY_CONFLITO",
+    );
+
+    // 15: concorrência mesma chave não duplica
+    const chaveConc = "pdv10-conc-idem";
+    const payloadConc = entradaBase({
+      idempotencyKey: chaveConc,
+      itens: [{ produtoId: 1, quantidade: "1" }],
+      pagamentos: [{ formaPagamento: "PIX", valor: "2.50" }],
+    });
+    const concorrentes = await Promise.allSettled([
+      finalizarVendaPdv(deps, payloadConc),
+      finalizarVendaPdv(deps, payloadConc),
+    ]);
+    const okConc = concorrentes.filter((r) => r.status === "fulfilled");
+    assert.ok(okConc.length >= 1, "ao menos uma finalização concorrente deve concluir");
+    const ids = new Set(
+      okConc.map((r) => r.value.resultado.vendaId),
+    );
+    assert.equal(ids.size, 1);
+    const nConc = await client.query(
+      "SELECT count(*)::int AS n FROM vendas WHERE idempotency_key = $1",
+      [chaveConc],
+    );
+    assert.equal(nConc.rows[0].n, 1);
+
+    // concorrência de estoque: saldo restante 37; duas vendas de 30 não podem ambas baixar
+    await client.query(
+      `UPDATE estoque_gerencial_saldos SET saldo = 3.0000
+       WHERE item_id = 1 AND grupo_catalogo = 'produto_comercial'`,
+    );
+    const corridaEstoque = await Promise.allSettled([
+      finalizarVendaPdv(
+        deps,
+        entradaBase({
+          idempotencyKey: "pdv10-est-a",
+          itens: [{ produtoId: 1, quantidade: "2" }],
+          pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00" }],
+        }),
+      ),
+      finalizarVendaPdv(
+        deps,
+        entradaBase({
+          idempotencyKey: "pdv10-est-b",
+          itens: [{ produtoId: 1, quantidade: "2" }],
+          pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00" }],
+        }),
+      ),
+    ]);
+    const okEstoque = corridaEstoque.filter((r) => r.status === "fulfilled");
+    const failEstoque = corridaEstoque.filter((r) => r.status === "rejected");
+    assert.equal(okEstoque.length, 1);
+    assert.equal(failEstoque.length, 1);
+    assert.equal(failEstoque[0].reason.codigo, "SALDO_INSUFICIENTE");
+    assert.equal(await saldoDe(1, "produto_comercial"), "1.0000");
+
+    const commitFinal = await client.query(
+      "SELECT count(*)::int AS n FROM vendas WHERE origem = 'pdv' AND status = 'confirmada'",
+    );
+    assert.ok(commitFinal.rows[0].n >= 4, "COMMIT deve persistir as vendas confirmadas");
+
+    await dbmod.pool.end();
+    poolEncerrado = true;
   } finally {
-    await client.end();
-    if (admin && createdName) {
+    try {
+      await client.end();
+    } catch {
+      /* ignore */
+    }
+    if (!poolEncerrado) {
       try {
-        await admin.query(`DROP DATABASE "${createdName}"`);
-      } finally {
-        await admin.end();
+        const dbmod = await import("../src/db/index.ts");
+        await dbmod.pool.end();
+      } catch {
+        /* ignore */
       }
     }
+    if (provisionado.criado && provisionado.admin) {
+      try {
+        await provisionado.admin.query(
+          `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
+          [databaseName],
+        );
+        await provisionado.admin.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
+      } finally {
+        await provisionado.admin.end();
+      }
+    }
+  }
+
+  const oficialDepois = await snapshotOficial();
+  if (oficialAntes && oficialDepois) {
+    assert.equal(oficialDepois.vendasPdv10, oficialAntes.vendasPdv10);
+    assert.equal(oficialDepois.vendasPdv10, 0);
   }
 });

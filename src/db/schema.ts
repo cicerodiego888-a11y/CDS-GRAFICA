@@ -563,6 +563,9 @@ export const pdvCaixaSessoes = pgTable("pdv_caixa_sessoes", {
   divergencia: money("divergencia"),
   autorizacaoDivergenciaUsuarioId: integer("autorizacao_divergencia_usuario_id").references(() => usuarios.id),
   observacaoFechamento: text("observacao_fechamento"),
+  f12Ativo: boolean("f12_ativo").notNull().default(false),
+  f12AlteradoEm: timestamp("f12_alterado_em"),
+  f12AlteradoPor: integer("f12_alterado_por").references(() => usuarios.id),
 }, (t) => [
   index("pdv_caixa_sessoes_empresa_idx").on(t.empresaId),
   index("pdv_caixa_sessoes_terminal_idx").on(t.terminalId),
@@ -604,6 +607,7 @@ export const vendas = pgTable("vendas", {
   idempotencyResponseJson: text("idempotency_response_json"),
   fiscalStatus: text("fiscal_status"),
   emitirFiscal: boolean("emitir_fiscal").notNull().default(false),
+  f12AtivoSnapshot: boolean("f12_ativo_snapshot").notNull().default(false),
   importadoEm: timestamp("importado_em").defaultNow().notNull(),
   atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
 }, (t) => [

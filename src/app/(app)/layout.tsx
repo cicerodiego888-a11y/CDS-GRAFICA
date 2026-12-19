@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { notificacoes } from "@/db/schema";
-import { getSessao, PERFIS } from "@/lib/auth";
+import { getSessao, PERFIS, temPermissao } from "@/lib/auth";
 import { Sidebar } from "@/components/sidebar";
 import { sairAction } from "@/app/login/actions";
 import { Notificacoes } from "@/components/notificacoes";
@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       empresaNome={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial}
       unidade="Não identificado"
       caixa="Não identificado"
+      podeAlterarF12={temPermissao(sessao, "caixa.abrir")}
     >
       <div className="flex min-h-screen">
         <Sidebar permissoes={sessao.usuario.permissoes} perfil={sessao.usuario.perfil} empresa={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial} />

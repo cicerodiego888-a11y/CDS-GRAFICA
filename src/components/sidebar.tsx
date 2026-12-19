@@ -49,6 +49,12 @@ export function Sidebar({ permissoes, empresa, perfil }: { permissoes: string[];
             <Link
               key={m.href}
               href={m.href}
+              onClick={(evento) => {
+                if (m.href !== "/pdv") return;
+                if (typeof window === "undefined" || typeof window.cdsDesktop?.abrirPdv !== "function") return;
+                evento.preventDefault();
+                void window.cdsDesktop.abrirPdv();
+              }}
               className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${ativo ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`}
             >
               <span className="w-5 text-center text-base">{m.icone}</span>

@@ -1,8 +1,8 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   clientes,
+  estoqueGerencialSaldos,
   itens,
   movimentosCaixa,
   pagamentosRecebimentos,
@@ -20,9 +20,15 @@ import {
   movimentarComercialGerencial,
   movimentarGraficoGerencial,
 } from "@/lib/estoque-gerencial-movimentacao";
-import { formatarCentavos } from "@/lib/pagamentos/core";
+import { centavosDeDecimal, formatarCentavos } from "@/lib/pagamentos/core";
+import {
+  calcularCarrinhoPdv,
+  type ProdutoCarrinhoRow,
+  type RepositorioCarrinhoPdv,
+} from "@/lib/pdv-carrinho";
 import {
   ErroPdvFinalizacao,
+  validarPagamentosPdv,
   type DadosPersistirFinalizacaoPdv,
   type RepositorioFinalizacaoPdv,
   type VendaPdvFinalizada,
@@ -39,6 +45,137 @@ function isUnique(error: unknown, fragment: string) {
 
 function moneyNumber(valor: string): number {
   return Number(valor);
+}
+
+function centavosTroco(valor: string): bigint {
+  if (valor === "0.00" || valor === "0" || valor === "0.0") return BigInt(0);
+  return centavosDeDecimal(valor);
+}
+
+function decimalString(valor: unknown): string {
+  if (typeof valor === "string") return valor;
+  if (typeof valor === "number" && Number.isFinite(valor)) return valor.toFixed(2);
+  return "0.00";
+}
+
+function saldoString(valor: unknown): string | null {
+  if (valor == null) return null;
+  if (typeof valor === "string") return valor;
+  if (typeof valor === "number" && Number.isFinite(valor)) return String(valor);
+  return null;
+}
+
+function mapearErroCarrinho(error: unknown): never {
+  if (error instanceof Error && error.name === "ErroPdvCarrinho") {
+    const codigo =
+      "codigo" in error && typeof (error as { codigo: unknown }).codigo === "string"
+        ? (error as { codigo: string }).codigo
+        : "CARRINHO_ERRO";
+    throw new ErroPdvFinalizacao(codigo, error.message);
+  }
+  throw error;
+}
+
+/** Reconsulta `itens` na mesma TX. Não altera o serviço aprovado CG-PDV-08. */
+function repositorioCarrinhoPdvTx(tx: Tx): RepositorioCarrinhoPdv {
+  return {
+    async buscarProdutosPorIds(empresaId, ids) {
+      if (ids.length === 0) return [];
+
+      const saldoExpr = sql<string | null>`(
+        SELECT s.saldo::text
+        FROM estoque_gerencial_saldos s
+        WHERE s.empresa_id = ${itens.empresaId}
+          AND s.item_id = ${itens.id}
+          AND s.material_id IS NULL
+          AND ${itens.tipo} NOT IN ('servico', 'servico_impressao')
+          AND (
+            (${itens.produtoRevenda} = true AND s.grupo_catalogo = 'produto_comercial')
+            OR (${itens.produtoRevenda} = false AND s.grupo_catalogo = 'produto_grafico')
+          )
+        LIMIT 1
+      )`;
+
+      const rows = await tx
+        .select({
+          id: itens.id,
+          nome: itens.nome,
+          descricao: itens.descricao,
+          codigo: itens.codigo,
+          unidadeComercial: itens.unidadeComercial,
+          precoVenda: itens.precoVenda,
+          produtoRevenda: itens.produtoRevenda,
+          tipo: itens.tipo,
+          ativo: itens.ativo,
+          permiteVendaDireta: itens.permiteVendaDireta,
+          saldoGerencial: saldoExpr,
+        })
+        .from(itens)
+        .where(and(eq(itens.empresaId, empresaId), inArray(itens.id, ids)));
+
+      return rows.map(
+        (row): ProdutoCarrinhoRow => ({
+          id: row.id,
+          nome: row.nome,
+          descricao: row.descricao,
+          codigo: row.codigo,
+          unidadeComercial: row.unidadeComercial,
+          precoVenda: decimalString(row.precoVenda),
+          produtoRevenda: row.produtoRevenda,
+          tipo: row.tipo,
+          ativo: row.ativo,
+          permiteVendaDireta: row.permiteVendaDireta,
+          saldoGerencial: saldoString(row.saldoGerencial),
+        }),
+      );
+    },
+  };
+}
+
+function qtdNumerica(valor: string): number {
+  return Number(valor);
+}
+
+async function validarEstoqueGerencialTx(
+  tx: Tx,
+  empresaId: number,
+  linhas: { produtoId: number; origemCatalogo: string; quantidade: string; codigo: string }[],
+) {
+  for (const linha of linhas) {
+    if (linha.origemCatalogo === "servico_grafico") continue;
+    if (linha.origemCatalogo !== "produto_comercial" && linha.origemCatalogo !== "produto_grafico") {
+      throw new ErroPdvFinalizacao("ORIGEM_INVALIDA", "Origem de catálogo não permitida.");
+    }
+    const grupo = linha.origemCatalogo;
+    const [saldo] = await tx
+      .select({
+        saldo: estoqueGerencialSaldos.saldo,
+        saldoReservado: estoqueGerencialSaldos.saldoReservado,
+      })
+      .from(estoqueGerencialSaldos)
+      .where(
+        and(
+          eq(estoqueGerencialSaldos.empresaId, empresaId),
+          eq(estoqueGerencialSaldos.grupoCatalogo, grupo),
+          eq(estoqueGerencialSaldos.itemId, linha.produtoId),
+          isNull(estoqueGerencialSaldos.materialId),
+        ),
+      )
+      .for("update");
+    if (!saldo) {
+      throw new ErroPdvFinalizacao(
+        "SALDO_INSUFICIENTE",
+        `Saldo gerencial insuficiente para ${linha.codigo}.`,
+      );
+    }
+    const disponivel = Number(saldo.saldo) - Number(saldo.saldoReservado);
+    if (qtdNumerica(linha.quantidade) > disponivel + 1e-12) {
+      throw new ErroPdvFinalizacao(
+        "SALDO_INSUFICIENTE",
+        `Saldo gerencial insuficiente para ${linha.codigo}.`,
+      );
+    }
+  }
 }
 
 export function repositorioFinalizacaoPdvDb(): RepositorioFinalizacaoPdv {
@@ -67,7 +204,7 @@ export function repositorioFinalizacaoPdvDb(): RepositorioFinalizacaoPdv {
       } catch (error) {
         if (error instanceof ErroPdvFinalizacao) throw error;
         if (error instanceof ErroEstoqueGerencial) throw error;
-        if (isUnique(error, "vendas_empresa_idempotency")) {
+        if (isUnique(error, "vendas_empresa_idempotency") || isUnique(error, "vendas_chave_importacao")) {
           const err = Object.assign(new Error("unique_idempotency"), { code: "23505" });
           throw err;
         }
@@ -81,7 +218,18 @@ async function persistirFinalizacao(
   tx: Tx,
   dados: DadosPersistirFinalizacaoPdv,
 ): Promise<VendaPdvFinalizada> {
-  // 1) Operador ativo da empresa
+  const [existente] = await tx
+    .select({
+      fingerprint: vendas.idempotencyFingerprint,
+      responseJson: vendas.idempotencyResponseJson,
+    })
+    .from(vendas)
+    .where(and(eq(vendas.empresaId, dados.empresaId), eq(vendas.idempotencyKey, dados.idempotencyKey)))
+    .limit(1);
+  if (existente) {
+    throw Object.assign(new Error("unique_idempotency"), { code: "23505" });
+  }
+
   const [operador] = await tx
     .select({ id: usuarios.id, ativo: usuarios.ativo, empresaId: usuarios.empresaId })
     .from(usuarios)
@@ -94,12 +242,11 @@ async function persistirFinalizacao(
     throw new ErroPdvFinalizacao("OPERADOR_INATIVO", "Operador inativo. Não é possível finalizar a venda.");
   }
 
-  // 2) Terminal ativo
   const [terminal] = await tx
     .select()
     .from(pdvTerminais)
     .where(and(eq(pdvTerminais.id, dados.terminalId), eq(pdvTerminais.empresaId, dados.empresaId)))
-    .limit(1);
+    .for("update");
   if (!terminal) {
     throw new ErroPdvFinalizacao("TERMINAL_AUSENTE", "Terminal não encontrado nesta instalação.");
   }
@@ -107,7 +254,6 @@ async function persistirFinalizacao(
     throw new ErroPdvFinalizacao("TERMINAL_INATIVO", "Terminal inativo. Não é possível finalizar a venda.");
   }
 
-  // 3) Sessão de caixa aberta (lock)
   const [sessao] = await tx
     .select()
     .from(pdvCaixaSessoes)
@@ -131,7 +277,15 @@ async function persistirFinalizacao(
     );
   }
 
-  // 4) Cliente
+  // F12-02: modo oficial lido da sessão já bloqueada (FOR UPDATE). Ignora body.f12Ativo.
+  const f12AtivoOficial = sessao.f12Ativo === true;
+  if (f12AtivoOficial) {
+    throw new ErroPdvFinalizacao(
+      "F12_MOTOR_FISCAL_PENDENTE",
+      "F12 fiscal está ligado nesta sessão de caixa. O motor fiscal ainda não está integrado ao PDV.",
+    );
+  }
+
   let clienteId = dados.clienteId;
   if (clienteId == null) {
     const [padrao] = await tx
@@ -156,8 +310,24 @@ async function persistirFinalizacao(
     throw new ErroPdvFinalizacao("CLIENTE_AUSENTE", "Cliente não encontrado nesta instalação.");
   }
 
-  // 5) Snapshot fiscal dos itens (rebusca no banco)
-  const itemIds = [...new Set(dados.carrinho.itens.map((i) => i.produtoId))];
+  let carrinho;
+  try {
+    carrinho = await calcularCarrinhoPdv(repositorioCarrinhoPdvTx(tx), {
+      empresaId: dados.empresaId,
+      itens: dados.itensEntrada,
+    });
+  } catch (error) {
+    mapearErroCarrinho(error);
+  }
+
+  const pagamentos = validarPagamentosPdv(
+    dados.pagamentosRaw,
+    centavosDeDecimal(carrinho.total),
+  );
+
+  await validarEstoqueGerencialTx(tx, dados.empresaId, carrinho.itens);
+
+  const itemIds = [...new Set(carrinho.itens.map((i) => i.produtoId))];
   const rowsItens = await tx
     .select({
       id: itens.id,
@@ -171,22 +341,22 @@ async function persistirFinalizacao(
     .from(itens)
     .where(and(eq(itens.empresaId, dados.empresaId), inArray(itens.id, itemIds)));
   const fiscalPorId = new Map(rowsItens.map((r) => [r.id, r]));
-  for (const linha of dados.carrinho.itens) {
+  for (const linha of carrinho.itens) {
     const fiscal = fiscalPorId.get(linha.produtoId);
     if (!fiscal || !fiscal.ativo || !fiscal.permiteVendaDireta) {
       throw new ErroPdvFinalizacao("PRODUTO_INDISPONIVEL", `Produto ${linha.codigo} indisponível.`);
     }
   }
 
-  // 6) Número da venda
   const numRes = await tx.execute(
     sql`select coalesce(max(numero), 0) + 1 as n from vendas where empresa_id = ${dados.empresaId}`,
   );
   const numero = Number((numRes.rows[0] as { n: string | number }).n);
 
-  const totalNum = moneyNumber(dados.carrinho.total);
+  const totalNum = moneyNumber(carrinho.total);
+  const trocoTotal = pagamentos.reduce((acc, p) => acc + centavosTroco(p.troco), BigInt(0));
+  const trocoFormatado = formatarCentavos(trocoTotal);
 
-  // 7) Insert venda (snapshot comercial)
   const [venda] = await tx
     .insert(vendas)
     .values({
@@ -217,12 +387,12 @@ async function persistirFinalizacao(
       idempotencyFingerprint: dados.fingerprint,
       fiscalStatus: "nao_emitido",
       emitirFiscal: false,
+      f12AtivoSnapshot: false,
     })
     .returning({ id: vendas.id });
 
-  // 8) Itens (snapshot imutável)
   await tx.insert(vendaItens).values(
-    dados.carrinho.itens.map((linha) => {
+    carrinho.itens.map((linha) => {
       const fiscal = fiscalPorId.get(linha.produtoId)!;
       return {
         vendaId: venda.id,
@@ -250,12 +420,11 @@ async function persistirFinalizacao(
     }),
   );
 
-  // 9) Recebimentos + movimentos de caixa
   const recebimentosOut: VendaPdvFinalizada["recebimentos"] = [];
   const movimentosOut: VendaPdvFinalizada["movimentosCaixa"] = [];
 
-  for (let i = 0; i < dados.pagamentos.length; i += 1) {
-    const pag = dados.pagamentos[i];
+  for (let i = 0; i < pagamentos.length; i += 1) {
+    const pag = pagamentos[i];
     const chaveRec = `${dados.chaveImportacao}:pag:${i + 1}`;
     const [rec] = await tx
       .insert(pagamentosRecebimentos)
@@ -297,12 +466,11 @@ async function persistirFinalizacao(
     });
   }
 
-  // 10) Baixas estoque gerencial (mercadorias apenas)
   const baixas: VendaPdvFinalizada["baixasEstoque"] = [];
   const repoComercial = repositorioMovimentoComercialGerencialTx(tx);
   const repoGrafico = repositorioMovimentoGraficoGerencialTx(tx);
 
-  for (const linha of dados.carrinho.itens) {
+  for (const linha of carrinho.itens) {
     if (linha.origemCatalogo === "servico_grafico") continue;
 
     const chaveEstoque = `empresa:${dados.empresaId}:pdv-venda:${venda.id}:item:${linha.produtoId}`;
@@ -333,7 +501,6 @@ async function persistirFinalizacao(
     });
   }
 
-  // 11) Evento auditável + snapshot de resposta idempotente
   await tx.insert(vendaEventos).values({
     empresaId: dados.empresaId,
     vendaId: venda.id,
@@ -342,7 +509,8 @@ async function persistirFinalizacao(
     descricao: `Venda PDV #${numero} confirmada`,
     payload: {
       fingerprint: dados.fingerprint,
-      total: dados.carrinho.total,
+      total: carrinho.total,
+      troco: trocoFormatado,
       fiscalStatus: "nao_emitido",
     },
   });
@@ -350,17 +518,18 @@ async function persistirFinalizacao(
   const resultado: VendaPdvFinalizada = {
     vendaId: venda.id,
     numero,
-    total: dados.carrinho.total,
-    totalPago: dados.carrinho.total,
+    total: carrinho.total,
+    totalPago: carrinho.total,
     chaveImportacao: dados.chaveImportacao,
     idempotencyKey: dados.idempotencyKey,
     origem: "pdv",
     status: "confirmada",
     fiscalStatus: "nao_emitido",
-    itens: dados.carrinho.itens,
+    itens: carrinho.itens,
     recebimentos: recebimentosOut,
     movimentosCaixa: movimentosOut,
     baixasEstoque: baixas,
+    troco: trocoFormatado,
   };
 
   await tx

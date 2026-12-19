@@ -5,13 +5,55 @@ import path from "node:path";
 import { canLoadApplication, probeServerAvailability, type ServerAvailability } from "./availability";
 import { loadElectronConfig, type ElectronShellConfig } from "./config";
 import { registerDesktopIpc } from "./ipc";
+import {
+  abrirOuFocarPdv,
+  notificarF12Alterado,
+  obterPdvWindow,
+  remetenteConfiavel,
+} from "./pdv-window";
+import {
+  clearDesktopPid,
+  isPidAlive,
+  probeLocalPostgres,
+  readDesktopPid,
+  reclaimDesktopOrphanPid,
+  spawnNextWithFiscalKey,
+  stopProcessTreeGracefully,
+  writeDesktopPid,
+  type LocalBackendProbe,
+} from "./local-backend";
 import { createSecureWebPreferences } from "./security";
 
 let mainWindow: BrowserWindow | null = null;
 let nextProcess: ChildProcess | null = null;
 let shuttingDown = false;
 let lastAvailability: ServerAvailability | null = null;
+let lastLocalProbe: LocalBackendProbe | null = null;
 let config: ElectronShellConfig = loadShellConfig();
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      return;
+    }
+    const pdv = obterPdvWindow();
+    if (pdv) {
+      if (pdv.isMinimized()) pdv.restore();
+      pdv.focus();
+      return;
+    }
+    if (app.isReady()) {
+      bootstrap().catch((error) => {
+        console.error("Falha ao reabrir após segunda instância:", error);
+      });
+    }
+  });
+}
 
 function loadShellConfig(): ElectronShellConfig {
   return loadElectronConfig({
@@ -29,10 +71,48 @@ function preloadPath(): string {
   return path.join(__dirname, "preload.js");
 }
 
-function shellPagePath(fileName: "offline.html" | "configure.html"): string {
+function shellPagePath(
+  fileName: "offline.html" | "configure.html" | "local-backend.html",
+): string {
   const besideMain = path.join(__dirname, fileName);
   if (existsSync(besideMain)) return besideMain;
   return path.join(projectRoot(), "electron", fileName);
+}
+
+let stopInFlight: Promise<void> | null = null;
+
+async function stopNextProcess(): Promise<void> {
+  if (stopInFlight) return stopInFlight;
+  stopInFlight = (async () => {
+    const child = nextProcess;
+    nextProcess = null;
+    const pid = child?.pid ?? readDesktopPid(projectRoot());
+    if (pid && isPidAlive(pid)) {
+      await stopProcessTreeGracefully(pid);
+    }
+    clearDesktopPid(projectRoot());
+  })().finally(() => {
+    stopInFlight = null;
+  });
+  return stopInFlight;
+}
+
+function stopNextProcessSyncFallback(): void {
+  const pid = nextProcess?.pid ?? readDesktopPid(projectRoot());
+  nextProcess = null;
+  if (pid && process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+  } else if (pid) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      /* ignore */
+    }
+  }
+  clearDesktopPid(projectRoot());
 }
 
 async function probeOnce(): Promise<ServerAvailability> {
@@ -48,7 +128,7 @@ async function probeOnce(): Promise<ServerAvailability> {
   return availability;
 }
 
-async function waitForNextReadyInDev(): Promise<ServerAvailability> {
+async function waitForNextReady(): Promise<ServerAvailability> {
   const started = Date.now();
   let last: ServerAvailability | null = null;
 
@@ -64,41 +144,33 @@ async function waitForNextReadyInDev(): Promise<ServerAvailability> {
   );
 }
 
-function spawnNextDev(): ChildProcess {
+function spawnLocalNextBackend(): ChildProcess {
   const root = projectRoot();
-  const nextCli = path.join(root, "node_modules", "next", "dist", "bin", "next");
-  const env = { ...process.env };
-  delete env.CDS_FISCAL_ENCRYPTION_KEY;
-  const child = spawn(process.execPath, [nextCli, "dev", "--hostname", "127.0.0.1", "--port", "3000"], {
-    cwd: root,
-    env,
+  reclaimDesktopOrphanPid(root);
+  const child = spawnNextWithFiscalKey({
+    root,
+    preferProductionStart: false,
+    hostname: "127.0.0.1",
+    port: "3000",
     stdio: "inherit",
-    windowsHide: true,
   });
+
+  if (child.pid) {
+    writeDesktopPid(root, child.pid);
+  }
 
   child.on("exit", (code, signal) => {
     nextProcess = null;
+    clearDesktopPid(root);
     if (!shuttingDown && code && code !== 0) {
-      console.error(`Next.js encerrou inesperadamente (code=${code}, signal=${signal ?? "none"}).`);
+      console.error(
+        `Next.js (inicializador fiscal) encerrou inesperadamente (code=${code}, signal=${signal ?? "none"}).`,
+      );
       app.quit();
     }
   });
 
   return child;
-}
-
-function stopNextProcess(): void {
-  if (!nextProcess || nextProcess.killed) return;
-  const child = nextProcess;
-  nextProcess = null;
-  if (process.platform === "win32") {
-    spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    return;
-  }
-  child.kill("SIGTERM");
 }
 
 function createMainWindow(): BrowserWindow {
@@ -118,7 +190,6 @@ function createMainWindow(): BrowserWindow {
     mainWindow = null;
   });
 
-  // Bloqueia navegação para origens fora do servidor configurado (e páginas locais file:).
   win.webContents.on("will-navigate", (event, url) => {
     if (url.startsWith("file:")) return;
     if (!config.serverOrigin) {
@@ -165,6 +236,15 @@ async function showOfflinePage(availability: ServerAvailability): Promise<void> 
   await mainWindow.loadFile(shellPagePath("offline.html"), { search: query.toString() });
 }
 
+async function showLocalBackendPage(probe: LocalBackendProbe): Promise<void> {
+  if (!mainWindow) mainWindow = createMainWindow();
+  const query = new URLSearchParams({
+    code: probe.code,
+    message: probe.message,
+  });
+  await mainWindow.loadFile(shellPagePath("local-backend.html"), { search: query.toString() });
+}
+
 async function showApplication(availability: ServerAvailability): Promise<void> {
   if (!mainWindow) mainWindow = createMainWindow();
   if (!config.serverOrigin) {
@@ -177,32 +257,61 @@ async function showApplication(availability: ServerAvailability): Promise<void> 
   await mainWindow.loadURL(config.serverOrigin);
 }
 
-async function connectToConfiguredServer(): Promise<ServerAvailability> {
+async function ensureLocalBackendReady(): Promise<
+  { ok: true; availability: ServerAvailability } | { ok: false; probe: LocalBackendProbe }
+> {
+  reclaimDesktopOrphanPid(projectRoot());
+  const probe = await probeLocalPostgres(projectRoot());
+  lastLocalProbe = probe;
+  if (!probe.ok) {
+    return { ok: false, probe };
+  }
+
+  const initial = await probeOnce();
+  if (!canLoadApplication(initial)) {
+    if (!nextProcess) {
+      nextProcess = spawnLocalNextBackend();
+    }
+    const availability = await waitForNextReady();
+    return { ok: true, availability };
+  }
+
+  const adopted = readDesktopPid(projectRoot());
+  if (adopted && isPidAlive(adopted)) {
+    console.log(`Next.js já responde em ${config.serverOrigin}; spawn omitido (pid=${adopted}).`);
+  } else {
+    console.log(`Next.js já responde em ${config.serverOrigin}; spawn omitido.`);
+  }
+  return { ok: true, availability: initial };
+}
+
+async function connectToConfiguredServer(): Promise<
+  | { kind: "ready"; availability: ServerAvailability }
+  | { kind: "local_backend"; probe: LocalBackendProbe }
+  | { kind: "station_offline"; availability: ServerAvailability }
+> {
   if (!config.serverOrigin) {
     throw new Error("connect sem serverOrigin");
   }
 
-  if (config.mode === "dev" && config.allowSpawnNext) {
-    const initial = await probeOnce();
-    if (!canLoadApplication(initial)) {
-      nextProcess = spawnNextDev();
-    } else {
-      console.log(`Next.js já responde em ${config.serverOrigin}; spawn omitido.`);
+  if (config.allowSpawnNext) {
+    const local = await ensureLocalBackendReady();
+    if (!local.ok) {
+      return { kind: "local_backend", probe: local.probe };
     }
-    return waitForNextReadyInDev();
+    return { kind: "ready", availability: local.availability };
   }
 
-  // Modo estação (ou open sem spawn): uma verificação clara, sem fallback para localhost.
   const availability = await probeOnce();
   if (!canLoadApplication(availability)) {
     console.error(availability.message);
     console.error("Modo estação: sem fallback silencioso para outro host/porta (ex.: 127.0.0.1:3000).");
+    return { kind: "station_offline", availability };
   }
-  return availability;
+  return { kind: "ready", availability };
 }
 
 async function retryConnectionFromRenderer() {
-  // Relê env/arquivos — permite corrigir cds-station.json sem reiniciar o processo.
   config = loadShellConfig();
 
   if (config.configIssue || !config.serverOrigin) {
@@ -220,22 +329,38 @@ async function retryConnectionFromRenderer() {
     };
   }
 
-  const availability = await probeOnce();
-  if (canLoadApplication(availability)) {
-    await showApplication(availability);
+  const connected = await connectToConfiguredServer();
+  if (connected.kind === "ready") {
+    await showApplication(connected.availability);
     return {
       ok: true,
       origin: config.serverOrigin,
-      message: availability.message,
-      availability,
+      message: connected.availability.message,
+      availability: connected.availability,
     };
   }
-  await showOfflinePage(availability);
+
+  if (connected.kind === "local_backend") {
+    await showLocalBackendPage(connected.probe);
+    return {
+      ok: false,
+      origin: config.serverOrigin,
+      message: connected.probe.message,
+      availability: {
+        kind: "unreachable" as const,
+        origin: config.serverOrigin,
+        message: connected.probe.message,
+        cause: connected.probe.code,
+      },
+    };
+  }
+
+  await showOfflinePage(connected.availability);
   return {
     ok: false,
     origin: config.serverOrigin,
-    message: availability.message,
-    availability,
+    message: connected.availability.message,
+    availability: connected.availability,
   };
 }
 
@@ -262,7 +387,7 @@ async function runSmokeChecks(): Promise<void> {
   if (!ok) {
     console.error("CDS_ELECTRON_SMOKE: isolamento falhou", isolation);
     shuttingDown = true;
-    stopNextProcess();
+    await stopNextProcess();
     app.exit(1);
     return;
   }
@@ -274,14 +399,14 @@ async function runSmokeChecks(): Promise<void> {
     serverOrigin: config.serverOrigin,
     configIssue: config.configIssue?.kind ?? null,
     availability: lastAvailability?.kind ?? null,
+    localProbe: lastLocalProbe?.code ?? null,
   });
   shuttingDown = true;
-  stopNextProcess();
+  await stopNextProcess();
   app.exit(0);
 }
 
 async function bootstrap(): Promise<void> {
-  // Sem permissões privilegiadas extras; sessão padrão do Electron preserva cookies httpOnly do Next.
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false);
   });
@@ -295,6 +420,27 @@ async function bootstrap(): Promise<void> {
       availability: lastAvailability,
     }),
     retryConnection: retryConnectionFromRenderer,
+    abrirPdv: (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, [mainWindow])) {
+        return { ok: false, criada: false, focada: false, message: "Remetente IPC não autorizado." };
+      }
+      return abrirOuFocarPdv({
+        getMainWindow: () => mainWindow,
+        getServerOrigin: () => config.serverOrigin,
+        preloadPath,
+      });
+    },
+    notificarF12: (event, payload) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, [mainWindow, obterPdvWindow()])) {
+        return { ok: false };
+      }
+      const id = payload && typeof payload === "object" && "caixaSessaoId" in payload
+        ? Number((payload as { caixaSessaoId: unknown }).caixaSessaoId)
+        : NaN;
+      if (!Number.isInteger(id) || id <= 0) return { ok: false };
+      notificarF12Alterado(id);
+      return { ok: true };
+    },
   });
 
   console.log(
@@ -310,14 +456,16 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  const availability = await connectToConfiguredServer();
+  const connected = await connectToConfiguredServer();
 
-  if (canLoadApplication(availability)) {
-    await showApplication(availability);
+  if (connected.kind === "ready") {
+    await showApplication(connected.availability);
+  } else if (connected.kind === "local_backend") {
+    await showLocalBackendPage(connected.probe);
   } else if (config.mode === "station") {
-    await showOfflinePage(availability);
+    await showOfflinePage(connected.availability);
   } else {
-    throw new Error(availability.message);
+    throw new Error(connected.availability.message);
   }
 
   if (process.env.CDS_ELECTRON_SMOKE === "1") {
@@ -325,31 +473,46 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-app.whenReady().then(() => {
-  bootstrap().catch((error) => {
-    console.error("Falha ao iniciar o shell Electron:", error);
-    stopNextProcess();
-    app.exit(1);
-  });
-});
-
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
-
-app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0 && app.isReady()) {
+if (gotSingleInstanceLock) {
+  app.whenReady().then(() => {
     bootstrap().catch((error) => {
-      console.error("Falha ao reabrir janela Electron:", error);
+      console.error("Falha ao iniciar o shell Electron:", error);
+      void stopNextProcess().finally(() => app.exit(1));
     });
-  }
-});
+  });
 
-app.on("before-quit", () => {
-  shuttingDown = true;
-  stopNextProcess();
-});
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
 
-app.on("will-quit", () => {
-  stopNextProcess();
-});
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0 && app.isReady()) {
+      bootstrap().catch((error) => {
+        console.error("Falha ao reabrir janela Electron:", error);
+      });
+    }
+  });
+
+  app.on("before-quit", (event) => {
+    if (shuttingDown && !stopInFlight) return;
+    event.preventDefault();
+    shuttingDown = true;
+    void stopNextProcess()
+      .catch((error) => {
+        console.error("Falha no encerramento gracioso do backend:", error);
+        stopNextProcessSyncFallback();
+      })
+      .finally(() => {
+        app.exit(0);
+      });
+  });
+
+  app.on("will-quit", () => {
+    const pid = readDesktopPid(projectRoot());
+    if (pid && isPidAlive(pid)) {
+      stopNextProcessSyncFallback();
+    } else {
+      clearDesktopPid(projectRoot());
+    }
+  });
+}

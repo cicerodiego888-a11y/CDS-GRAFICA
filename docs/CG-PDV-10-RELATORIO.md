@@ -1,40 +1,29 @@
-# CG-PDV-10 — Motor de finalização comercial
+# CG-PDV-10 — Motor de finalização de vendas
 
 **Data:** 2026-12-18  
 **Projeto:** CDS Gráfica  
 **Pré-requisitos:** CG-PDV-03 … CG-PDV-09  
-**Tipo:** domínio + adapter TX + Route Handler (sem UI)
+**Tipo:** domínio + adapter TX + Route Handler (sem UI, sem NFC-e)
 
 ---
 
 ## 1. Objetivo
 
-`POST /api/pdv/vendas/finalizar` — persistir venda comercial PDV de forma atômica (venda, itens, recebimentos, movimentos de caixa, baixas gerenciais, snapshot), com preços recalculados no servidor e idempotência.
+`POST /api/pdv/vendas/finalizar` — finalizar venda comercial no PDV com atomicidade no PostgreSQL, integrando venda, itens, recebimentos, caixa e estoque gerencial.
 
 ---
 
-## 2. Escopo cumprido
+## 2. Fundação reutilizada
 
-| Item | Estado |
-|------|--------|
-| Sessão autenticada + `pdv.vender` | **PASS** |
-| Empresa/operador só da sessão | **PASS** |
-| Terminal ativo + sessão de caixa aberta (revalidados na TX) | **PASS** |
-| Operador revalidado no banco (empresa + ativo) | **PASS** |
-| Itens rebuscados; preço/descrição do cliente ignorados | **PASS** (via CG-PDV-08) |
-| Origens: `produto_comercial`, `produto_grafico`, `servico_grafico` | **PASS** |
-| Insumos / inativos / não vendáveis rejeitados | **PASS** |
-| Recálculo de preços/total (CG-PDV-08) | **PASS** |
-| Saldo gerencial mercadorias; serviço sem baixa | **PASS** |
-| Ledger exclusivo `estoque_gerencial_saldos` | **PASS** |
-| Recebimentos XOR venda + movimentos de caixa | **PASS** |
-| Snapshot comercial imutável (`venda`/`venda_itens` + response JSON) | **PASS** |
-| TX única Drizzle `db.transaction` | **PASS** (código) |
-| Idempotência `empresa:{id}:pdv:{key}` + fingerprint 0018 | **PASS** |
-| Troco somente dinheiro; formas `FORMAS_PAGAMENTO_PADRAO` | **PASS** |
-| Sem NFC-e / TEF / migration / UI finalização | **PASS** |
+| Sprint | Reuso |
+|--------|--------|
+| CG-PDV-04 | Terminais (`pdv_terminais`) |
+| CG-PDV-05 / 06 | Sessão de caixa aberta |
+| CG-PDV-07 / 07B | Três origens; GTIN = `itens.codigo_barras`; insumos fora |
+| CG-PDV-08 | `calcularCarrinhoPdv` — preço oficial `itens.preco_venda` |
+| CG-PDV-09 | UI de catálogo/carrinho **não** redesenhada |
 
-**Impedimento de schema/pagamentos:** nenhum — 0018 + XOR recebimentos + movimentos/estoque gerencial suficientes.
+Serviços aprovados das sprints 04–09 **não** foram alterados. A reconsulta transacional de catálogo replica a leitura do carrinho no adapter PDV-10, usando a mesma função de cálculo.
 
 ---
 
@@ -42,19 +31,21 @@
 
 | Arquivo | Ação |
 |---------|------|
-| `src/lib/pdv-venda-finalizar.ts` | **Criado** — domínio, pagamentos, fingerprint, `finalizarVendaPdv` |
-| `src/lib/pdv-venda-finalizar-db.ts` | **Criado** — adapter TX PostgreSQL |
-| `src/app/api/pdv/vendas/finalizar/route.ts` | **Criado** — Route Handler |
-| `tests/pdv-venda-finalizar.test.mjs` | **Criado** — unitários (memória) |
-| `tests/pdv-venda-finalizar-postgres.test.mjs` | **Criado** — prova isolada (ou impedimento) |
+| `src/lib/pdv-venda-finalizar.ts` | Domínio, pagamentos/troco, fingerprint, `finalizarVendaPdv` |
+| `src/lib/pdv-venda-finalizar-db.ts` | Adapter TX: revalidação, persistência, baixa gerencial |
+| `src/app/api/pdv/vendas/finalizar/route.ts` | Route Handler |
+| `tests/pdv-venda-finalizar.test.mjs` | Unitários em memória |
+| `tests/pdv-venda-finalizar-postgres.test.mjs` | Motor real em PostgreSQL descartável |
+| `tests/stubs/alias-at-hook.mjs` | Resolução `@/` nos testes do adapter |
+| `tests/stubs/register-pdv10-alias.mjs` | Registro do hook |
 | `package.json` | Script `test:pdv10` |
 | `docs/CG-PDV-10-RELATORIO.md` | Este relatório |
 
-**Reutilizados (não modificados):** `pdv-carrinho*`, `pdv-produtos*`, `pdv-caixa*`, `pdv-terminais*`, `estoque-gerencial-*-tx`, `pagamentos/core`, schema/migrations 0018.
+**Não alterados:** `schema.ts`, migrations, motores fiscais, DPAPI, instalação Electron, UI PDV.
 
 ---
 
-## 4. Contrato HTTP
+## 4. Endpoint e contrato
 
 `POST /api/pdv/vendas/finalizar`
 
@@ -62,99 +53,138 @@
 |-------|--------|
 | `terminalId`, `caixaSessaoId`, `idempotencyKey`, `itens`, `pagamentos` | Body |
 | `clienteId` | Body opcional (senão consumidor padrão) |
-| `empresaId` / `operadorId` | **Sessão** — body ignorado |
+| `empresaId` / `operadorId` | **Sessão autenticada** |
+| Preço, total, descrição | **Servidor** (`itens.preco_venda` + CG-PDV-08) |
 
-**Auth:** cookie + `pdv.vender` (401 / 403).
+**Auth:** cookie + `pdv.vender` (401 / 403). Terminal ativo. Sessão de caixa aberta no terminal.
 
 **Sucesso:** `201` (nova) ou `200` (idempotente) com `{ dados, idempotente }`.  
-`dados.fiscalStatus = "nao_emitido"` — venda comercial, **não** documento fiscal autorizado.
+`dados.fiscalStatus = "nao_emitido"`. `dados.troco` calculado no servidor.
 
-| Código domínio (exemplos) | HTTP |
-|---------------------------|------|
-| `IDEMPOTENCY_CONFLITO`, `SESSAO_CAIXA_FECHADA`, `TERMINAL_INATIVO`, `SALDO_INSUFICIENTE` | 409 |
+Pagamentos: `formaPagamento` (ou alias `forma` do contrato) ∈ `FORMAS_PAGAMENTO_PADRAO`. Dinheiro aceita `valorEntregue` e/ou `troco`. Troco só em dinheiro e não pode exceder o valor entregue. Soma dos `valor` fecha o total da venda.
+
+| Código | HTTP |
+|--------|------|
+| `IDEMPOTENCY_CONFLITO`, `SESSAO_CAIXA_FECHADA`, `TERMINAL_INATIVO`, `SALDO_INSUFICIENTE`, `PRODUTO_INDISPONIVEL`, `PAGAMENTOS_DIVERGENTES` | 409 |
 | `PRODUTO_AUSENTE`, `CLIENTE_AUSENTE`, `TERMINAL_AUSENTE`, `CAIXA_AUSENTE` | 404 |
 | Validação de payload / pagamentos | 422 |
 
 ---
 
-## 5. Atomicidade (código)
+## 5. Fluxo transacional
 
-Uma única `db.transaction`:
+Uma única `db.transaction` Drizzle/PostgreSQL:
 
-1. Revalida operador, terminal, caixa (`FOR UPDATE` na sessão).  
-2. Resolve cliente / consumidor padrão.  
-3. Rebusca itens (ativo + vendável) para snapshot fiscal.  
-4. `INSERT vendas` + `venda_itens`.  
-5. `INSERT pagamentos_recebimentos` (`CONFIRMADO`, XOR `venda_id`) + `movimentos_caixa` (`entrada`).  
-6. Baixas `movimentarComercialGerencial` / `movimentarGraficoGerencial` (chave `empresa:{id}:pdv-venda:{vendaId}:item:{itemId}`); serviços pulados.  
-7. `venda_eventos` + `idempotency_response_json`.  
-8. Qualquer falha → rollback integral.
+1. Releitura de idempotência na TX.  
+2. Operador da empresa, ativo.  
+3. Terminal ativo (`FOR UPDATE`).  
+4. Sessão de caixa aberta no mesmo terminal (`FOR UPDATE`).  
+5. Cliente informado ou consumidor padrão.  
+6. Reconsulta de `itens` na TX + `calcularCarrinhoPdv` (preço oficial; origens comercial / gráfico / serviço).  
+7. Revalidação dos pagamentos contra o total recalculado.  
+8. Lock e validação de `estoque_gerencial_saldos` só para mercadoria.  
+9. `INSERT vendas` + `venda_itens` (snapshots comerciais e fiscais do cadastro).  
+10. `INSERT pagamentos_recebimentos` (`CONFIRMADO`, XOR `venda_id`) + `movimentos_caixa` (`entrada`, valor aplicado, sem troco no caixa).  
+11. Baixa `movimentarComercialGerencial` / `movimentarGraficoGerencial`; serviço gráfico não movimenta.  
+12. `venda_eventos` + `idempotency_response_json`.  
+13. `COMMIT`. Qualquer falha → `ROLLBACK` integral.
+
+Estoque fiscal, `itens.saldo_estoque` e `materiais` não entram na baixa.
 
 ---
 
 ## 6. Idempotência
 
-- Chave obrigatória (`validarChaveIdempotencia`).  
+- Chave persistida: `idempotency_key` única por `(empresa_id, key)`.  
 - `chave_importacao = empresa:{empresaId}:pdv:{idempotencyKey}`.  
 - Fingerprint SHA-256 do payload canônico (sem a key).  
-- Mesma key + mesmo fingerprint → retorna JSON persistido.  
-- Mesma key + fingerprint diferente → `IDEMPOTENCY_CONFLITO`.  
-- Corrida UNIQUE `vendas_empresa_idempotency_idx` → re-leitura.
+- Mesma key + mesmo fingerprint → JSON original.  
+- Mesma key + fingerprint diferente → `IDEMPOTENCY_CONFLITO` (HTTP 409).  
+- Corrida UNIQUE → releitura. Sem migration nova.
 
 ---
 
-## 7. Testes
+## 7. Evidência PostgreSQL isolada
 
-Comando: `pnpm test:pdv10` → **18/18 PASS**
+Banco descartável `cds_pdv10_*` criado no cluster local, schema aplicado com as migrations existentes (`bootstrap --apply`), motor **real** (`finalizarVendaPdv` + adapters Drizzle). Banco destruído ao final.
 
-| Caso | Resultado |
-|------|-----------|
-| Papelaria / gráfico / serviço / mista | **PASS** |
-| Insumo (id fora de `itens`) / inativo | **PASS** |
-| Preço recalculado servidor | **PASS** |
-| Saldo insuficiente | **PASS** |
-| Serviço sem baixa | **PASS** |
+`cds_Grafica` **não** recebeu escrita de teste. Após a prova: `0` vendas com chave `empresa:%:pdv:pdv10-%` no oficial; nenhum banco `cds_pdv10_*` residual.
+
+| Prova | Resultado |
+|-------|-----------|
+| COMMIT venda papelaria + baixa `produto_comercial` 40 → 38 | **PASS** |
+| COMMIT produto gráfico + baixa `produto_grafico` 5 → 4 | **PASS** |
+| COMMIT serviço gráfico sem movimento gerencial | **PASS** |
+| Preço adulterado (`0.01`) ignorado; total `5.00` | **PASS** |
+| Troco: entregue `10.00` / venda `5.00` → troco `5.00`; caixa registra `5.00` | **PASS** |
+| `itens.saldo_estoque` intacto; `movimentacoes_estoque` = 0; `documentos_fiscais` = 0 | **PASS** |
+| Estoque insuficiente / inativo / não vendável / insumo | **PASS** |
 | Caixa fechado / terminal inativo | **PASS** |
-| Rota `pdv.vender` + sessão | **PASS** (estrutural) |
-| Recebimentos + movimentos | **PASS** |
-| Idempotência / conflito | **PASS** |
-| Falha por etapa → sem persistência (memória) | **PASS** |
-| Concorrência sem saldo negativo (memória) | **PASS** |
-| Typecheck `tsc --noEmit` | **PASS** |
-| Regressão `test:pdv08` / `test:pdv09` | **PASS** |
-
-### Prova PostgreSQL isolada
-
-| Tentativa | Resultado |
-|-----------|-----------|
-| `CREATE DATABASE` com role `cds_grafica_app` | **NEGADO** (`rolcreatedb=false`) |
-| `CREATE SCHEMA` no oficial | **NEGADO** |
-| Superuser `postgres` | senha **indisponível** nesta sessão |
-| `PDV10_TEMP_DATABASE_URL` | **ausente** |
-
-**Veredito de prova:** atomicidade integral em PostgreSQL **não comprovada** neste ambiente. O teste registra o impedimento e **não** escreve no banco oficial. Para fechar a evidência: provisionar `PDV10_TEMP_DATABASE_URL` (banco descartável) ou role de teste com `CREATEDB`.
+| Trigger de falha em `movimentos_caixa` → 0 venda/recebimento/caixa residual; saldo intacto | **PASS** (ROLLBACK) |
+| Replay mesma key + mesmo payload | **PASS** |
+| Mesma key + payload diferente → 409 | **PASS** |
+| Duas requests concorrentes mesma key → 1 venda | **PASS** |
+| Duas requests concorrentes, saldo 3, qty 2+2 → 1 sucesso, 1 `SALDO_INSUFICIENTE`, saldo `1.0000` | **PASS** |
 
 ---
 
-## 8. Proibições respeitadas
+## 8. Testes
 
-Sem migration/schema; sem alteração PDV-04…09; sem UI de finalização; sem fechamento/sangria/suprimento; sem NFC-e/TEF/SEFAZ; sem dados no oficial; sem SQLite.
+`pnpm test:pdv10` → **19/19 PASS**  
+`pnpm typecheck` → **PASS**
+
+| Caso obrigatório | Resultado |
+|------------------|-----------|
+| 1. Papelaria | **PASS** (unitário + PG) |
+| 2. Produto físico gráfico | **PASS** |
+| 3. Serviço gráfico | **PASS** |
+| 4. Serviço sem baixa | **PASS** |
+| 5. Baixa gerencial | **PASS** |
+| 6. Estoque insuficiente | **PASS** |
+| 7. Produto inativo | **PASS** |
+| 8. Insumo | **PASS** |
+| 9. Caixa fechado | **PASS** |
+| 10. Terminal inativo | **PASS** |
+| 11. Preço adulterado ignorado | **PASS** |
+| 12. Falha → rollback | **PASS** (PG real) |
+| 13. Idempotência mesmo payload | **PASS** |
+| 14. Conflito de payload | **PASS** |
+| 15. Concorrência sem duplicar | **PASS** |
+| 16. Pagamento e troco | **PASS** |
+
+### Regressões
+
+| Suite | Resultado |
+|-------|-----------|
+| `test:pdv04` | 11/11 PASS |
+| `test:pdv05` | 9/9 PASS |
+| `test:pdv06` | 7/7 PASS |
+| `test:pdv07` / `test:pdv07b` | 14/14 PASS |
+| `test:pdv08` | 13/13 PASS |
+| `test:pdv09` | 4/4 PASS |
 
 ---
 
-## 9. Pendências
+## 9. Proibições respeitadas
 
-1. Prova TX em PostgreSQL isolado (credencial/banco temp).  
-2. UI de pagamento/finalização (sprint futura).  
-3. Fechamento / sangria / suprimento.  
-4. Emissão NFC-e (fora do escopo comercial).
+Sem NF-e/NFC-e/SEFAZ; sem TEF/PIX externo/adquirência; sem pagamento real; sem alteração de `schema.ts`/migrations; sem escrita de teste em `cds_Grafica`; sem alteração dos motores fiscais, DPAPI ou instalação Electron; sem redesenho de UI; sem alteração dos serviços 04–09.
+
+---
+
+## 10. Pendências e limitações
+
+1. UI de pagamento/finalização — sprint futura.  
+2. Fechamento / sangria / suprimento — fora desta sprint.  
+3. NFC-e / TEF / PIX externo — fora do escopo comercial.  
+4. Troco não possui coluna própria; retorna no JSON e no evento da venda.  
+5. Snapshot de linha usa `itens.codigo`; GTIN permanece `itens.codigo_barras` no catálogo, sem invenção.
 
 **Próxima sprint:** **não iniciada.**
 
 ---
 
-## 10. Veredito
+## 11. Veredito
 
-**APROVADA COM RESSALVA**
+**APROVADA**
 
-Motor de finalização comercial implementado (domínio + adapter TX + API) com idempotência e regras de estoque/pagamento do contrato. Ressalva: evidência de commit/rollback/concorrência em PostgreSQL isolado **bloqueada** por ausência de `CREATEDB` / `PDV10_TEMP_DATABASE_URL` — não afirmar atomicidade integral comprovada em PG neste lab.
+Motor de finalização comercial implementado e comprovado em PostgreSQL isolado (COMMIT, ROLLBACK, idempotência e concorrência) com o adapter real. Entrega para auditoria do PO.

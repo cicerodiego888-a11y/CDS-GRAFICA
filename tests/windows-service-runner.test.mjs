@@ -1,3 +1,7 @@
+/**
+ * Runner de produção (lock/logger) — preservado após descontinuidade do WinSW (05F).
+ * Scripts WinSW operacionais foram arquivados em archive/cg-instalacao-winsw-discontinued/.
+ */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -25,39 +29,34 @@ async function waitFor(predicate, timeoutMs, label) {
   throw new Error(`Timeout aguardando: ${label}`);
 }
 
-test("windows-service: artefatos e scripts presentes", () => {
+test("production-runner: artefatos presentes e WinSW operacional ausente", () => {
   for (const relative of [
     "scripts/server/production-runner.mjs",
     "scripts/server/stop-production.mjs",
     "scripts/server/lib/logger.mjs",
     "scripts/server/lib/process-lock.mjs",
-    "scripts/windows-service/cds-grafica-next.xml.template",
-    "scripts/windows-service/install-service.ps1",
-    "scripts/windows-service/uninstall-service.ps1",
-    "scripts/windows-service/prepare-layout.ps1",
   ]) {
     assert.equal(existsSync(path.join(root, relative)), true, relative);
   }
 
+  assert.equal(existsSync(path.join(root, "scripts/windows-service")), false);
+  assert.equal(existsSync(path.join(root, "tools/winsw")), false);
+
   const pkg = JSON.parse(read("package.json"));
   assert.equal(pkg.scripts["server:start"], "node scripts/server/production-runner.mjs");
   assert.equal(pkg.scripts["server:stop"], "node scripts/server/stop-production.mjs");
-  assert.ok(pkg.scripts.dev.includes("next"));
+  assert.equal(pkg.scripts["cds:start"], "node scripts/cds-start.mjs");
+  for (const key of Object.keys(pkg.scripts)) {
+    assert.doesNotMatch(key, /^service:/);
+  }
   assert.ok(pkg.scripts["electron:station"]);
   assert.ok(pkg.scripts["electron:dev"]);
-  assert.ok(pkg.scripts["electron:open"]);
 
   const nextConfig = read("next.config.ts");
   assert.match(nextConfig, /output:\s*"standalone"/);
-
-  const template = read("scripts/windows-service/cds-grafica-next.xml.template");
-  assert.match(template, /onfailure action="restart"/);
-  assert.match(template, /onfailure action="none"/);
-  assert.match(template, /PostgreSQL/);
-  assert.doesNotMatch(template, /<env name="DATABASE_URL"/);
 });
 
-test("windows-service: logger e lock exclusivos", async () => {
+test("production-runner: logger e lock exclusivos", async () => {
   const temp = mkdtempSync(path.join(tmpdir(), "cds-svc-"));
   try {
     const { createLogger } = await import(pathToFileURL(path.join(root, "scripts/server/lib/logger.mjs")).href);
@@ -78,43 +77,7 @@ test("windows-service: logger e lock exclusivos", async () => {
   }
 });
 
-test("windows-service: install/uninstall recusam sem confirmação", () => {
-  const install = spawnSync(
-    "powershell",
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "scripts/windows-service/install-service.ps1")],
-    { cwd: root, encoding: "utf8" },
-  );
-  assert.equal(install.status, 2, install.stdout + install.stderr);
-  assert.match(install.stdout + install.stderr, /ConfirmInstall|recusada/i);
-
-  const uninstall = spawnSync(
-    "powershell",
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "scripts/windows-service/uninstall-service.ps1")],
-    { cwd: root, encoding: "utf8" },
-  );
-  assert.equal(uninstall.status, 2, uninstall.stdout + uninstall.stderr);
-  assert.match(uninstall.stdout + uninstall.stderr, /ConfirmUninstall|recusada/i);
-});
-
-test("windows-service: prepare-layout gera XML sem instalar serviço", () => {
-  const prepare = spawnSync(
-    "powershell",
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "scripts/windows-service/prepare-layout.ps1")],
-    { cwd: root, encoding: "utf8" },
-  );
-  assert.equal(prepare.status, 0, prepare.stdout + prepare.stderr);
-  assert.match(prepare.stdout, /NÃO instalado|NAO instalado|não instalado/i);
-
-  const xmlPath = path.join(root, "runtime", "windows-service", "CDSGraficaNext.xml");
-  assert.equal(existsSync(xmlPath), true);
-  const xml = readFileSync(xmlPath, "utf8");
-  assert.match(xml, /CDSGraficaNext/);
-  assert.match(xml, /production-runner\.mjs/);
-  assert.match(xml, /CDS_SERVER_HOST/);
-  assert.doesNotMatch(xml, /<env name="DATABASE_URL"/);
-});
-
-test("windows-service: start/stop, logs, duplicata e recuperação controlada", async () => {
+test("production-runner: start/stop, logs, duplicata e recuperação controlada", async () => {
   const tempRuntime = mkdtempSync(path.join(tmpdir(), "cds-runtime-"));
   const tempLogs = mkdtempSync(path.join(tmpdir(), "cds-logs-"));
   const env = {
@@ -186,17 +149,15 @@ test("windows-service: start/stop, logs, duplicata e recuperação controlada", 
       env,
       encoding: "utf8",
     });
-    for (const child of [first]) {
-      if (child.exitCode == null) {
-        try { child.kill(); } catch { /* ignore */ }
-      }
+    if (first.exitCode == null) {
+      try { first.kill(); } catch { /* ignore */ }
     }
     rmSync(tempRuntime, { recursive: true, force: true });
     rmSync(tempLogs, { recursive: true, force: true });
   }
 });
 
-test("windows-service: runner não trata health degradado como motivo de exit imediato", () => {
+test("production-runner: health degradado não causa exit imediato", () => {
   const runner = read("scripts/server/production-runner.mjs");
   assert.match(runner, /health degradado/);
   assert.match(runner, /possível falha de banco|possivel falha de banco/);

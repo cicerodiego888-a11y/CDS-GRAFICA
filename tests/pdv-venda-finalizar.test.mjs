@@ -140,7 +140,13 @@ class FinalizarMemoria {
       recebimentos: staging.recebimentos,
       movimentosCaixa: staging.movimentos,
       baixasEstoque: staging.baixas,
+      troco: "0.00",
     };
+    const trocoCentavos = dados.pagamentos.reduce(
+      (acc, p) => acc + Math.round(Number(p.troco ?? "0") * 100),
+      0,
+    );
+    resultado.troco = `${Math.trunc(trocoCentavos / 100)}.${String(trocoCentavos % 100).padStart(2, "0")}`;
     staging.responseJson = JSON.stringify(resultado);
     this.vendas.push(staging);
     return resultado;
@@ -228,6 +234,15 @@ test("pagamentos: soma deve fechar; troco só em dinheiro", () => {
     total,
   );
   assert.equal(ok.length, 2);
+  assert.equal(ok[0].troco, "10.00");
+  assert.throws(
+    () =>
+      validarPagamentosPdv(
+        [{ formaPagamento: "Dinheiro", valor: "15.00", valorEntregue: "10.00" }],
+        total,
+      ),
+    (e) => e instanceof ErroPdvFinalizacao && e.codigo === "TROCO_INVALIDO",
+  );
   assert.throws(
     () =>
       validarPagamentosPdv(
@@ -240,6 +255,18 @@ test("pagamentos: soma deve fechar; troco só em dinheiro", () => {
     () => validarPagamentosPdv([{ formaPagamento: "PIX", valor: "10.00" }], total),
     (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PAGAMENTOS_DIVERGENTES",
   );
+});
+
+test("pagamento e troco em dinheiro", async () => {
+  const d = deps();
+  const { resultado } = await finalizarVendaPdv(d, {
+    ...baseEntrada({
+      idempotencyKey: "troco-ok",
+      pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00", valorEntregue: "10.00" }],
+    }),
+  });
+  assert.equal(resultado.total, "5.00");
+  assert.equal(resultado.troco, "5.00");
 });
 
 test("venda papelaria recalcula preço no servidor", async () => {
@@ -480,6 +507,7 @@ test("adapter usa db.transaction e estoque gerencial", async () => {
   assert.match(codigo, /pagamentosRecebimentos/);
   assert.match(codigo, /movimentosCaixa/);
   assert.match(codigo, /for\("update"\)/);
+  assert.match(codigo, /calcularCarrinhoPdv/);
   assert.match(codigo, /pdv-venda:/);
   assert.equal(codigo.includes("saldo_estoque"), false);
   assert.equal(codigo.includes("estoque_saldos"), false);

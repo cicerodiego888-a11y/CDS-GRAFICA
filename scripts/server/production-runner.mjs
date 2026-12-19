@@ -8,6 +8,7 @@ import { caminhoStore, diretorioStorePadrao } from "../fiscal-key/store.mjs";
 import { createLogger, DEFAULT_LOG_MAX_BYTES, DEFAULT_LOG_MAX_FILES } from "./lib/logger.mjs";
 import { acquireProcessLock } from "./lib/process-lock.mjs";
 import { describeDatabaseUrlPresence, redactSecrets } from "./lib/redact.mjs";
+import { gateAtivoNoAmbiente, validarReadyParaServico } from "../install/ready-gate.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const runtimeDirectory = process.env.CDS_SERVER_RUNTIME_DIR
@@ -30,7 +31,12 @@ if (envLocalContemChaveFiscal()) {
   process.exit(1);
 }
 
-loadEnv({ path: path.join(root, ".env.local"), quiet: true });
+// Env do servidor: padrão .env.local. Isolamento homolog: CDS_SERVER_ENV_FILE=caminho
+// (somente path não sensível; nunca gravar DATABASE_URL no XML WinSW).
+const serverEnvFile = process.env.CDS_SERVER_ENV_FILE
+  ? path.resolve(process.env.CDS_SERVER_ENV_FILE)
+  : path.join(root, ".env.local");
+loadEnv({ path: serverEnvFile, quiet: true });
 
 const logger = createLogger(logDirectory, "cds-grafica-next.log", {
   maxBytes: Number(process.env.CDS_SERVER_LOG_MAX_BYTES) || DEFAULT_LOG_MAX_BYTES,
@@ -162,7 +168,7 @@ function shutdown(reason, code = 0) {
   else child.once("exit", finalize);
 }
 
-function main() {
+async function main() {
   // DATABASE_URL: carregada só do ambiente do processo / .env.local do servidor.
   // Nunca é escrita no XML WinSW; logs usam apenas presença/host sem senha.
   const dbPresence = describeDatabaseUrlPresence(process.env.DATABASE_URL);
@@ -170,6 +176,27 @@ function main() {
     logger.warn("DATABASE_URL ausente no ambiente do runner (o Next pode falhar ao atender rotas).");
   } else {
     logger.info("DATABASE_URL no ambiente do runner", { status: dbPresence.summary });
+  }
+
+  // Gate READY: apenas quando CDS_REQUIRE_DB_READY=1 (serviço WinSW). Dev local não exige.
+  if (gateAtivoNoAmbiente(process.env) && process.env.CDS_SERVER_TEST_CHILD !== "1") {
+    logger.info("gate READY ativo (serviço instalado)");
+    const gate = await validarReadyParaServico({
+      runtimeDir: runtimeDirectory,
+      envPath: serverEnvFile,
+      databaseUrl: process.env.DATABASE_URL || null,
+    });
+    if (!gate.ok) {
+      logger.error("inicialização recusada pelo gate READY", {
+        codigo: gate.codigo,
+        detail: redactSecrets(gate.message || "READY inválido"),
+      });
+      process.exit(1);
+      return;
+    }
+    logger.info("gate READY OK", { database: gate.databaseSummary });
+  } else if (!gateAtivoNoAmbiente(process.env)) {
+    logger.info("gate READY inativo (desenvolvimento / sem CDS_REQUIRE_DB_READY)");
   }
 
   try {
@@ -266,4 +293,13 @@ process.on("uncaughtException", (error) => {
   shutdown("uncaughtException", 1);
 });
 
-main();
+main().catch((error) => {
+  try {
+    logger.error("falha na inicialização do runner", {
+      detail: redactSecrets(error instanceof Error ? error.stack || error.message : String(error)),
+    });
+  } catch {
+    console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+  }
+  process.exit(1);
+});

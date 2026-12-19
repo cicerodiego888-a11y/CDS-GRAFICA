@@ -1,0 +1,42 @@
+<!--
+  Template WinSW — HOMOLOGAÇÃO isolada (CG-INSTALACAO-05E).
+  NÃO usar como serviço de produção. ID distinto de CDSGraficaNext.
+
+  Isolamento:
+  - CDS_SERVER_ENV_FILE → .env.homolog.inst05
+  - CDS_SERVER_RUNTIME_DIR → runtime/homolog-inst05 (READY homolog)
+  - startmode Manual (nunca Automatic / delayedAutoStart)
+
+  Sem DATABASE_URL, senha ou chave fiscal neste XML.
+-->
+<service>
+  <id>CDSGraficaNextHomolog</id>
+  <name>CDS Gráfica Next.js (Homolog)</name>
+  <description>Homologação isolada do runner CDS Gráfica (DPAPI + READY lab). Não é o serviço de produção.</description>
+  <executable>{{NODE_EXE}}</executable>
+  <arguments>"{{RUNNER_JS}}"</arguments>
+  <workingdirectory>{{APP_ROOT}}</workingdirectory>
+  <logpath>{{LOG_DIR}}</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+  <onfailure action="restart" delay="15 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <startmode>Manual</startmode>
+  <env name="NODE_ENV" value="production"/>
+  <env name="CDS_SERVER_HOST" value="{{SERVER_HOST}}"/>
+  <env name="CDS_SERVER_PORT" value="{{SERVER_PORT}}"/>
+  <env name="CDS_SERVER_HEALTH_INTERVAL_MS" value="60000"/>
+  <env name="CDS_REQUIRE_DB_READY" value="1"/>
+  <env name="CDS_SERVER_ENV_FILE" value="{{ENV_FILE}}"/>
+  <env name="CDS_SERVER_RUNTIME_DIR" value="{{RUNTIME_DIR}}"/>
+  <!--
+    Identidade: WinSW install /p → conta DPAPI CurrentUser (ex. DESKTOP-0S2VI75\User).
+    NÃO embutir serviceaccount, senha, DATABASE_URL ou chave fiscal.
+    Start: somente ação explícita (start-service-homolog.ps1 -ConfirmServiceStart).
+  -->
+</service>

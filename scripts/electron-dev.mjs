@@ -25,7 +25,7 @@ compile.on("exit", (code) => {
     stdio: "inherit",
     env: {
       ...envSemChaveFiscal(),
-      CDS_ELECTRON_MODE: process.env.CDS_ELECTRON_MODE ?? "dev",
+      CDS_ELECTRON_MODE: process.env.CDS_ELECTRON_MODE ?? "desktop",
       CDS_ELECTRON_SPAWN_NEXT: process.env.CDS_ELECTRON_SPAWN_NEXT ?? "1",
       CDS_ELECTRON_URL: process.env.CDS_ELECTRON_URL ?? "http://127.0.0.1:3000",
     },

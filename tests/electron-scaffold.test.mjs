@@ -20,6 +20,7 @@ test("scaffold Electron: arquivos e dependência presentes", () => {
     "electron/config.ts",
     "electron/security.ts",
     "electron/ipc.ts",
+    "electron/pdv-window.ts",
     "scripts/electron-dev.mjs",
     "scripts/electron-open.mjs",
     "tsconfig.electron.json",
@@ -33,7 +34,9 @@ test("scaffold Electron: arquivos e dependência presentes", () => {
   assert.equal(pkg.scripts["electron:dev"], "node scripts/electron-dev.mjs");
   assert.equal(pkg.scripts["electron:open"], "node scripts/electron-open.mjs");
   assert.equal(pkg.scripts["electron:compile"], "node scripts/electron-compile.mjs");
+  assert.equal(pkg.scripts["cds:start"], "node scripts/cds-start.mjs");
   assert.ok(pkg.scripts.dev.includes("next"));
+  assert.equal(existsSync(path.join(root, "electron/local-backend.ts")), true);
 });
 
 test("scaffold Electron: webPreferences isolam o renderer", () => {
@@ -46,6 +49,13 @@ test("scaffold Electron: webPreferences isolam o renderer", () => {
   const preload = read("electron/preload.ts");
   assert.match(preload, /contextBridge\.exposeInMainWorld\("cdsDesktop"/);
   assert.match(preload, /getConnection/);
+  assert.match(preload, /abrirPdv/);
+  assert.match(preload, /cds:pdv:abrir/);
+  assert.doesNotMatch(preload, /loadURL/);
+  const pdvWindow = read("electron/pdv-window.ts");
+  assert.match(pdvWindow, /new BrowserWindow/);
+  assert.match(pdvWindow, /setWindowOpenHandler\(\(\) => \(\{ action: "deny" \}\)\)/);
+  assert.doesNotMatch(pdvWindow, /partition/);
   assert.doesNotMatch(preload, /\brequire\s*\(/);
   assert.doesNotMatch(preload, /from ["']node:fs["']/);
   assert.doesNotMatch(preload, /from ["']fs["']/);
@@ -53,6 +63,8 @@ test("scaffold Electron: webPreferences isolam o renderer", () => {
   assert.doesNotMatch(preload, /DATABASE_URL/);
 
   const main = read("electron/main.ts");
+  assert.match(main, /cds:pdv:abrir|abrirPdv/);
+  assert.match(main, /setWindowOpenHandler\(\(\) => \(\{ action: "deny" \}\)\)/);
   assert.doesNotMatch(main, /DATABASE_URL/);
   assert.doesNotMatch(main, /from ["']pg["']/);
   assert.match(main, /createSecureWebPreferences/);
@@ -62,12 +74,13 @@ test("scaffold Electron: webPreferences isolam o renderer", () => {
 test("scaffold Electron: compile TypeScript do shell", () => {
   const result = spawnSync(
     process.execPath,
-    [require.resolve("typescript/bin/tsc"), "-p", "tsconfig.electron.json"],
+    [path.join(root, "scripts", "electron-compile.mjs")],
     { cwd: root, encoding: "utf8" },
   );
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.equal(existsSync(path.join(root, "dist-electron/main.js")), true);
   assert.equal(existsSync(path.join(root, "dist-electron/preload.js")), true);
+  assert.equal(existsSync(path.join(root, "dist-electron/local-backend.html")), true);
 
   const compiledPreload = read("dist-electron/preload.js");
   assert.match(compiledPreload, /contextBridge/);

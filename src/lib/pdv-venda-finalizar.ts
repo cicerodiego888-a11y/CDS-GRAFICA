@@ -17,10 +17,14 @@ import {
 import { FORMAS_PAGAMENTO_PADRAO } from "./utils.ts";
 
 export type PagamentoPdvEntrada = {
-  formaPagamento: unknown;
+  formaPagamento?: unknown;
+  /** Alias do contrato CG-PDV-02 (`forma`). */
+  forma?: unknown;
   valor: unknown;
   /** Somente dinheiro: valor entregue pelo cliente (troco = entregue − valor). Não é persistido como coluna extra. */
   valorEntregue?: unknown;
+  /** Somente dinheiro: troco explícito; se informado, não pode exceder o pagamento em dinheiro. */
+  troco?: unknown;
 };
 
 export type EntradaFinalizarVendaPdv = {
@@ -48,6 +52,7 @@ export type VendaPdvFinalizada = {
   recebimentos: { id: number; formaPagamento: string; valor: string }[];
   movimentosCaixa: { id: number; tipo: string; valor: string }[];
   baixasEstoque: { itemId: number; origemCatalogo: string; quantidade: string }[];
+  troco: string;
 };
 
 export type RepositorioFinalizacaoPdv = {
@@ -73,7 +78,9 @@ export type DadosPersistirFinalizacaoPdv = {
   fingerprint: string;
   chaveImportacao: string;
   carrinho: CarrinhoCalculado;
-  pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null }[];
+  itensEntrada: { produtoId: number; quantidade: unknown }[];
+  pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null; troco: string }[];
+  pagamentosRaw: unknown;
 };
 
 export class ErroPdvFinalizacao extends Error {
@@ -99,6 +106,20 @@ function parseIdPositivo(valor: unknown, codigo: string, rotulo: string): number
   return id;
 }
 
+function parseDecimalNaoNegativo(valor: unknown, codigo: string, mensagem: string): bigint {
+  const bruto = typeof valor === "number" ? valor.toFixed(2) : valor;
+  if (typeof bruto !== "string") {
+    throw new ErroPdvFinalizacao(codigo, mensagem);
+  }
+  const t = bruto.trim();
+  if (t === "0" || t === "0.0" || t === "0.00") return BigInt(0);
+  try {
+    return centavosDeDecimal(t);
+  } catch {
+    throw new ErroPdvFinalizacao(codigo, mensagem);
+  }
+}
+
 export function normalizarFormaPagamentoPdv(valor: unknown): string {
   if (typeof valor !== "string" || !valor.trim()) {
     throw new ErroPdvFinalizacao("FORMA_PAGAMENTO_INVALIDA", "Forma de pagamento inválida.");
@@ -117,7 +138,7 @@ export function normalizarFormaPagamentoPdv(valor: unknown): string {
 export function validarPagamentosPdv(
   pagamentosRaw: unknown,
   totalCentavos: bigint,
-): { formaPagamento: string; valor: string; valorEntregue: string | null }[] {
+): { formaPagamento: string; valor: string; valorEntregue: string | null; troco: string }[] {
   if (!Array.isArray(pagamentosRaw) || pagamentosRaw.length === 0) {
     throw new ErroPdvFinalizacao("PAGAMENTOS_OBRIGATORIOS", "Informe ao menos um pagamento.");
   }
@@ -125,7 +146,7 @@ export function validarPagamentosPdv(
     throw new ErroPdvFinalizacao("PAGAMENTOS_LIMITE", "Número de pagamentos excede o limite.");
   }
 
-  const out: { formaPagamento: string; valor: string; valorEntregue: string | null }[] = [];
+  const out: { formaPagamento: string; valor: string; valorEntregue: string | null; troco: string }[] = [];
   let soma = BigInt(0);
 
   for (const raw of pagamentosRaw) {
@@ -133,7 +154,7 @@ export function validarPagamentosPdv(
       throw new ErroPdvFinalizacao("PAGAMENTO_INVALIDO", "Pagamento inválido.");
     }
     const p = raw as PagamentoPdvEntrada;
-    const forma = normalizarFormaPagamentoPdv(p.formaPagamento);
+    const forma = normalizarFormaPagamentoPdv(p.formaPagamento ?? p.forma);
     let valorCentavos: bigint;
     try {
       valorCentavos = centavosDeDecimal(
@@ -144,13 +165,21 @@ export function validarPagamentosPdv(
     }
     const valor = formatarCentavos(valorCentavos);
     let valorEntregue: string | null = null;
-    if (p.valorEntregue != null && p.valorEntregue !== "") {
+    let trocoCentavos = BigInt(0);
+    const temEntregue = p.valorEntregue != null && p.valorEntregue !== "";
+    const temTroco = p.troco != null && p.troco !== "";
+    if (temEntregue || temTroco) {
       if (forma !== "Dinheiro") {
         throw new ErroPdvFinalizacao(
           "TROCO_SOMENTE_DINHEIRO",
           "Valor entregue / troco só é permitido em dinheiro.",
         );
       }
+    }
+    if (temTroco) {
+      trocoCentavos = parseDecimalNaoNegativo(p.troco, "TROCO_INVALIDO", "Troco inválido.");
+    }
+    if (temEntregue) {
       let entregueCentavos: bigint;
       try {
         entregueCentavos = centavosDeDecimal(
@@ -165,10 +194,35 @@ export function validarPagamentosPdv(
           "Valor entregue menor que o valor pago em dinheiro.",
         );
       }
+      const trocoCalculado = entregueCentavos - valorCentavos;
+      if (temTroco && trocoCalculado !== trocoCentavos) {
+        throw new ErroPdvFinalizacao("TROCO_INVALIDO", "Troco diverge do valor entregue.");
+      }
+      if (trocoCalculado > entregueCentavos) {
+        throw new ErroPdvFinalizacao(
+          "TROCO_INVALIDO",
+          "Troco não pode exceder o pagamento em dinheiro.",
+        );
+      }
+      trocoCentavos = trocoCalculado;
+      valorEntregue = formatarCentavos(entregueCentavos);
+    } else if (temTroco) {
+      const entregueCentavos = valorCentavos + trocoCentavos;
+      if (trocoCentavos > entregueCentavos) {
+        throw new ErroPdvFinalizacao(
+          "TROCO_INVALIDO",
+          "Troco não pode exceder o pagamento em dinheiro.",
+        );
+      }
       valorEntregue = formatarCentavos(entregueCentavos);
     }
     soma += valorCentavos;
-    out.push({ formaPagamento: forma, valor, valorEntregue });
+    out.push({
+      formaPagamento: forma,
+      valor,
+      valorEntregue,
+      troco: formatarCentavos(trocoCentavos),
+    });
   }
 
   if (soma !== totalCentavos) {
@@ -189,7 +243,7 @@ export function montarFingerprintFinalizacao(dados: {
   caixaSessaoId: number;
   clienteId: number | null;
   itens: { produtoId: number; quantidade: string }[];
-  pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null }[];
+  pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null; troco?: string }[];
   total: string;
 }) {
   const canonico = {
@@ -205,6 +259,7 @@ export function montarFingerprintFinalizacao(dados: {
         formaPagamento: p.formaPagamento,
         valor: p.valor,
         valorEntregue: p.valorEntregue,
+        troco: p.troco ?? "0.00",
       }))
       .sort((a, b) => a.formaPagamento.localeCompare(b.formaPagamento) || a.valor.localeCompare(b.valor)),
   };
@@ -322,7 +377,9 @@ export async function finalizarVendaPdv(
       fingerprint,
       chaveImportacao,
       carrinho,
+      itensEntrada,
       pagamentos,
+      pagamentosRaw: entrada.pagamentos,
     });
     return { resultado, idempotente: false };
   } catch (error) {
@@ -362,6 +419,7 @@ export function statusHttpErroPdvFinalizacao(erro: ErroPdvFinalizacao): number {
     case "PRODUTO_INDISPONIVEL":
     case "SALDO_INSUFICIENTE":
     case "PAGAMENTOS_DIVERGENTES":
+    case "F12_MOTOR_FISCAL_PENDENTE":
       return 409;
     case "PRODUTO_AUSENTE":
     case "CLIENTE_AUSENTE":

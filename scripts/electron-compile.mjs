@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { envSemChaveFiscal } from "./lib/env-sem-chave-fiscal.mjs";
 
 /**
- * Compila o shell Electron (tsc) e copia offline.html para dist-electron/.
+ * Compila o shell Electron (tsc) e copia páginas locais para dist-electron/.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,8 +24,8 @@ if (compile.status !== 0) {
 
 const distDir = path.join(root, "dist-electron");
 mkdirSync(distDir, { recursive: true });
-for (const fileName of ["offline.html", "configure.html"]) {
+for (const fileName of ["offline.html", "configure.html", "local-backend.html"]) {
   copyFileSync(path.join(root, "electron", fileName), path.join(distDir, fileName));
 }
 
-console.log("electron:compile ok (dist-electron + offline.html + configure.html)");
+console.log("electron:compile ok (dist-electron + páginas locais)");

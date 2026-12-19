@@ -30,13 +30,17 @@
   <env name="CDS_SERVER_HOST" value="{{SERVER_HOST}}"/>
   <env name="CDS_SERVER_PORT" value="{{SERVER_PORT}}"/>
   <env name="CDS_SERVER_HEALTH_INTERVAL_MS" value="60000"/>
+  <!-- Gate READY: exige runtime/install-ready.json (CG-INSTALACAO-04). Dev local não define esta flag. -->
+  <env name="CDS_REQUIRE_DB_READY" value="1"/>
   <!--
-    Conta de serviço de menor privilégio (homologação):
-    - Default sugerido: NT AUTHORITY\LocalService via install-service.ps1 (-ServiceAccount).
-    - Preferir Virtual Service Account / MSA / usuário dedicado sem admin.
-    - Não executar como LocalSystem salvo justificativa aprovada pelo PO.
-    - ACL mínima: leitura/execução no app; escrita só em logs\ e runtime\; leitura de .env.local.
-    - NUNCA adicionar variável de ambiente DATABASE_URL neste XML.
-    - DATABASE_URL deve vir do ambiente da máquina/serviço (System/User env ou segredo do SO).
+    Identidade do serviço (CG-INSTALACAO-05C / decisão PO opção 1):
+    - NÃO fixar a conta de serviço local embutida neste XML.
+    - NÃO embutir elemento serviceaccount, usuário ou senha.
+    - Conta = mesma identidade Windows do store DPAPI CurrentUser.
+    - Registro: WinSW `install /p` (prompt interativo de conta+senha; SCM persiste o logon).
+    - ACL mínima: leitura/execução no app; escrita em logs\ e runtime\; leitura do store e .env.
+    - NUNCA adicionar DATABASE_URL, chave fiscal ou senha neste XML.
+    - DATABASE_URL: ambiente da máquina/usuário do serviço, ou CDS_SERVER_ENV_FILE (caminho não sensível).
+    - Senha administrativa PostgreSQL: só prompt TTY em db:install.
   -->
 </service>
