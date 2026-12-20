@@ -49,7 +49,7 @@ test("05F: Electron usa inicializador fiscal e não embute pg/DATABASE_URL no ma
   const local = read("electron/local-backend.ts");
   assert.match(local, /start-next-with-fiscal-key\.mjs/);
   assert.match(local, /127\.0\.0\.1/);
-  assert.match(local, /from ["']pg["']/);
+  assert.match(local, /validate-desktop-start\.mjs/);
   assert.match(local, /DATABASE_URL/);
   assert.match(local, /install-ready\.json/);
   assert.match(local, /CDS_SERVER_ENV_FILE/);

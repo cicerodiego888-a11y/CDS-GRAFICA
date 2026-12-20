@@ -67,6 +67,9 @@ test("READY válido + identidade + conectividade: serviço pode iniciar", async 
       async connect() {
         return { ok: true };
       },
+      async lerComentarioBanco() {
+        return { ok: true, database: "cliente_A", usuario: APP_ROLE, comment: "" };
+      },
     },
   );
   assert.equal(r.ok, true);
@@ -159,6 +162,9 @@ test("migrations pendentes: serviço não inicia", async () => {
       async connect() {
         return { ok: true };
       },
+      async lerComentarioBanco() {
+        return { ok: true, database: "cliente_A", usuario: APP_ROLE, comment: "" };
+      },
       runCheck() {
         return {
           ok: false,
@@ -179,6 +185,49 @@ test("estrutura do marcador rejeita pendentes≠0", () => {
   const v = validarEstruturaMarcador(m);
   assert.equal(v.ok, false);
   assert.equal(v.codigo, "MIGRATIONS_PENDENTES");
+});
+
+test("READY com installId de outra instalação: serviço não inicia", async () => {
+  const w = ws();
+  escreverMarcadorReadyAtomico(
+    w.runtimeDir,
+    markerOk({ installId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }),
+  );
+  writeFileSync(w.envPath, `DATABASE_URL="${appUrl}"\n`, "utf8");
+  writeFileSync(
+    join(w.runtimeDir, "install-identity.json"),
+    `${JSON.stringify({
+      identityFormat: "cds-install-v1",
+      installId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      database: "cliente_A",
+    }, null, 2)}\n`,
+    "utf8",
+  );
+  const r = await validarReadyParaServico(
+    {
+      runtimeDir: w.runtimeDir,
+      envPath: w.envPath,
+      databaseUrl: appUrl,
+      env: { CDS_REQUIRE_DB_READY: "1" },
+      skipMigrationCheck: true,
+    },
+    {
+      async connect() {
+        return { ok: true };
+      },
+      async lerComentarioBanco() {
+        return {
+          ok: true,
+          database: "cliente_A",
+          usuario: APP_ROLE,
+          comment: "cds-install:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        };
+      },
+    },
+  );
+  assert.equal(r.ok, false);
+  assert.equal(r.codigo, "IDENTIDADE_INCOMPATIVEL");
+  rmSync(w.dir, { recursive: true, force: true });
 });
 
 test("gate não vazasegredos na mensagem de identidade", () => {

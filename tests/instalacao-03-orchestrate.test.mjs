@@ -84,13 +84,15 @@ test("fluxo completo: ordem provision → bootstrap → check → ready", async 
       async runProvision() {
         order.push("provision");
         writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("FOO=1\n", appUrl), "utf8");
-        return { ok: true, database: "cliente_A" };
+        return { ok: true, database: "cliente_A", installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
       },
-      async runBootstrap({ url }) {
+      async runBootstrap({ url, database }) {
         order.push("bootstrap");
         const u = new URL(url);
         assert.equal(decodeURIComponent(u.username), APP_ROLE);
         assert.notEqual(decodeURIComponent(u.username), "postgres");
+        assert.equal(database, "cliente_A");
+        assert.equal(decodeURIComponent(u.pathname.replace(/^\//, "")), "cliente_A");
         return { stdout: "Schema public: bootstrap concluido com 19 migrations.\n", status: 0 };
       },
       async runCheck() {
@@ -110,6 +112,7 @@ test("fluxo completo: ordem provision → bootstrap → check → ready", async 
   assert.ok(existsSync(caminhoReady(ws.runtimeDir)));
   const marker = lerMarcadorReady(ws.runtimeDir);
   assert.equal(marker.database, "cliente_A");
+  assert.equal(marker.installId, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
   assert.equal(marker.migrationsPending, 0);
   assert.equal(readFileSync(ws.envPath, "utf8").includes("FOO=1"), true);
   rmSync(ws.dir, { recursive: true, force: true });
@@ -153,7 +156,7 @@ test("falha no bootstrap impede check final/READY", async () => {
           logger: loggerSilent(),
           async runProvision() {
             writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("", appUrl), "utf8");
-            return { ok: true };
+            return { ok: true, installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
           },
           async runBootstrap() {
             throw new Error("bootstrap explodiu");
@@ -180,7 +183,7 @@ test("migrations pendentes impedem READY", async () => {
           logger: loggerSilent(),
           async runProvision() {
             writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("", appUrl), "utf8");
-            return { ok: true };
+            return { ok: true, installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
           },
           async runBootstrap() {
             return { stdout: "ok", status: 0 };
@@ -207,7 +210,7 @@ test("banco parcial/vazio após bootstrap interrompe", async () => {
           logger: loggerSilent(),
           async runProvision() {
             writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("", appUrl), "utf8");
-            return { ok: true };
+            return { ok: true, installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
           },
           async runBootstrap() {
             return { stdout: "noop", status: 0 };
@@ -236,7 +239,13 @@ test("reexecução em banco pronto não duplica (provision/bootstrap idempotente
     logger: loggerSilent(),
     async runProvision() {
       provisions += 1;
-      return { ok: true, databaseCriado: false, roleCriada: false, envEscrito: false };
+      return {
+        ok: true,
+        databaseCriado: false,
+        roleCriada: false,
+        envEscrito: false,
+        installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      };
     },
     async runBootstrap() {
       bootstraps += 1;
@@ -419,7 +428,7 @@ test("03A: instalação real continua invalidando READY antes das etapas", async
       async runProvision() {
         sawReadyGoneBeforeProvision = !existsSync(caminhoReady(ws.runtimeDir));
         writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("", appUrl), "utf8");
-        return { ok: true };
+        return { ok: true, installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
       },
       async runBootstrap() {
         return { stdout: "ok", status: 0 };
@@ -439,7 +448,35 @@ test("orquestrador não inicia Next", async () => {
   assert.equal(/next (dev|start)|production-runner|server:start|electron/i.test(src), false);
   assert.equal(src.includes("drizzle-kit"), false);
   assert.match(src, /bootstrap\.mjs/);
+  assert.match(src, /--confirm-database/);
   assert.match(src, /Não inicia Next\/WinSW/);
+});
+
+test("orquestrador recusa banco provisionado diferente do DATABASE_URL", async () => {
+  const ws = tempWorkspace();
+  const appUrl = `postgresql://${APP_ROLE}:x@127.0.0.1:5432/cliente_B`;
+  let boot = 0;
+  await assert.rejects(
+    () =>
+      orquestrarInstalacao(
+        { mode: "apply", envPath: ws.envPath, runtimeDir: ws.runtimeDir },
+        {
+          logger: loggerSilent(),
+          async runProvision() {
+            writeFileSync(ws.envPath, upsertDatabaseUrlNoEnv("", appUrl), "utf8");
+            return { ok: true, database: "cliente_A", installId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
+          },
+          async runBootstrap() {
+            boot += 1;
+            return { stdout: "nao deveria", status: 0 };
+          },
+        },
+      ),
+    /banco provisionado \(cliente_A\) difere do DATABASE_URL \(cliente_B\)/,
+  );
+  assert.equal(boot, 0);
+  assert.equal(existsSync(caminhoReady(ws.runtimeDir)), false);
+  rmSync(ws.dir, { recursive: true, force: true });
 });
 
 test("check mode exige READY + pendentes=0", async () => {

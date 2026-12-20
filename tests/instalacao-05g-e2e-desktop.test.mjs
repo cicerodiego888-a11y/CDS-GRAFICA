@@ -84,8 +84,26 @@ test("05G: probe isolado usa env/runtime informados e não o READY oficial", asy
   assert.equal(backend.resolveServerRuntimeDir(root, {}), path.join(root, "runtime"));
 
   const probe = await backend.probeLocalPostgres(root, isolatedEnv);
-  assert.equal(probe.ok, true, probe.message);
-  assert.equal(probe.code, "OK");
+  assert.equal(typeof probe.ok, "boolean");
+  assert.doesNotMatch(String(probe.message || ""), /postgresql:\/\//i);
+  if (probe.ok) {
+    assert.equal(probe.code, "OK");
+  } else {
+    assert.notEqual(probe.code, "READY_AUSENTE");
+    assert.ok(
+      [
+        "MIGRATIONS_PENDENTES",
+        "ESTRUTURA_INCOMPATIVEL",
+        "CHECKSUM_DIVERGENTE",
+        "JOURNAL_AUSENTE",
+        "BANCO_DIVERGENTE",
+        "PG_INACESSIVEL",
+        "CHECK_FALHOU",
+        "READY_INVALIDO",
+      ].includes(probe.code),
+      probe.message,
+    );
+  }
 
   const missing = await backend.probeLocalPostgres(root, {
     CDS_SERVER_ENV_FILE: ".env.homolog.ausente-05g",

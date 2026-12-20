@@ -97,7 +97,7 @@ test("implantacao de cliente novo aplica a 0011 somente no banco temporario", as
 
   const temporaria = new URL(oficial.href);
   temporaria.pathname = `/${bancoTemporario}`;
-  const primeira = runBootstrap(temporaria.href, ["--apply"]);
+  const primeira = runBootstrap(temporaria.href, ["--apply", "--confirm-database", bancoTemporario]);
   assert.equal(primeira.status, 0, primeira.stderr || primeira.stdout);
   assert.match(primeira.stdout, /bootstrap concluido com 12 migrations/);
 
@@ -138,7 +138,7 @@ test("implantacao de cliente novo aplica a 0011 somente no banco temporario", as
   assert.equal(checagem.status, 0, checagem.stderr || checagem.stdout);
   assert.match(checagem.stdout, /pendentes=0/);
 
-  const repeticao = runBootstrap(temporaria.href, ["--apply"]);
+  const repeticao = runBootstrap(temporaria.href, ["--apply", "--confirm-database", bancoTemporario]);
   assert.equal(repeticao.status, 0, repeticao.stderr || repeticao.stdout);
   assert.match(repeticao.stdout, /nenhuma migration reaplicada/);
   const deNovo = await poolTemporario.query("SELECT count(*)::int AS total FROM public.cds_schema_migrations");

@@ -5,19 +5,23 @@ import { db } from "@/db";
 import { pedidoItens, pedidos, vendaItens, vendas } from "@/db/schema";
 import {
   lerSnapshotNfceVenda,
+  prepararSnapshotFiscalVendaPdv,
   prepararSnapshotNfceVenda,
+  type NfcePdvSnapshotFiscal,
+  type NfcePdvSnapshotLeitura,
   type NfceVendaPreparacao,
   type NfceVendaSnapshot,
   type NfceVendaSnapshotParams,
   type NfceVendaSnapshotLeitura,
-} from "./nfce-venda-snapshot-core";
+} from "./nfce-venda-snapshot-core.ts";
 
 export type {
+  NfcePdvSnapshotFiscal,
   NfceVendaPreparacao,
   NfceVendaSnapshot,
   NfceVendaSnapshotParams,
-} from "./nfce-venda-snapshot-core";
-export { NfceVendaSnapshotError } from "./nfce-venda-snapshot-core";
+} from "./nfce-venda-snapshot-core.ts";
+export { NfceVendaSnapshotError } from "./nfce-venda-snapshot-core.ts";
 
 export function carregarSnapshotNfceVenda(
   params: NfceVendaSnapshotParams,
@@ -29,6 +33,12 @@ export function prepararVendaParaNfce(
   params: NfceVendaSnapshotParams,
 ): Promise<NfceVendaPreparacao> {
   return prepararSnapshotNfceVenda(params, lerDadosSnapshot);
+}
+
+export function prepararVendaPdvParaNfce(
+  params: NfceVendaSnapshotParams,
+): Promise<NfcePdvSnapshotFiscal> {
+  return prepararSnapshotFiscalVendaPdv(params, lerSnapshotFiscalVendaPdv);
 }
 
 async function lerDadosSnapshot({
@@ -158,6 +168,99 @@ async function lerDadosSnapshot({
         ...primeiro.pedido,
         itens: itensAtuais,
       },
+    };
+  });
+}
+
+async function lerSnapshotFiscalVendaPdv({
+  empresaId,
+  vendaId,
+}: NfceVendaSnapshotParams): Promise<NfcePdvSnapshotLeitura> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+
+    const [venda] = await tx
+      .select({
+        id: vendas.id,
+        empresaId: vendas.empresaId,
+        numeroVenda: vendas.numero,
+        pedidoId: vendas.pedidoId,
+        clienteId: vendas.clienteId,
+        origem: vendas.origem,
+        statusVenda: vendas.status,
+        fiscalStatus: vendas.fiscalStatus,
+        clienteNomeSnapshot: vendas.clienteNomeSnapshot,
+        clienteDocumentoSnapshot: vendas.clienteDocumentoSnapshot,
+        subtotalSnapshot: vendas.subtotalSnapshot,
+        descontoSnapshot: vendas.descontoSnapshot,
+        acrescimoSnapshot: vendas.acrescimoSnapshot,
+        totalSnapshot: vendas.totalSnapshot,
+        totalPagoSnapshot: vendas.totalPagoSnapshot,
+        emitenteRazaoSocialSnapshot: vendas.emitenteRazaoSocialSnapshot,
+        emitenteNomeFantasiaSnapshot: vendas.emitenteNomeFantasiaSnapshot,
+        emitenteCnpjSnapshot: vendas.emitenteCnpjSnapshot,
+        emitenteInscricaoEstadualSnapshot: vendas.emitenteInscricaoEstadualSnapshot,
+        emitenteInscricaoMunicipalSnapshot: vendas.emitenteInscricaoMunicipalSnapshot,
+        emitenteCepSnapshot: vendas.emitenteCepSnapshot,
+        emitenteEnderecoSnapshot: vendas.emitenteEnderecoSnapshot,
+        emitenteNumeroSnapshot: vendas.emitenteNumeroSnapshot,
+        emitenteBairroSnapshot: vendas.emitenteBairroSnapshot,
+        emitenteCidadeSnapshot: vendas.emitenteCidadeSnapshot,
+        emitenteUfSnapshot: vendas.emitenteUfSnapshot,
+        emitenteCodigoMunicipioIbgeSnapshot: vendas.emitenteCodigoMunicipioIbgeSnapshot,
+        regimeTributarioSnapshot: vendas.regimeTributarioSnapshot,
+      })
+      .from(vendas)
+      .where(and(
+        eq(vendas.id, vendaId),
+        eq(vendas.empresaId, empresaId),
+      ))
+      .limit(1);
+
+    if (!venda) {
+      return { venda: null, itens: [] };
+    }
+
+    const itens = await tx
+      .select({
+        id: vendaItens.id,
+        itemIdSnapshot: vendaItens.itemId,
+        codigoSnapshot: vendaItens.codigoSnapshot,
+        descricaoSnapshot: vendaItens.descricaoSnapshot,
+        quantidadeSnapshot: vendaItens.quantidadeSnapshot,
+        larguraSnapshot: vendaItens.larguraSnapshot,
+        alturaSnapshot: vendaItens.alturaSnapshot,
+        unidadeComercialSnapshot: vendaItens.unidadeComercialSnapshot,
+        precoUnitarioSnapshot: vendaItens.precoUnitarioSnapshot,
+        descontoSnapshot: vendaItens.descontoSnapshot,
+        totalSnapshot: vendaItens.totalSnapshot,
+        ncmSnapshot: vendaItens.ncmSnapshot,
+        cfopSnapshot: vendaItens.cfopSnapshot,
+        codigoServicoSnapshot: vendaItens.codigoServicoSnapshot,
+        naturezaFiscalSnapshot: vendaItens.naturezaFiscalSnapshot,
+        cstSnapshot: vendaItens.cstSnapshot,
+        csosnSnapshot: vendaItens.csosnSnapshot,
+        origemMercadoriaSnapshot: vendaItens.origemMercadoriaSnapshot,
+        cestSnapshot: vendaItens.cestSnapshot,
+        aliquotaIcmsSnapshot: vendaItens.aliquotaIcmsSnapshot,
+        aliquotaPisSnapshot: vendaItens.aliquotaPisSnapshot,
+        aliquotaCofinsSnapshot: vendaItens.aliquotaCofinsSnapshot,
+        cstIbsCbsSnapshot: vendaItens.cstIbsCbsSnapshot,
+        cClassTribSnapshot: vendaItens.cClassTribSnapshot,
+        detalheCalculoSnapshot: vendaItens.detalheCalculoSnapshot,
+      })
+      .from(vendaItens)
+      .where(eq(vendaItens.vendaId, venda.id))
+      .orderBy(asc(vendaItens.id));
+
+    return {
+      venda,
+      itens: itens.map((item) => ({
+        ...item,
+        detalheCalculoSnapshot: item.detalheCalculoSnapshot
+          ? { observacao: item.detalheCalculoSnapshot.observacao }
+          : null,
+      })),
     };
   });
 }

@@ -109,7 +109,7 @@ async function criarBancoDescartavel() {
 
 function aplicarSchema(databaseUrl) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(process.execPath, ["scripts/db/bootstrap.mjs", "--apply"], {
+    const child = spawn(process.execPath, ["scripts/db/bootstrap.mjs", "--apply", "--confirm-database", nomeBanco(databaseUrl)], {
       cwd: rootDir,
       env: { ...process.env, DATABASE_URL: databaseUrl },
       stdio: ["ignore", "pipe", "pipe"],

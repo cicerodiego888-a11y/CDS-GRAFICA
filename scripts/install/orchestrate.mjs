@@ -25,6 +25,7 @@ import {
   main as provisionMain,
   parseCliArgs as parseProvisionArgs,
 } from "./postgres-provision.mjs";
+import { IDENTITY_FORMAT, installIdValido } from "./install-identity.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const defaultEnvPath = resolve(root, ".env.local");
@@ -97,6 +98,9 @@ export function montarMarcadorReady(meta) {
     port: meta.port,
     appRole: meta.appRole || APP_ROLE,
     migrationsPending: 0,
+    ...(meta.installId
+      ? { identityFormat: IDENTITY_FORMAT, installId: meta.installId }
+      : {}),
     bootstrapOk: true,
     checkOk: true,
     createdAt: meta.createdAt || new Date().toISOString(),
@@ -106,6 +110,9 @@ export function montarMarcadorReady(meta) {
   const json = JSON.stringify(marker, null, 2);
   if (/password|DATABASE_URL|postgresql:\/\//i.test(json)) {
     throw new Error("Marcador READY recusado: conteúdo sensível detectado.");
+  }
+  if (meta.installId && !installIdValido(meta.installId)) {
+    throw new Error("Marcador READY recusado: installId inválido.");
   }
   return marker;
 }
@@ -312,7 +319,7 @@ export async function orquestrarInstalacao(entrada = {}, deps = {}) {
       "1. Invalidar runtime/install-ready.json (somente na instalação real)",
       "2. Provisionar PostgreSQL (prompt admin; criar DB/role se necessário; gravar DATABASE_URL app)",
       "3. Encerrar etapa administrativa (descartar senha admin)",
-      `4. Executar bootstrap --apply --schema ${schema} com DATABASE_URL da role ${APP_ROLE}`,
+      `4. Executar bootstrap --apply --confirm-database <database planejado> --schema ${schema} com DATABASE_URL da role ${APP_ROLE}`,
       `5. Executar db:check --schema ${schema} e exigir pendentes=0`,
       "6. Gravar runtime/install-ready.json (metadados não sensíveis)",
     ];
@@ -395,10 +402,17 @@ export async function orquestrarInstalacao(entrada = {}, deps = {}) {
 
     const provisionResult = typeof deps.runProvision === "function"
       ? await deps.runProvision({ mode: "apply", args: provisionArgs, envPath })
-      : await provisionMain(provisionArgs, deps.provisionDeps || {});
+      : await provisionMain(provisionArgs, {
+        ...(deps.provisionDeps || {}),
+        runtimeDir,
+        envPath,
+      });
 
     if (!provisionResult?.ok) {
       throw new Error("Provisionamento falhou; sequência interrompida.");
+    }
+    if (!installIdValido(provisionResult.installId)) {
+      throw new Error("Provisionamento não devolveu installId válido; READY de instalação nova recusado.");
     }
     logger.info("Etapa administrativa encerrada (credencial admin não é usada daqui em diante).");
 
@@ -411,13 +425,22 @@ export async function orquestrarInstalacao(entrada = {}, deps = {}) {
     if (dbMeta.appRole !== APP_ROLE) {
       throw new Error("Abortado: bootstrap recusou credencial não-app.");
     }
+    if (!dbMeta.database) {
+      throw new Error("Abortado: DATABASE_URL sem nome de banco planejado.");
+    }
+    if (provisionResult?.database && provisionResult.database !== dbMeta.database) {
+      throw new Error(
+        `Abortado: banco provisionado (${provisionResult.database}) difere do DATABASE_URL (${dbMeta.database}).`,
+      );
+    }
+    logger.info(`Destino planejado para bootstrap: database=${dbMeta.database}`);
 
     etapas.push("bootstrap");
     const boot = typeof deps.runBootstrap === "function"
-      ? await deps.runBootstrap({ envPath, url, schema })
+      ? await deps.runBootstrap({ envPath, url, schema, database: dbMeta.database })
       : spawnNodeScript(
         "scripts/db/bootstrap.mjs",
-        ["--apply", "--schema", schema],
+        ["--apply", "--schema", schema, "--confirm-database", dbMeta.database],
         {
           cwd: root,
           env: { ...process.env, DATABASE_URL: url },
@@ -449,6 +472,7 @@ export async function orquestrarInstalacao(entrada = {}, deps = {}) {
       ...dbMeta,
       schema,
       postgresVersion: parsedCheck.postgresVersion,
+      installId: provisionResult.installId,
     });
     const readyPath = typeof deps.writeReady === "function"
       ? deps.writeReady(runtimeDir, marker)

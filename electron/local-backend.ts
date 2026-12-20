@@ -3,10 +3,9 @@
  * Electron main NÃO lê URL de banco no renderer — apenas o processo principal
  * usa o arquivo de env do servidor (padrão .env.local; isolamento via CDS_SERVER_ENV_FILE).
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, unlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
 
 export type LocalBackendProbe = {
   ok: boolean;
@@ -16,7 +15,13 @@ export type LocalBackendProbe = {
     | "URL_AUSENTE"
     | "PG_INACESSIVEL"
     | "READY_AUSENTE"
-    | "READY_INVALIDO";
+    | "READY_INVALIDO"
+    | "BANCO_DIVERGENTE"
+    | "JOURNAL_AUSENTE"
+    | "MIGRATIONS_PENDENTES"
+    | "CHECKSUM_DIVERGENTE"
+    | "ESTRUTURA_INCOMPATIVEL"
+    | "CHECK_FALHOU";
   message: string;
 };
 
@@ -149,58 +154,48 @@ export async function probeLocalPostgres(
     };
   }
 
-  const client = new Client({ connectionString: url, connectionTimeoutMillis: 5_000 });
-  try {
-    await client.connect();
-    await client.query("SELECT 1 AS ok");
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+  const runtimeDir = resolveServerRuntimeDir(root, env);
+  const validator = path.join(root, "scripts", "db", "validate-desktop-start.mjs");
+  if (!existsSync(validator)) {
     return {
       ok: false,
-      code: "PG_INACESSIVEL",
-      message:
-        "PostgreSQL local inacessível. Inicie o serviço PostgreSQL no Windows e tente novamente. "
-        + `(${detail.slice(0, 160)})`,
+      code: "CHECK_FALHOU",
+      message: "Validador de start do banco ausente. A inicialização foi bloqueada.",
     };
-  } finally {
-    try {
-      await client.end();
-    } catch {
-      /* ignore */
-    }
   }
 
-  const readyPath = path.join(resolveServerRuntimeDir(root, env), "install-ready.json");
-  if (!existsSync(readyPath)) {
-    return {
-      ok: false,
-      code: "READY_AUSENTE",
-      message: isolated
-        ? "Banco ainda não marcado como pronto (install-ready.json ausente no runtime isolado)."
-        : "Banco ainda não marcado como pronto (runtime/install-ready.json ausente). Execute pnpm db:install.",
-    };
-  }
+  const check = spawnSync(
+    process.execPath,
+    [validator, "--env-file", envPath, "--runtime-dir", runtimeDir],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 60_000,
+      windowsHide: true,
+      env: { ...process.env, ...env },
+    },
+  );
+  const bruto = (check.stdout || "").trim().split(/\r?\n/).filter(Boolean).at(-1) || "";
   try {
-    const marker = JSON.parse(readFileSync(readyPath, "utf8")) as {
-      status?: string;
-      migrationsPending?: number;
-    };
-    if (marker.status !== "ready" || Number(marker.migrationsPending) !== 0) {
-      return {
-        ok: false,
-        code: "READY_INVALIDO",
-        message: "Marcador READY inválido. Reexecute pnpm db:install --check.",
-      };
+    const parsed = JSON.parse(bruto) as LocalBackendProbe;
+    if (parsed && typeof parsed.ok === "boolean" && parsed.code && parsed.message) {
+      if (!parsed.ok && parsed.code === "READY_AUSENTE" && isolated) {
+        return {
+          ok: false,
+          code: "READY_AUSENTE",
+          message: "Banco ainda não marcado como pronto (install-ready.json ausente no runtime isolado).",
+        };
+      }
+      return parsed;
     }
   } catch {
-    return {
-      ok: false,
-      code: "READY_INVALIDO",
-      message: "Marcador READY ilegível. Reexecute pnpm db:install.",
-    };
+    /* cai no bloqueio abaixo */
   }
-
-  return { ok: true, code: "OK", message: "PostgreSQL local pronto." };
+  return {
+    ok: false,
+    code: "CHECK_FALHOU",
+    message: "Validação do banco no start falhou. A inicialização foi bloqueada.",
+  };
 }
 
 export type SpawnLocalNextOptions = {

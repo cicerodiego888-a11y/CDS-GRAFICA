@@ -139,7 +139,11 @@ export type NfceVendaSnapshotErrorCode =
   | "SEM_ITENS"
   | "ITEM_NAO_MERCADORIA"
   | "DADO_COMERCIAL_AUSENTE"
-  | "DADO_FISCAL_AUSENTE";
+  | "DADO_FISCAL_AUSENTE"
+  | "ORIGEM_INVALIDA"
+  | "VENDA_NAO_CONFIRMADA"
+  | "SERVICO_GRAFICO"
+  | "VENDA_NAO_ELEGIVEL";
 
 export class NfceVendaSnapshotError extends Error {
   readonly codigo: NfceVendaSnapshotErrorCode;
@@ -422,4 +426,308 @@ export async function lerSnapshotNfceVenda(
   lerLinhas: LeitorLinhasNfceVenda,
 ): Promise<NfceVendaSnapshot> {
   return (await prepararSnapshotNfceVenda(params, lerLinhas)).snapshot;
+}
+
+export type NfcePdvSnapshotItemLinha = {
+  id: number;
+  itemIdSnapshot: number;
+  codigoSnapshot: string;
+  descricaoSnapshot: string;
+  quantidadeSnapshot: number;
+  larguraSnapshot: number | null;
+  alturaSnapshot: number | null;
+  unidadeComercialSnapshot: string;
+  precoUnitarioSnapshot: number;
+  descontoSnapshot: number;
+  totalSnapshot: number;
+  ncmSnapshot: string | null;
+  cfopSnapshot: string | null;
+  codigoServicoSnapshot: string | null;
+  naturezaFiscalSnapshot: string;
+  cstSnapshot?: string | null;
+  csosnSnapshot?: string | null;
+  origemMercadoriaSnapshot?: string | null;
+  cestSnapshot?: string | null;
+  aliquotaIcmsSnapshot?: number | null;
+  aliquotaPisSnapshot?: number | null;
+  aliquotaCofinsSnapshot?: number | null;
+  cstIbsCbsSnapshot?: string | null;
+  cClassTribSnapshot?: string | null;
+  detalheCalculoSnapshot: { observacao?: string } | null;
+};
+
+export type NfcePdvSnapshotLeitura = {
+  venda: {
+    id: number;
+    empresaId: number;
+    numeroVenda: number;
+    pedidoId: number | null;
+    clienteId: number;
+    origem: string;
+    statusVenda: string;
+    fiscalStatus: string | null;
+    clienteNomeSnapshot: string;
+    clienteDocumentoSnapshot: string | null;
+    subtotalSnapshot: number;
+    descontoSnapshot: number;
+    acrescimoSnapshot: number;
+    totalSnapshot: number;
+    totalPagoSnapshot: number;
+    emitenteRazaoSocialSnapshot?: string | null;
+    emitenteNomeFantasiaSnapshot?: string | null;
+    emitenteCnpjSnapshot?: string | null;
+    emitenteInscricaoEstadualSnapshot?: string | null;
+    emitenteInscricaoMunicipalSnapshot?: string | null;
+    emitenteCepSnapshot?: string | null;
+    emitenteEnderecoSnapshot?: string | null;
+    emitenteNumeroSnapshot?: string | null;
+    emitenteBairroSnapshot?: string | null;
+    emitenteCidadeSnapshot?: string | null;
+    emitenteUfSnapshot?: string | null;
+    emitenteCodigoMunicipioIbgeSnapshot?: string | null;
+    regimeTributarioSnapshot?: string | null;
+  } | null;
+  itens: readonly NfcePdvSnapshotItemLinha[];
+};
+
+export type NfcePdvSnapshotItem = Readonly<{
+  vendaItemId: number;
+  itemIdSnapshot: number;
+  codigo: string;
+  descricao: string;
+  quantidade: number;
+  largura: number | null;
+  altura: number | null;
+  unidadeComercial: string;
+  precoUnitario: number;
+  desconto: number;
+  total: number;
+  ncm: string;
+  cfop: string;
+  codigoServico: string | null;
+  naturezaFiscal: "mercadoria";
+  cst: string | null;
+  csosn: string | null;
+  origemMercadoria: string | null;
+  cest: string | null;
+  aliquotaIcms: number | null;
+  aliquotaPis: number | null;
+  aliquotaCofins: number | null;
+  cstIbsCbs: string | null;
+  cClassTrib: string | null;
+}>;
+
+export type NfcePdvSnapshotEmitente = Readonly<{
+  razaoSocial: string | null;
+  nomeFantasia: string | null;
+  cnpj: string | null;
+  inscricaoEstadual: string | null;
+  inscricaoMunicipal: string | null;
+  cep: string | null;
+  endereco: string | null;
+  numero: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  codigoMunicipioIbge: string | null;
+  regimeTributario: string | null;
+}>;
+
+export type NfcePdvSnapshotFiscal = Readonly<{
+  vendaId: number;
+  empresaId: number;
+  numeroVenda: number;
+  pedidoId: null;
+  origem: "pdv";
+  statusVenda: "confirmada";
+  fiscalStatus: string | null;
+  clienteId: number;
+  clienteNome: string;
+  clienteDocumento: string | null;
+  valores: Readonly<{
+    subtotal: number;
+    desconto: number;
+    acrescimo: number;
+    total: number;
+    totalPago: number;
+  }>;
+  emitente: NfcePdvSnapshotEmitente;
+  itens: readonly NfcePdvSnapshotItem[];
+}>;
+
+export type LeitorSnapshotFiscalPdv = (
+  params: NfceVendaSnapshotParams,
+) => Promise<NfcePdvSnapshotLeitura>;
+
+function origemCatalogoHistorica(detalhe: { observacao?: string } | null): string | null {
+  const observacao = detalhe?.observacao;
+  if (typeof observacao !== "string" || !observacao.startsWith("pdv:")) return null;
+  return observacao.slice(4);
+}
+
+function textoHistoricoOpcional(valor: string | null | undefined): string | null {
+  return valor ?? null;
+}
+
+function aliquotaHistoricaOpcional(valor: number | null | undefined): number | null {
+  return valor ?? null;
+}
+
+function campoFiscalHistorico(valor: string | null, campo: string): string {
+  if (valor === null || valor.trim() === "") {
+    throw new NfceVendaSnapshotError(
+      "DADO_FISCAL_AUSENTE",
+      `Snapshot da venda sem o campo obrigatório ${campo}. O cadastro atual não completa o histórico.`,
+    );
+  }
+  return valor;
+}
+
+export function montarSnapshotFiscalVendaPdv(
+  params: NfceVendaSnapshotParams,
+  leitura: NfcePdvSnapshotLeitura,
+): NfcePdvSnapshotFiscal {
+  validarIdentificadores(params);
+  const venda = leitura.venda;
+  if (!venda || venda.id !== params.vendaId || venda.empresaId !== params.empresaId) {
+    throw new NfceVendaSnapshotError(
+      "VENDA_NAO_ENCONTRADA",
+      "Venda não encontrada na empresa informada.",
+    );
+  }
+  if (venda.origem !== "pdv") {
+    throw new NfceVendaSnapshotError(
+      "ORIGEM_INVALIDA",
+      `Venda ${venda.id} tem origem ${venda.origem}. A preparação fiscal desta etapa aceita somente origem pdv.`,
+    );
+  }
+  if (venda.statusVenda !== "confirmada") {
+    throw new NfceVendaSnapshotError(
+      "VENDA_NAO_CONFIRMADA",
+      `Venda ${venda.id} não está confirmada. Status atual: ${venda.statusVenda}.`,
+    );
+  }
+  if (venda.pedidoId != null) {
+    throw new NfceVendaSnapshotError(
+      "VENDA_INCONSISTENTE",
+      `Venda PDV ${venda.id} possui pedido_id ${venda.pedidoId}. A preparação desta etapa lê venda PDV sem pedido.`,
+    );
+  }
+  if (leitura.itens.length === 0) {
+    throw new NfceVendaSnapshotError("SEM_ITENS", "Venda sem itens não pode alimentar NFC-e.");
+  }
+
+  const pendencias: string[] = [];
+  const itens: NfcePdvSnapshotItem[] = [];
+
+  for (const item of leitura.itens) {
+    const origemHistorica = origemCatalogoHistorica(item.detalheCalculoSnapshot);
+    if (origemHistorica === "servico_grafico" || item.naturezaFiscalSnapshot === "servico") {
+      pendencias.push(`item ${item.id}: serviço gráfico não é elegível para NFC-e`);
+      continue;
+    }
+    if (item.naturezaFiscalSnapshot !== "mercadoria") {
+      pendencias.push(
+        `item ${item.id}: natureza fiscal ${item.naturezaFiscalSnapshot || "ausente"} não é mercadoria`,
+      );
+      continue;
+    }
+    if (item.ncmSnapshot == null || item.ncmSnapshot.trim() === "") {
+      pendencias.push(`item ${item.id}: ncm ausente`);
+      continue;
+    }
+    if (item.cfopSnapshot == null || item.cfopSnapshot.trim() === "") {
+      pendencias.push(`item ${item.id}: cfop ausente`);
+      continue;
+    }
+    itens.push(Object.freeze({
+      vendaItemId: item.id,
+      itemIdSnapshot: item.itemIdSnapshot,
+      codigo: exigirTexto(item.codigoSnapshot, `itens[${item.id}].codigo`),
+      descricao: exigirTexto(item.descricaoSnapshot, `itens[${item.id}].descricao`),
+      quantidade: exigirNumero(item.quantidadeSnapshot, `itens[${item.id}].quantidade`),
+      largura: item.larguraSnapshot,
+      altura: item.alturaSnapshot,
+      unidadeComercial: exigirTexto(item.unidadeComercialSnapshot, `itens[${item.id}].unidadeComercial`),
+      precoUnitario: exigirNumero(item.precoUnitarioSnapshot, `itens[${item.id}].precoUnitario`),
+      desconto: exigirNumero(item.descontoSnapshot, `itens[${item.id}].desconto`),
+      total: exigirNumero(item.totalSnapshot, `itens[${item.id}].total`),
+      ncm: campoFiscalHistorico(item.ncmSnapshot, `fiscal.itens[${item.id}].ncm`),
+      cfop: campoFiscalHistorico(item.cfopSnapshot, `fiscal.itens[${item.id}].cfop`),
+      codigoServico: item.codigoServicoSnapshot,
+      naturezaFiscal: "mercadoria" as const,
+      cst: textoHistoricoOpcional(item.cstSnapshot),
+      csosn: textoHistoricoOpcional(item.csosnSnapshot),
+      origemMercadoria: textoHistoricoOpcional(item.origemMercadoriaSnapshot),
+      cest: textoHistoricoOpcional(item.cestSnapshot),
+      aliquotaIcms: aliquotaHistoricaOpcional(item.aliquotaIcmsSnapshot),
+      aliquotaPis: aliquotaHistoricaOpcional(item.aliquotaPisSnapshot),
+      aliquotaCofins: aliquotaHistoricaOpcional(item.aliquotaCofinsSnapshot),
+      cstIbsCbs: textoHistoricoOpcional(item.cstIbsCbsSnapshot),
+      cClassTrib: textoHistoricoOpcional(item.cClassTribSnapshot),
+    }));
+  }
+
+  if (pendencias.length > 0) {
+    const vendaMista = itens.length > 0;
+    const soServico = !vendaMista && pendencias.every((texto) => texto.includes("serviço gráfico"));
+    const soNatureza = !vendaMista && pendencias.every((texto) => texto.includes("não é mercadoria"));
+    const soFiscal = !vendaMista && pendencias.every((texto) => texto.includes("ausente"));
+    const codigo = soServico
+      ? "SERVICO_GRAFICO"
+      : soNatureza
+        ? "ITEM_NAO_MERCADORIA"
+        : soFiscal
+          ? "DADO_FISCAL_AUSENTE"
+          : "VENDA_NAO_ELEGIVEL";
+    throw new NfceVendaSnapshotError(
+      codigo,
+      `Preparação fiscal recusada integralmente. Pendências: ${pendencias.join("; ")}.`,
+    );
+  }
+
+  return Object.freeze({
+    vendaId: venda.id,
+    empresaId: venda.empresaId,
+    numeroVenda: venda.numeroVenda,
+    pedidoId: null,
+    origem: "pdv" as const,
+    statusVenda: "confirmada" as const,
+    fiscalStatus: venda.fiscalStatus,
+    clienteId: venda.clienteId,
+    clienteNome: exigirTexto(venda.clienteNomeSnapshot, "cliente.nome"),
+    clienteDocumento: venda.clienteDocumentoSnapshot,
+    valores: Object.freeze({
+      subtotal: exigirNumero(venda.subtotalSnapshot, "subtotal"),
+      desconto: exigirNumero(venda.descontoSnapshot, "desconto"),
+      acrescimo: exigirNumero(venda.acrescimoSnapshot, "acrescimo"),
+      total: exigirNumero(venda.totalSnapshot, "total"),
+      totalPago: exigirNumero(venda.totalPagoSnapshot, "totalPago"),
+    }),
+    emitente: Object.freeze({
+      razaoSocial: textoHistoricoOpcional(venda.emitenteRazaoSocialSnapshot),
+      nomeFantasia: textoHistoricoOpcional(venda.emitenteNomeFantasiaSnapshot),
+      cnpj: textoHistoricoOpcional(venda.emitenteCnpjSnapshot),
+      inscricaoEstadual: textoHistoricoOpcional(venda.emitenteInscricaoEstadualSnapshot),
+      inscricaoMunicipal: textoHistoricoOpcional(venda.emitenteInscricaoMunicipalSnapshot),
+      cep: textoHistoricoOpcional(venda.emitenteCepSnapshot),
+      endereco: textoHistoricoOpcional(venda.emitenteEnderecoSnapshot),
+      numero: textoHistoricoOpcional(venda.emitenteNumeroSnapshot),
+      bairro: textoHistoricoOpcional(venda.emitenteBairroSnapshot),
+      cidade: textoHistoricoOpcional(venda.emitenteCidadeSnapshot),
+      uf: textoHistoricoOpcional(venda.emitenteUfSnapshot),
+      codigoMunicipioIbge: textoHistoricoOpcional(venda.emitenteCodigoMunicipioIbgeSnapshot),
+      regimeTributario: textoHistoricoOpcional(venda.regimeTributarioSnapshot),
+    }),
+    itens: Object.freeze(itens),
+  });
+}
+
+export async function prepararSnapshotFiscalVendaPdv(
+  params: NfceVendaSnapshotParams,
+  lerVenda: LeitorSnapshotFiscalPdv,
+): Promise<NfcePdvSnapshotFiscal> {
+  validarIdentificadores(params);
+  const leitura = await lerVenda(params);
+  return montarSnapshotFiscalVendaPdv(params, leitura);
 }

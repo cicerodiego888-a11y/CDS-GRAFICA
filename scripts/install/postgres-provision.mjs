@@ -20,6 +20,14 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { describeDatabaseUrlPresence, redactSecrets } from "../server/lib/redact.mjs";
+import {
+  comentarioDaInstalacao,
+  gerarInstallId,
+  gravarIdentidadeInstalacao,
+  installIdDoComentario,
+  lerIdentidadeInstalacao,
+  mensagemRecusaBanco,
+} from "./install-identity.mjs";
 
 const { Client } = pg;
 
@@ -27,7 +35,7 @@ export const APP_ROLE = "cds_grafica_app";
 export const MAINTENANCE_DATABASE = "postgres";
 export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 5432;
-export const DEFAULT_DATABASE = "cds_Grafica";
+export const DEFAULT_DATABASE = null;
 export const DEFAULT_ADMIN_USER = "postgres";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -326,6 +334,50 @@ async function databaseExiste(adminClient, databaseName) {
   return r.rowCount > 0;
 }
 
+async function lerComentarioDatabase(adminClient, databaseName) {
+  const r = await adminClient.query(
+    `SELECT COALESCE(shobj_description(d.oid, 'pg_database'), '') AS comment
+     FROM pg_database d
+     WHERE d.datname = $1`,
+    [databaseName],
+  );
+  return r.rows[0]?.comment || "";
+}
+
+async function inspecionarConteudoDatabase(adminClient) {
+  const tabelas = await adminClient.query(`
+    SELECT count(*)::int AS n
+    FROM information_schema.tables
+    WHERE table_type = 'BASE TABLE'
+      AND table_schema NOT IN ('pg_catalog', 'information_schema')
+  `);
+  const journal = await adminClient.query(
+    "SELECT to_regclass('public.cds_schema_migrations') IS NOT NULL AS existe",
+  );
+  return {
+    tabelas: tabelas.rows[0]?.n ?? 0,
+    journal: Boolean(journal.rows[0]?.existe),
+  };
+}
+
+function resolverNomeDatabase(entrada, urlExistente) {
+  if (entrada.database) {
+    return validarIdentificadorSql(entrada.database, "Nome do banco");
+  }
+  if (urlExistente) {
+    try {
+      const parsed = new URL(urlExistente);
+      const nome = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+      if (nome) return validarIdentificadorSql(nome, "Nome do banco");
+    } catch {
+      /* segue para a recusa abaixo */
+    }
+  }
+  throw new Error(
+    "Nome do banco é obrigatório. Informe --database com um nome exclusivo desta instalação.",
+  );
+}
+
 async function roleExiste(adminClient, roleName) {
   const r = await adminClient.query(
     "SELECT 1 AS ok FROM pg_roles WHERE rolname = $1",
@@ -380,9 +432,13 @@ export async function provisionarPostgres(entrada, deps = {}) {
   const logger = deps.logger || criarLoggerPadrao();
   const mode = entrada.mode || "apply";
   const envPath = resolve(entrada.envPath || defaultEnvPath);
+  const runtimeDir = resolve(
+    entrada.runtimeDir
+      || deps.runtimeDir
+      || (resolve(envPath) === defaultEnvPath ? resolve(root, "runtime") : resolve(dirname(envPath), "runtime")),
+  );
   const host = validarHost(entrada.host ?? DEFAULT_HOST);
   const port = validarPorta(entrada.port ?? DEFAULT_PORT);
-  const database = validarIdentificadorSql(entrada.database ?? DEFAULT_DATABASE, "Nome do banco");
   const adminUser = validarIdentificadorSql(entrada.adminUser ?? DEFAULT_ADMIN_USER, "Usuário administrativo");
 
   if (mode === "help") {
@@ -403,6 +459,11 @@ export async function provisionarPostgres(entrada, deps = {}) {
     throw new Error("Senha administrativa é obrigatória.");
   }
 
+  const envAtualPrevio = typeof deps.readEnvFile === "function"
+    ? deps.readEnvFile(envPath)
+    : (existsSync(envPath) ? readFileSync(envPath, "utf8") : "");
+  const database = resolverNomeDatabase(entrada, lerDatabaseUrlDoEnv(envAtualPrevio));
+
   const resultado = {
     ok: false,
     mode,
@@ -410,6 +471,7 @@ export async function provisionarPostgres(entrada, deps = {}) {
     port,
     database,
     appRole: APP_ROLE,
+    installId: null,
     databaseCriado: false,
     roleCriada: false,
     envEscrito: false,
@@ -434,6 +496,13 @@ export async function provisionarPostgres(entrada, deps = {}) {
 
     const envAtual = readEnvFile(envPath);
     const urlExistente = lerDatabaseUrlDoEnv(envAtual);
+    const identidadeLocal = (() => {
+      try {
+        return lerIdentidadeInstalacao(runtimeDir);
+      } catch {
+        return null;
+      }
+    })();
 
     if (urlExistente) {
       logSeguro(logger, "info", `DATABASE_URL existente: ${descreverUrlSegura(urlExistente)}`);
@@ -511,6 +580,56 @@ export async function provisionarPostgres(entrada, deps = {}) {
         "DATABASE_URL existente aponta para outro host/banco/usuário. Não misturar instalações. Interrompido.",
       );
     }
+
+    if (inspecao.dbOk) {
+      const adminUrlAlvoExistente = montarUrlAdmin({
+        host,
+        port,
+        adminUser,
+        adminPassword,
+        database,
+      });
+      const prova = await runClient(adminUrlManutencao, async (client) => {
+        const comment = await lerComentarioDatabase(client, database);
+        return { comment, dono: installIdDoComentario(comment) };
+      });
+      const conteudo = await runClient(adminUrlAlvoExistente, async (client) =>
+        inspecionarConteudoDatabase(client),
+      );
+      const mesmaInstalacao =
+        Boolean(identidadeLocal?.installId)
+        && identidadeLocal.database === database
+        && prova.dono === identidadeLocal.installId;
+      if (prova.dono && !mesmaInstalacao) {
+        throw new Error(
+          mensagemRecusaBanco(
+            `Banco ${database} pertence a outra instalação.`,
+          ),
+        );
+      }
+      if (identidadeLocal && !mesmaInstalacao) {
+        throw new Error(
+          mensagemRecusaBanco(
+            `Identidade local de ${database} não confere com o comentário do banco.`,
+          ),
+        );
+      }
+      if (!mesmaInstalacao && (conteudo.tabelas > 0 || conteudo.journal)) {
+        throw new Error(
+          mensagemRecusaBanco(
+            `Banco ${database} já possui dados, journal ou estrutura e a propriedade desta instalação não foi comprovada.`,
+          ),
+        );
+      }
+      if (!mesmaInstalacao && !entrada.database && !identidadeLocal) {
+        throw new Error(
+          mensagemRecusaBanco(
+            `Banco ${database} já existe e não foi explicitamente destinado a esta instalação.`,
+          ),
+        );
+      }
+    }
+
     if (acoes.includes("abortar_senha_irrecuperavel")) {
       throw new Error(
         `Role ${APP_ROLE} já existe, mas não há senha recuperável em .env.local. ` +
@@ -546,8 +665,31 @@ export async function provisionarPostgres(entrada, deps = {}) {
       resultado.databaseCriado = true;
       logSeguro(logger, "info", `Database criado: ${database}`);
     } else {
-      logSeguro(logger, "info", `Database preservado (não removido): ${database}`);
+      logSeguro(logger, "info", `Database existente aceito somente após prova de propriedade ou vacuidade: ${database}`);
     }
+
+    const comentarioAtual = inspecao.dbOk
+      ? await runClient(adminUrlManutencao, async (client) => lerComentarioDatabase(client, database))
+      : "";
+    const donoAtual = installIdDoComentario(comentarioAtual);
+    if (donoAtual && (!identidadeLocal || identidadeLocal.installId !== donoAtual || identidadeLocal.database !== database)) {
+      throw new Error(
+        mensagemRecusaBanco(
+          `Banco ${database} já possui identidade e a reexecução não comprovou a instalação original.`,
+        ),
+      );
+    }
+    const installId = donoAtual
+      || (identidadeLocal?.installId && identidadeLocal.database === database
+        ? identidadeLocal.installId
+        : gerarInstallId());
+    await runClient(adminUrlManutencao, async (client) => {
+      await client.query(
+        `COMMENT ON DATABASE ${quoteIdent(database)} IS ${quoteLiteral(comentarioDaInstalacao(installId))}`,
+      );
+    });
+    gravarIdentidadeInstalacao(runtimeDir, { installId, database, host, port });
+    resultado.installId = installId;
 
     if (!inspecao.roleOk) {
       senhaApp = gerarSenhaAplicacao();
@@ -673,7 +815,10 @@ async function coletarEntradaInterativa(parcial, deps) {
   try {
     const host = parcial.host ?? (await ask("Host PostgreSQL", DEFAULT_HOST));
     const port = parcial.port ?? (await ask("Porta", String(DEFAULT_PORT)));
-    const database = parcial.database ?? (await ask("Nome do database", DEFAULT_DATABASE));
+    const database = parcial.database ?? (await ask("Nome exclusivo do database desta instalação", null));
+    if (!database) {
+      throw new Error("Nome do banco é obrigatório. Informe um nome exclusivo desta instalação.");
+    }
     const adminUser = parcial.adminUser ?? (await ask("Usuário administrativo", DEFAULT_ADMIN_USER));
     return { host, port, database, adminUser };
   } finally {
@@ -705,6 +850,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       database: coletado.database,
       adminUser: coletado.adminUser,
       envPath: parsed.envPath || defaultEnvPath,
+      runtimeDir: deps.runtimeDir,
       // adminPassword omitido → prompt oculto
     },
     deps,

@@ -29,13 +29,13 @@ export function repositorioCarrinhoPdvDb(): RepositorioCarrinhoPdv {
       const saldoExpr = sql<string | null>`(
         SELECT s.saldo::text
         FROM estoque_gerencial_saldos s
-        WHERE s.empresa_id = ${itens.empresaId}
-          AND s.item_id = ${itens.id}
+        WHERE s.empresa_id = "itens"."empresa_id"
+          AND s.item_id = "itens"."id"
           AND s.material_id IS NULL
-          AND ${itens.tipo} NOT IN ('servico', 'servico_impressao')
+          AND "itens"."tipo" NOT IN ('servico', 'servico_impressao')
           AND (
-            (${itens.produtoRevenda} = true AND s.grupo_catalogo = 'produto_comercial')
-            OR (${itens.produtoRevenda} = false AND s.grupo_catalogo = 'produto_grafico')
+            ("itens"."produto_revenda" = true AND s.grupo_catalogo = 'produto_comercial')
+            OR ("itens"."produto_revenda" = false AND s.grupo_catalogo = 'produto_grafico')
           )
         LIMIT 1
       )`;

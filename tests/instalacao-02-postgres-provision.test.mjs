@@ -132,6 +132,9 @@ function criarFakePg(estadoInicial) {
   const state = {
     databases: new Set(estadoInicial.databases || ["postgres"]),
     roles: new Map(estadoInicial.roles || []),
+    comments: new Map(estadoInicial.comments || []),
+    tableCounts: new Map(estadoInicial.tableCounts || []),
+    journals: new Map(estadoInicial.journals || []),
     sqlLog: [],
     droppedDatabases: [],
   };
@@ -165,6 +168,22 @@ function criarFakePg(estadoInicial) {
         if (s.includes("FROM pg_database WHERE datname")) {
           const name = params[0];
           return { rows: state.databases.has(name) ? [{ ok: 1 }] : [], rowCount: state.databases.has(name) ? 1 : 0 };
+        }
+        if (s.includes("shobj_description")) {
+          const name = params[0];
+          return { rows: [{ comment: state.comments.get(name) || "" }], rowCount: 1 };
+        }
+        if (s.includes("information_schema.tables")) {
+          return { rows: [{ n: state.tableCounts.get(db) || 0 }], rowCount: 1 };
+        }
+        if (s.includes("to_regclass")) {
+          return { rows: [{ existe: Boolean(state.journals.get(db)) }], rowCount: 1 };
+        }
+        if (s.startsWith("COMMENT ON DATABASE")) {
+          const m = s.match(/COMMENT ON DATABASE "([^"]+)" IS '([^']*)'/);
+          assert.ok(m);
+          state.comments.set(m[1], m[2]);
+          return { rows: [], rowCount: 0 };
         }
         if (s.includes("FROM pg_roles WHERE rolname") && s.includes("SELECT 1")) {
           const name = params[0];
@@ -253,6 +272,7 @@ test("apply: cria database inexistente e role restrita; grava env; não imprime 
       adminUser: "postgres",
       adminPassword: "admin-secret",
       envPath,
+      runtimeDir: join(dir, "runtime"),
     },
     { comCliente: fake.comCliente, logger: log },
   );
@@ -304,6 +324,7 @@ test("apply: database já existente é preservado; senha app não rotaciona na r
       adminUser: "postgres",
       adminPassword: "admin-secret",
       envPath,
+      runtimeDir: join(dir, "runtime"),
     },
     { comCliente: fake.comCliente, logger: loggerCaptura() },
   );
@@ -328,6 +349,7 @@ test("apply: database já existente é preservado; senha app não rotaciona na r
       adminUser: "postgres",
       adminPassword: "admin-secret",
       envPath,
+      runtimeDir: join(dir, "runtime"),
     },
     { comCliente: fake.comCliente, logger: loggerCaptura() },
   );
@@ -368,6 +390,7 @@ test("apply: DATABASE_URL de outro cliente → aborta sem misturar", async () =>
           adminUser: "postgres",
           adminPassword: "admin-secret",
           envPath,
+          runtimeDir: join(dir, "runtime"),
         },
         { comCliente: fake.comCliente, logger: loggerCaptura() },
       ),
@@ -408,11 +431,153 @@ test("apply: privilégios proibidos na role existente → aborta", async () => {
           adminUser: "postgres",
           adminPassword: "admin-secret",
           envPath,
+          runtimeDir: join(dir, "runtime"),
         },
         { comCliente: fake.comCliente, logger: loggerCaptura() },
       ),
     /privilégios proibidos/i,
   );
+});
+
+test("apply: banco povoado sem identidade desta instalação é recusado", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cds-prov-owned-"));
+  const envPath = join(dir, ".env.local");
+  writeFileSync(envPath, "OUTRA=1\n", "utf8");
+  const fake = criarFakePg({
+    databases: ["postgres", "cliente_B"],
+    roles: [],
+    tableCounts: [["cliente_B", 4]],
+    journals: [["cliente_B", true]],
+    comments: [["cliente_B", "cds-install:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]],
+  });
+  await assert.rejects(
+    () =>
+      provisionarPostgres(
+        {
+          mode: "apply",
+          host: "127.0.0.1",
+          port: 5432,
+          database: "cliente_B",
+          adminUser: "postgres",
+          adminPassword: "admin-secret",
+          envPath,
+          runtimeDir: join(dir, "runtime"),
+        },
+        { comCliente: fake.comCliente, logger: loggerCaptura() },
+      ),
+    /outra instalação|não foi comprovada|exclusivo/i,
+  );
+  assert.equal(fake.state.droppedDatabases.length, 0);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("apply: journal de outra instalação é recusado", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cds-prov-journal-"));
+  const envPath = join(dir, ".env.local");
+  writeFileSync(envPath, "OUTRA=1\n", "utf8");
+  const fake = criarFakePg({
+    databases: ["postgres", "cliente_J"],
+    roles: [],
+    tableCounts: [["cliente_J", 0]],
+    journals: [["cliente_J", true]],
+  });
+  await assert.rejects(
+    () =>
+      provisionarPostgres(
+        {
+          mode: "apply",
+          host: "127.0.0.1",
+          port: 5432,
+          database: "cliente_J",
+          adminUser: "postgres",
+          adminPassword: "admin-secret",
+          envPath,
+          runtimeDir: join(dir, "runtime"),
+        },
+        { comCliente: fake.comCliente, logger: loggerCaptura() },
+      ),
+    /não foi comprovada|journal|exclusivo/i,
+  );
+  assert.equal(fake.state.droppedDatabases.length, 0);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("apply: estrutura incompatível sem propriedade comprovada é recusada", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cds-prov-struct-"));
+  const envPath = join(dir, ".env.local");
+  writeFileSync(envPath, "OUTRA=1\n", "utf8");
+  const fake = criarFakePg({
+    databases: ["postgres", "cliente_S"],
+    roles: [],
+    tableCounts: [["cliente_S", 2]],
+    journals: [["cliente_S", false]],
+  });
+  await assert.rejects(
+    () =>
+      provisionarPostgres(
+        {
+          mode: "apply",
+          host: "127.0.0.1",
+          port: 5432,
+          database: "cliente_S",
+          adminUser: "postgres",
+          adminPassword: "admin-secret",
+          envPath,
+          runtimeDir: join(dir, "runtime"),
+        },
+        { comCliente: fake.comCliente, logger: loggerCaptura() },
+      ),
+    /não foi comprovada|estrutura|exclusivo/i,
+  );
+  assert.equal(fake.state.droppedDatabases.length, 0);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("apply: nome do banco é obrigatório e não usa padrão compartilhado", async () => {
+  const fake = criarFakePg({ databases: ["postgres"], roles: [] });
+  await assert.rejects(
+    () =>
+      provisionarPostgres(
+        {
+          mode: "dry-run",
+          host: "127.0.0.1",
+          port: 5432,
+          adminUser: "postgres",
+          adminPassword: "admin-secret",
+          envPath: join(tmpdir(), `no-db-${randomBytes(4).toString("hex")}.env`),
+          runtimeDir: join(tmpdir(), `no-db-runtime-${randomBytes(4).toString("hex")}`),
+        },
+        { comCliente: fake.comCliente, logger: loggerCaptura() },
+      ),
+    /Nome do banco é obrigatório/i,
+  );
+});
+
+test("apply: banco vazio só segue se o nome foi explicitamente destinado", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cds-prov-empty-"));
+  const envPath = join(dir, ".env.local");
+  writeFileSync(envPath, "OUTRA=1\n", "utf8");
+  const fake = criarFakePg({
+    databases: ["postgres", "cliente_vazio"],
+    roles: [],
+  });
+  const r = await provisionarPostgres(
+    {
+      mode: "apply",
+      host: "127.0.0.1",
+      port: 5432,
+      database: "cliente_vazio",
+      adminUser: "postgres",
+      adminPassword: "admin-secret",
+      envPath,
+      runtimeDir: join(dir, "runtime"),
+    },
+    { comCliente: fake.comCliente, logger: loggerCaptura() },
+  );
+  assert.equal(r.ok, true);
+  assert.equal(r.databaseCriado, false);
+  assert.match(fake.state.comments.get("cliente_vazio"), /^cds-install:[a-f0-9]{32}$/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("dry-run não executa CREATE", async () => {
@@ -426,6 +591,7 @@ test("dry-run não executa CREATE", async () => {
       adminUser: "postgres",
       adminPassword: "admin-secret",
       envPath: join(tmpdir(), `no-write-${randomBytes(4).toString("hex")}.env`),
+      runtimeDir: join(tmpdir(), `no-write-runtime-${randomBytes(4).toString("hex")}`),
     },
     { comCliente: fake.comCliente, logger: loggerCaptura() },
   );

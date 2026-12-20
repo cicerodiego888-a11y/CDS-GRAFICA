@@ -8,6 +8,7 @@ import {
   montarFingerprintFinalizacao,
   statusHttpErroPdvFinalizacao,
   validarPagamentosPdv,
+  dadosHistoricosPagamentoPdv,
 } from "../src/lib/pdv-venda-finalizar.ts";
 import { centavosDeDecimal, formatarCentavos } from "../src/lib/pagamentos/core.ts";
 
@@ -222,6 +223,35 @@ function baseEntrada(extra = {}) {
 
 test("chave sintética empresa:{id}:pdv:{key}", () => {
   assert.equal(montarChaveImportacaoPdv(3, "abc"), "empresa:3:pdv:abc");
+});
+
+test("servidor calcula troco e nao grava valor recebido quando o operador nao o informa", () => {
+  const comTroco = validarPagamentosPdv(
+    [{ formaPagamento: "Dinheiro", valor: "25.00", valorEntregue: "30.00" }],
+    centavosDeDecimal("25.00"),
+  );
+  assert.equal(comTroco[0].valorEntregue, "30.00");
+  assert.equal(comTroco[0].troco, "5.00");
+
+  const semRecebido = validarPagamentosPdv(
+    [{ formaPagamento: "Dinheiro", valor: "25.00", troco: "9.00" }],
+    centavosDeDecimal("25.00"),
+  );
+  assert.equal(semRecebido[0].valorEntregue, null);
+  assert.equal(semRecebido[0].troco, "0.00");
+
+  assert.deepEqual(dadosHistoricosPagamentoPdv(semRecebido[0], 1), {
+    valorRecebido: null,
+    troco: "0.00",
+    ordem: 1,
+  });
+  assert.deepEqual(
+    dadosHistoricosPagamentoPdv(
+      { formaPagamento: "PIX", valor: "15.00", valorEntregue: null, troco: "0.00" },
+      2,
+    ),
+    { valorRecebido: "15.00", troco: "0.00", ordem: 2 },
+  );
 });
 
 test("pagamentos: soma deve fechar; troco só em dinheiro", () => {
@@ -502,13 +532,19 @@ test("adapter usa db.transaction e estoque gerencial", async () => {
     "utf8",
   );
   assert.match(codigo, /db\.transaction/);
-  assert.match(codigo, /movimentarComercialGerencial/);
-  assert.match(codigo, /movimentarGraficoGerencial/);
+  assert.match(codigo, /planejarBaixasPorOrigem/);
+  assert.match(codigo, /aplicarBaixasPorOrigem/);
   assert.match(codigo, /pagamentosRecebimentos/);
   assert.match(codigo, /movimentosCaixa/);
   assert.match(codigo, /for\("update"\)/);
   assert.match(codigo, /calcularCarrinhoPdv/);
-  assert.match(codigo, /pdv-venda:/);
   assert.equal(codigo.includes("saldo_estoque"), false);
-  assert.equal(codigo.includes("estoque_saldos"), false);
+  const origem = await readFile(
+    new URL("../src/lib/pdv-estoque-origem.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(origem, /pdv-venda:/);
+  assert.match(origem, /ORIGEM_ESTOQUE_AMBIGUA/);
+  assert.match(origem, /for\("update"\)/);
+  assert.equal(origem.includes("saldo_estoque"), false);
 });

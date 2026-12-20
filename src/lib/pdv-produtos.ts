@@ -23,6 +23,15 @@ export type PdvProdutoSelecao = {
   origemCatalogo: OrigemCatalogoPdv;
   /** Saldo do ledger gerencial (`estoque_gerencial_saldos`); null se não houver registro. */
   saldoGerencial: number | null;
+  /** Disponível do Estoque Fiscal oficial, já descontada a reserva. Não é saldo gerencial. */
+  saldoFiscalDisponivel: number | null;
+  /** Disponível do Estoque Gerencial oficial, já descontada a reserva. */
+  saldoGerencialDisponivel: number | null;
+  /**
+   * Quantidade física disponível dos dois livros oficiais, para validação com F12 OFF.
+   * É leitura calculada. Não é saldo persistido e não substitui `saldoGerencial`.
+   */
+  disponibilidadeFisica: number | null;
 };
 
 export type ItemCatalogoPdvRow = {
@@ -38,6 +47,8 @@ export type ItemCatalogoPdvRow = {
   ativo: boolean;
   permiteVendaDireta: boolean;
   saldoGerencial: number | null;
+  saldoFiscalDisponivel?: number | null;
+  saldoGerencialDisponivel?: number | null;
 };
 
 export type RepositorioPdvProdutos = {
@@ -89,10 +100,16 @@ export function mapearProdutoPdv(row: ItemCatalogoPdvRow): PdvProdutoSelecao | n
   const origem = classificarItemParaPdv(row);
   const descricao = row.descricao?.trim() || row.nome;
   // Serviço gráfico: nunca expõe saldo (não há estoque físico nesta etapa).
+  const servico = origem === "servico_grafico";
   const saldoGerencial =
-    origem === "servico_grafico" || row.saldoGerencial == null
+    servico || row.saldoGerencial == null
       ? null
       : Number(row.saldoGerencial);
+  const saldoFiscalDisponivel = servico ? null : Number(row.saldoFiscalDisponivel ?? 0);
+  const saldoGerencialDisponivel = servico ? null : Number(row.saldoGerencialDisponivel ?? 0);
+  const disponibilidadeFisica = servico
+    ? null
+    : Number(((saldoFiscalDisponivel ?? 0) + (saldoGerencialDisponivel ?? 0)).toFixed(4));
   return {
     id: row.id,
     descricao,
@@ -102,6 +119,9 @@ export function mapearProdutoPdv(row: ItemCatalogoPdvRow): PdvProdutoSelecao | n
     precoVenda: Number(row.precoVenda),
     origemCatalogo: origem,
     saldoGerencial,
+    saldoFiscalDisponivel,
+    saldoGerencialDisponivel,
+    disponibilidadeFisica,
   };
 }
 

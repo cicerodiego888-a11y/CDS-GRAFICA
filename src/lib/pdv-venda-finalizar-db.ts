@@ -1,8 +1,8 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   clientes,
-  estoqueGerencialSaldos,
+  empresas,
   itens,
   movimentosCaixa,
   pagamentosRecebimentos,
@@ -14,12 +14,7 @@ import {
   vendas,
 } from "@/db/schema";
 import { ErroEstoqueGerencial } from "@/lib/estoque-gerencial";
-import { repositorioMovimentoComercialGerencialTx } from "@/lib/estoque-gerencial-comerciais-tx";
-import { repositorioMovimentoGraficoGerencialTx } from "@/lib/estoque-gerencial-graficos-tx";
-import {
-  movimentarComercialGerencial,
-  movimentarGraficoGerencial,
-} from "@/lib/estoque-gerencial-movimentacao";
+import { aplicarBaixasPorOrigem, planejarBaixasPorOrigem, type PlanoBaixaPdv } from "@/lib/pdv-estoque-origem";
 import { centavosDeDecimal, formatarCentavos } from "@/lib/pagamentos/core";
 import {
   calcularCarrinhoPdv,
@@ -28,11 +23,13 @@ import {
 } from "@/lib/pdv-carrinho";
 import {
   ErroPdvFinalizacao,
+  dadosHistoricosPagamentoPdv,
   validarPagamentosPdv,
   type DadosPersistirFinalizacaoPdv,
   type RepositorioFinalizacaoPdv,
   type VendaPdvFinalizada,
 } from "@/lib/pdv-venda-finalizar";
+import { capturarSnapshotEmitente } from "@/lib/pdv-snapshot-emitente";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -85,13 +82,13 @@ function repositorioCarrinhoPdvTx(tx: Tx): RepositorioCarrinhoPdv {
       const saldoExpr = sql<string | null>`(
         SELECT s.saldo::text
         FROM estoque_gerencial_saldos s
-        WHERE s.empresa_id = ${itens.empresaId}
-          AND s.item_id = ${itens.id}
+        WHERE s.empresa_id = "itens"."empresa_id"
+          AND s.item_id = "itens"."id"
           AND s.material_id IS NULL
-          AND ${itens.tipo} NOT IN ('servico', 'servico_impressao')
+          AND "itens"."tipo" NOT IN ('servico', 'servico_impressao')
           AND (
-            (${itens.produtoRevenda} = true AND s.grupo_catalogo = 'produto_comercial')
-            OR (${itens.produtoRevenda} = false AND s.grupo_catalogo = 'produto_grafico')
+            ("itens"."produto_revenda" = true AND s.grupo_catalogo = 'produto_comercial')
+            OR ("itens"."produto_revenda" = false AND s.grupo_catalogo = 'produto_grafico')
           )
         LIMIT 1
       )`;
@@ -132,51 +129,6 @@ function repositorioCarrinhoPdvTx(tx: Tx): RepositorioCarrinhoPdv {
   };
 }
 
-function qtdNumerica(valor: string): number {
-  return Number(valor);
-}
-
-async function validarEstoqueGerencialTx(
-  tx: Tx,
-  empresaId: number,
-  linhas: { produtoId: number; origemCatalogo: string; quantidade: string; codigo: string }[],
-) {
-  for (const linha of linhas) {
-    if (linha.origemCatalogo === "servico_grafico") continue;
-    if (linha.origemCatalogo !== "produto_comercial" && linha.origemCatalogo !== "produto_grafico") {
-      throw new ErroPdvFinalizacao("ORIGEM_INVALIDA", "Origem de catálogo não permitida.");
-    }
-    const grupo = linha.origemCatalogo;
-    const [saldo] = await tx
-      .select({
-        saldo: estoqueGerencialSaldos.saldo,
-        saldoReservado: estoqueGerencialSaldos.saldoReservado,
-      })
-      .from(estoqueGerencialSaldos)
-      .where(
-        and(
-          eq(estoqueGerencialSaldos.empresaId, empresaId),
-          eq(estoqueGerencialSaldos.grupoCatalogo, grupo),
-          eq(estoqueGerencialSaldos.itemId, linha.produtoId),
-          isNull(estoqueGerencialSaldos.materialId),
-        ),
-      )
-      .for("update");
-    if (!saldo) {
-      throw new ErroPdvFinalizacao(
-        "SALDO_INSUFICIENTE",
-        `Saldo gerencial insuficiente para ${linha.codigo}.`,
-      );
-    }
-    const disponivel = Number(saldo.saldo) - Number(saldo.saldoReservado);
-    if (qtdNumerica(linha.quantidade) > disponivel + 1e-12) {
-      throw new ErroPdvFinalizacao(
-        "SALDO_INSUFICIENTE",
-        `Saldo gerencial insuficiente para ${linha.codigo}.`,
-      );
-    }
-  }
-}
 
 export function repositorioFinalizacaoPdvDb(): RepositorioFinalizacaoPdv {
   return {
@@ -229,6 +181,30 @@ async function persistirFinalizacao(
   if (existente) {
     throw Object.assign(new Error("unique_idempotency"), { code: "23505" });
   }
+
+  const [empresa] = await tx
+    .select({
+      id: empresas.id,
+      razaoSocial: empresas.razaoSocial,
+      nomeFantasia: empresas.nomeFantasia,
+      cnpj: empresas.cnpj,
+      inscricaoEstadual: empresas.inscricaoEstadual,
+      inscricaoMunicipal: empresas.inscricaoMunicipal,
+      cep: empresas.cep,
+      endereco: empresas.endereco,
+      numero: empresas.numero,
+      bairro: empresas.bairro,
+      cidade: empresas.cidade,
+      uf: empresas.uf,
+      codigoMunicipioIbge: empresas.codigoMunicipioIbge,
+      regimeTributario: empresas.regimeTributario,
+    })
+    .from(empresas)
+    .where(eq(empresas.id, dados.empresaId));
+  if (!empresa) {
+    throw new ErroPdvFinalizacao("EMPRESA_AUSENTE", "Empresa da venda não encontrada nesta instalação.");
+  }
+  const snapshotEmitente = capturarSnapshotEmitente(empresa);
 
   const [operador] = await tx
     .select({ id: usuarios.id, ativo: usuarios.ativo, empresaId: usuarios.empresaId })
@@ -325,7 +301,7 @@ async function persistirFinalizacao(
     centavosDeDecimal(carrinho.total),
   );
 
-  await validarEstoqueGerencialTx(tx, dados.empresaId, carrinho.itens);
+  const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(tx, dados.empresaId, carrinho.itens);
 
   const itemIds = [...new Set(carrinho.itens.map((i) => i.produtoId))];
   const rowsItens = await tx
@@ -333,6 +309,15 @@ async function persistirFinalizacao(
       id: itens.id,
       ncm: itens.ncm,
       cfop: itens.cfop,
+      cst: itens.cst,
+      csosn: itens.csosn,
+      origemMercadoria: itens.origemMercadoria,
+      cest: itens.cest,
+      aliquotaIcms: itens.aliquotaIcms,
+      aliquotaPis: itens.aliquotaPis,
+      aliquotaCofins: itens.aliquotaCofins,
+      cstIbsCbs: itens.cstIbsCbs,
+      cClassTrib: itens.cClassTrib,
       codigoServico: itens.codigoServico,
       naturezaFiscal: itens.naturezaFiscal,
       ativo: itens.ativo,
@@ -388,6 +373,7 @@ async function persistirFinalizacao(
       fiscalStatus: "nao_emitido",
       emitirFiscal: false,
       f12AtivoSnapshot: false,
+      ...snapshotEmitente,
     })
     .returning({ id: vendas.id });
 
@@ -414,6 +400,15 @@ async function persistirFinalizacao(
         },
         ncmSnapshot: fiscal.ncm,
         cfopSnapshot: fiscal.cfop,
+        cstSnapshot: fiscal.cst,
+        csosnSnapshot: fiscal.csosn,
+        origemMercadoriaSnapshot: fiscal.origemMercadoria,
+        cestSnapshot: fiscal.cest,
+        aliquotaIcmsSnapshot: fiscal.aliquotaIcms,
+        aliquotaPisSnapshot: fiscal.aliquotaPis,
+        aliquotaCofinsSnapshot: fiscal.aliquotaCofins,
+        cstIbsCbsSnapshot: fiscal.cstIbsCbs,
+        cClassTribSnapshot: fiscal.cClassTrib,
         codigoServicoSnapshot: fiscal.codigoServico,
         naturezaFiscalSnapshot: fiscal.naturezaFiscal,
       };
@@ -425,6 +420,7 @@ async function persistirFinalizacao(
 
   for (let i = 0; i < pagamentos.length; i += 1) {
     const pag = pagamentos[i];
+    const historico = dadosHistoricosPagamentoPdv(pag, i + 1);
     const chaveRec = `${dados.chaveImportacao}:pag:${i + 1}`;
     const [rec] = await tx
       .insert(pagamentosRecebimentos)
@@ -434,6 +430,9 @@ async function persistirFinalizacao(
         vendaId: venda.id,
         valor: pag.valor,
         formaPagamento: pag.formaPagamento,
+        valorRecebido: historico.valorRecebido,
+        troco: historico.troco,
+        ordem: historico.ordem,
         status: "CONFIRMADO",
         chaveIdempotencia: chaveRec,
         usuarioId: dados.operadorId,
@@ -466,40 +465,13 @@ async function persistirFinalizacao(
     });
   }
 
-  const baixas: VendaPdvFinalizada["baixasEstoque"] = [];
-  const repoComercial = repositorioMovimentoComercialGerencialTx(tx);
-  const repoGrafico = repositorioMovimentoGraficoGerencialTx(tx);
-
-  for (const linha of carrinho.itens) {
-    if (linha.origemCatalogo === "servico_grafico") continue;
-
-    const chaveEstoque = `empresa:${dados.empresaId}:pdv-venda:${venda.id}:item:${linha.produtoId}`;
-    const motivo = `Baixa PDV venda #${numero}`;
-    const sessaoMov = { empresaId: dados.empresaId, usuarioId: dados.operadorId };
-
-    if (linha.origemCatalogo === "produto_comercial") {
-      await movimentarComercialGerencial(repoComercial, sessaoMov, "saida", {
-        itemId: linha.produtoId,
-        quantidade: linha.quantidade,
-        motivo,
-        chaveIdempotencia: chaveEstoque,
-      });
-    } else if (linha.origemCatalogo === "produto_grafico") {
-      await movimentarGraficoGerencial(repoGrafico, sessaoMov, "saida", {
-        itemId: linha.produtoId,
-        quantidade: linha.quantidade,
-        motivo,
-        chaveIdempotencia: chaveEstoque,
-      });
-    } else {
-      throw new ErroPdvFinalizacao("ORIGEM_INVALIDA", "Origem de catálogo não permitida.");
-    }
-    baixas.push({
-      itemId: linha.produtoId,
-      origemCatalogo: linha.origemCatalogo,
-      quantidade: linha.quantidade,
-    });
-  }
+  const baixas = await aplicarBaixasPorOrigem(tx, {
+    empresaId: dados.empresaId,
+    usuarioId: dados.operadorId,
+    vendaId: venda.id,
+    numero,
+    planos: planosEstoque,
+  });
 
   await tx.insert(vendaEventos).values({
     empresaId: dados.empresaId,

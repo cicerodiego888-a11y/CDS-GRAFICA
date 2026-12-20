@@ -51,7 +51,12 @@ export type VendaPdvFinalizada = {
   itens: CarrinhoCalculado["itens"];
   recebimentos: { id: number; formaPagamento: string; valor: string }[];
   movimentosCaixa: { id: number; tipo: string; valor: string }[];
-  baixasEstoque: { itemId: number; origemCatalogo: string; quantidade: string }[];
+  baixasEstoque: {
+    itemId: number;
+    origemCatalogo: string;
+    quantidade: string;
+    livroOrigem?: "fiscal" | "gerencial";
+  }[];
   troco: string;
 };
 
@@ -198,23 +203,12 @@ export function validarPagamentosPdv(
       if (temTroco && trocoCalculado !== trocoCentavos) {
         throw new ErroPdvFinalizacao("TROCO_INVALIDO", "Troco diverge do valor entregue.");
       }
-      if (trocoCalculado > entregueCentavos) {
-        throw new ErroPdvFinalizacao(
-          "TROCO_INVALIDO",
-          "Troco não pode exceder o pagamento em dinheiro.",
-        );
-      }
       trocoCentavos = trocoCalculado;
       valorEntregue = formatarCentavos(entregueCentavos);
-    } else if (temTroco) {
-      const entregueCentavos = valorCentavos + trocoCentavos;
-      if (trocoCentavos > entregueCentavos) {
-        throw new ErroPdvFinalizacao(
-          "TROCO_INVALIDO",
-          "Troco não pode exceder o pagamento em dinheiro.",
-        );
-      }
-      valorEntregue = formatarCentavos(entregueCentavos);
+    } else {
+      // Troco enviado sem valor recebido não é autoridade. O servidor registra troco zero.
+      trocoCentavos = BigInt(0);
+      valorEntregue = null;
     }
     soma += valorCentavos;
     out.push({
@@ -232,6 +226,24 @@ export function validarPagamentosPdv(
     );
   }
   return out;
+}
+
+export function dadosHistoricosPagamentoPdv(
+  pagamento: { formaPagamento: string; valor: string; valorEntregue: string | null; troco: string },
+  ordem: number,
+): { valorRecebido: string | null; troco: string; ordem: number } {
+  if (pagamento.formaPagamento === "Dinheiro") {
+    return {
+      valorRecebido: pagamento.valorEntregue,
+      troco: pagamento.troco,
+      ordem,
+    };
+  }
+  return {
+    valorRecebido: pagamento.valor,
+    troco: "0.00",
+    ordem,
+  };
 }
 
 export function montarChaveImportacaoPdv(empresaId: number, idempotencyKey: string) {
@@ -418,6 +430,7 @@ export function statusHttpErroPdvFinalizacao(erro: ErroPdvFinalizacao): number {
     case "TERMINAL_INATIVO":
     case "PRODUTO_INDISPONIVEL":
     case "SALDO_INSUFICIENTE":
+    case "ORIGEM_ESTOQUE_AMBIGUA":
     case "PAGAMENTOS_DIVERGENTES":
     case "F12_MOTOR_FISCAL_PENDENTE":
       return 409;

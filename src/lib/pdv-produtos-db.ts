@@ -30,6 +30,8 @@ function mapRow(row: {
   ativo: boolean;
   permiteVendaDireta: boolean;
   saldoGerencial: string | number | null;
+  saldoFiscalDisponivel: string | number | null;
+  saldoGerencialDisponivel: string | number | null;
 }): ItemCatalogoPdvRow {
   return {
     id: row.id,
@@ -44,6 +46,9 @@ function mapRow(row: {
     ativo: row.ativo,
     permiteVendaDireta: row.permiteVendaDireta,
     saldoGerencial: row.saldoGerencial == null ? null : Number(row.saldoGerencial),
+    saldoFiscalDisponivel: row.saldoFiscalDisponivel == null ? 0 : Number(row.saldoFiscalDisponivel),
+    saldoGerencialDisponivel:
+      row.saldoGerencialDisponivel == null ? 0 : Number(row.saldoGerencialDisponivel),
   };
 }
 
@@ -65,17 +70,47 @@ export function repositorioPdvProdutosDb(): RepositorioPdvProdutos {
       const where = and(...filtros);
 
       // Saldo só do ledger gerencial (comercial/gráfico físico). Serviços: sem saldo.
+      // As colunas externas são qualificadas com "itens". Dentro da subconsulta,
+      // um nome sem qualificação como "id" seria resolvido pela tabela do saldo.
       const saldoExpr = sql<string | null>`(
         SELECT s.saldo
         FROM estoque_gerencial_saldos s
-        WHERE s.empresa_id = ${itens.empresaId}
-          AND s.item_id = ${itens.id}
+        WHERE s.empresa_id = "itens"."empresa_id"
+          AND s.item_id = "itens"."id"
           AND s.material_id IS NULL
-          AND ${itens.tipo} NOT IN ('servico', 'servico_impressao')
+          AND "itens"."tipo" NOT IN ('servico', 'servico_impressao')
           AND (
-            (${itens.produtoRevenda} = true AND s.grupo_catalogo = 'produto_comercial')
-            OR (${itens.produtoRevenda} = false AND s.grupo_catalogo = 'produto_grafico')
+            ("itens"."produto_revenda" = true AND s.grupo_catalogo = 'produto_comercial')
+            OR ("itens"."produto_revenda" = false AND s.grupo_catalogo = 'produto_grafico')
           )
+        LIMIT 1
+      )`;
+
+      const saldoGerencialDisponivelExpr = sql<string | null>`(
+        SELECT GREATEST(s.saldo - s.saldo_reservado, 0)
+        FROM estoque_gerencial_saldos s
+        WHERE s.empresa_id = "itens"."empresa_id"
+          AND s.item_id = "itens"."id"
+          AND s.material_id IS NULL
+          AND "itens"."tipo" NOT IN ('servico', 'servico_impressao')
+          AND (
+            ("itens"."produto_revenda" = true AND s.grupo_catalogo = 'produto_comercial')
+            OR ("itens"."produto_revenda" = false AND s.grupo_catalogo = 'produto_grafico')
+          )
+        LIMIT 1
+      )`;
+
+      // Somente o livro fiscal oficial de produto acabado.
+      // Não inclui estoque_saldos com contexto gerencial, saldos legados nem movimentacoes_estoque.
+      const saldoFiscalDisponivelExpr = sql<string | null>`(
+        SELECT GREATEST(s.saldo - s.saldo_reservado, 0)
+        FROM estoque_saldos s
+        WHERE s.empresa_id = "itens"."empresa_id"
+          AND s.item_id = "itens"."id"
+          AND s.material_id IS NULL
+          AND s.tipo_estoque = 'produto_acabado'
+          AND s.contexto = 'fiscal'
+          AND "itens"."tipo" NOT IN ('servico', 'servico_impressao')
         LIMIT 1
       )`;
 
@@ -94,6 +129,8 @@ export function repositorioPdvProdutosDb(): RepositorioPdvProdutos {
           ativo: itens.ativo,
           permiteVendaDireta: itens.permiteVendaDireta,
           saldoGerencial: saldoExpr,
+          saldoGerencialDisponivel: saldoGerencialDisponivelExpr,
+          saldoFiscalDisponivel: saldoFiscalDisponivelExpr,
         })
         .from(itens)
         .where(where)

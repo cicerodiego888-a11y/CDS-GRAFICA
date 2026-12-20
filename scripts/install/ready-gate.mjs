@@ -19,6 +19,7 @@ import {
   exigirCheckPronto,
   lerMarcadorReady,
 } from "./orchestrate.mjs";
+import { avaliarPoliticaIdentidade } from "./install-identity.mjs";
 
 const { Client } = pg;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -114,6 +115,77 @@ export async function verificarConectividadeSomenteLeitura(databaseUrl, deps = {
       /* ignore */
     }
   }
+}
+
+async function lerComentarioBancoServico(databaseUrl, deps = {}) {
+  if (typeof deps.lerComentarioBanco === "function") {
+    return deps.lerComentarioBanco(databaseUrl);
+  }
+  const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 8_000 });
+  try {
+    await client.connect();
+    await client.query("BEGIN READ ONLY");
+    const consulta = await client.query(`
+      SELECT current_database() AS database,
+             current_user AS usuario,
+             COALESCE(shobj_description(d.oid, 'pg_database'), '') AS comment
+      FROM pg_database d
+      WHERE d.datname = current_database()
+    `);
+    await client.query("ROLLBACK");
+    return { ok: true, ...consulta.rows[0] };
+  } catch (error) {
+    return {
+      ok: false,
+      codigo: "BANCO_INACESSIVEL",
+      message: redactSecrets(`PostgreSQL inacessível: ${error.message}`),
+    };
+  } finally {
+    try {
+      await client.end();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export async function verificarInstallIdDoServico(marker, databaseUrl, runtimeDir, deps = {}) {
+  if (typeof deps.verificarInstallId === "function") {
+    return deps.verificarInstallId(marker, databaseUrl, runtimeDir);
+  }
+
+  const identidade = await lerComentarioBancoServico(databaseUrl, deps);
+  if (identidade.ok === false) return identidade;
+
+  if (identidade.database && identidade.database !== marker.database) {
+    return {
+      ok: false,
+      codigo: "IDENTIDADE_INCOMPATIVEL",
+      message: "Banco ou usuário conectado diverge da instalação pronta.",
+    };
+  }
+  if (identidade.usuario && identidade.usuario !== marker.appRole) {
+    return {
+      ok: false,
+      codigo: "IDENTIDADE_INCOMPATIVEL",
+      message: "Banco ou usuário conectado diverge da instalação pronta.",
+    };
+  }
+
+  const politica = avaliarPoliticaIdentidade({
+    marker,
+    runtimeDir,
+    comment: identidade.comment || "",
+    database: identidade.database || marker.database,
+  });
+  if (!politica.ok) {
+    return {
+      ok: false,
+      codigo: "IDENTIDADE_INCOMPATIVEL",
+      message: politica.message,
+    };
+  }
+  return { ok: true, modo: politica.modo };
 }
 
 export function verificarMigrationsPendentesViaCheck(databaseUrl, deps = {}) {
@@ -215,6 +287,9 @@ export async function validarReadyParaServico(opcoes = {}, deps = {}) {
 
   const conn = await verificarConectividadeSomenteLeitura(databaseUrl, deps);
   if (!conn.ok) return conn;
+
+  const vinculo = await verificarInstallIdDoServico(marker, databaseUrl, runtimeDir, deps);
+  if (!vinculo.ok) return vinculo;
 
   if (opcoes.skipMigrationCheck !== true) {
     const mig = verificarMigrationsPendentesViaCheck(databaseUrl, deps);
