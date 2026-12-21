@@ -10,6 +10,7 @@ const MENU: { href: string; nome: string; icone: string; permissao: string }[] =
   { href: "/produtos-comerciais", nome: "Produtos comerciais", icone: "🏪", permissao: "catalogo.visualizar" },
   { href: "/insumos", nome: "Insumos", icone: "🧪", permissao: "estoque.consultar" },
   { href: "/estoque-gerencial", nome: "Estoque gerencial", icone: "📒", permissao: "estoque.consultar" },
+  { href: "/requisicoes-reposicao", nome: "Requisições de reposição", icone: "📋", permissao: "estoque.consultar" },
   { href: "/precificacao", nome: "Precificação", icone: "🧮", permissao: "catalogo.visualizar" },
   { href: "/orcamentos", nome: "Orçamentos", icone: "📝", permissao: "orcamentos.visualizar" },
   { href: "/pedidos", nome: "Pedidos", icone: "📦", permissao: "pedidos.visualizar" },
@@ -49,6 +50,7 @@ export function Sidebar({ permissoes, empresa, perfil }: { permissoes: string[];
             <Link
               key={m.href}
               href={m.href}
+              prefetch={false}
               onClick={(evento) => {
                 if (m.href !== "/pdv") return;
                 if (typeof window === "undefined" || typeof window.cdsDesktop?.abrirPdv !== "function") return;
@@ -65,6 +67,7 @@ export function Sidebar({ permissoes, empresa, perfil }: { permissoes: string[];
         {perfil === "super_admin" && (
           <Link
             href="/configuracoes-avancadas"
+            prefetch={false}
             className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${pathname.startsWith("/configuracoes-avancadas") ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`}
           >
             <span className="w-5 text-center text-base">▣</span>

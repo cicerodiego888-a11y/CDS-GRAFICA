@@ -212,3 +212,22 @@ Não houve dump do oficial, apply, install real, `DROP`, `TRUNCATE` ou `RESET`. 
 Nenhuma migration pendente começa em banco já inicializado sem backup customizado validado. A validação ocorre antes da primeira SQL de migration. Falha de dump, arquivo vazio, `pg_restore --list` ou diretório inválido bloqueiam a escrita. Backup anterior não é sobrescrito. Banco vazio e banco sem pendências não geram dump. A confirmação do database continua obrigatória. Os testes em PostgreSQL descartável comprovaram os bloqueios. O banco oficial permaneceu inalterado.
 
 Aguardo avaliação do Product Owner. A CG-DB-BOOTSTRAP-05 não foi iniciada.
+
+---
+
+## 12. Reutilização explícita de backup pré-validado
+
+O bootstrap aceita reutilizar um backup existente somente quando todas as opções abaixo são informadas:
+
+```
+--reuse-backup <arquivo>
+--reuse-backup-sha256 <sha256>
+--confirm-reuse-backup
+--confirm-database <database>
+--authorized-migration <arquivo.sql>
+--authorized-migration-sha256 <sha256>
+```
+
+Essa modalidade exige exatamente uma migration pendente e compara seu nome e checksum com a autorização explícita. Ela valida o SHA-256 do arquivo, o formato customizado e `pg_restore --list`; o nome do banco de origem é extraído do cabeçalho listado do arquivo e comparado ao database confirmado. O hash esperado vincula essa evidência ao arquivo aprovado. O arquivo original não é renomeado nem alterado.
+
+Na modalidade de reutilização, o bootstrap não chama `pg_dump` e registra `BACKUP_REUSED`. Sem essas opções, o fluxo automático existente permanece inalterado e cria um novo dump quando necessário. Em ambos os casos, a validação do backup precede a transação de escrita; o advisory lock e a nova verificação do estado antecedem a execução. SQL da migration e journal continuam na mesma transação, com validação estrutural antes do commit e rollback em caso de falha.

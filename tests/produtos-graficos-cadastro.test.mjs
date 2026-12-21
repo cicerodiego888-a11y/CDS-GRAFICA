@@ -74,6 +74,25 @@ test("naturezaFiscal não define a família operacional", () => {
   assert.equal(produto.produtoRevenda, false);
 });
 
+test("produto e serviço mantêm tratamento fiscal PDV explícito e independente", () => {
+  const produtoFiscal = montarDadosProdutoGrafico({
+    tipoGrafico: "produto_grafico",
+    nome: "Panfleto",
+    naturezaFiscal: "servico",
+    fiscalParaPdv: true,
+  });
+  const servicoGerencial = montarDadosProdutoGrafico({
+    tipoGrafico: "servico",
+    nome: "Instalação",
+    naturezaFiscal: "mercadoria",
+    fiscalParaPdv: false,
+  });
+  assert.equal(produtoFiscal.naturezaFiscal, "servico");
+  assert.equal(produtoFiscal.fiscalParaPdv, true);
+  assert.equal(servicoGerencial.naturezaFiscal, "mercadoria");
+  assert.equal(servicoGerencial.fiscalParaPdv, false);
+});
+
 test("bloqueia edição de produto comercial", async () => {
   const repo = new RepositorioMemoria();
   repo.registros.push({ id: 9, empresaId: 1, codigo: "COM-1", produtoRevenda: true, tipo: "produto", nome: "Caneta", saldoEstoque: 0 });

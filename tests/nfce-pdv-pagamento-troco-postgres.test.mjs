@@ -118,19 +118,22 @@ async function estadoOficial() {
     const journal = await client.query(
       "SELECT migration_name FROM cds_schema_migrations ORDER BY migration_name",
     );
-    const colunas = await client.query(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'pagamentos_recebimentos'
-         AND column_name = ANY($1::text[])
-       ORDER BY column_name`,
-      [colunasNovas],
+    const colunasF12 = await client.query(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND ((table_name = 'empresas' AND column_name = 'f12_erp_ativo')
+           OR (table_name = 'pdv_terminais' AND column_name = 'f12_ativo')
+           OR (table_name = 'itens' AND column_name = 'fiscal_para_pdv')
+           OR (table_name = 'venda_itens' AND column_name = 'fiscal_para_pdv_snapshot'))
+       ORDER BY table_name, column_name`,
     );
     const recebimentos = await client.query("SELECT count(*)::int AS n FROM pagamentos_recebimentos");
     await client.query("ROLLBACK");
     return {
       database: db.rows[0].n,
       migrations: journal.rows.map((row) => row.migration_name),
-      colunas: colunas.rows.map((row) => row.column_name),
+      colunasF12: colunasF12.rows.map((row) => `${row.table_name}.${row.column_name}`),
       recebimentos: recebimentos.rows[0].n,
     };
   } finally {
@@ -224,12 +227,14 @@ async function pagamentosDaVenda(client, vendaId) {
 test("CG-NFCE-65-12C PostgreSQL isolado: pagamentos, troco e ordem", async (t) => {
   const oficialAntes = await estadoOficial();
   if (oficialAntes) {
-    assert.equal(oficialAntes.migrations.includes("0024_pagamento_recebido_troco_ordem.sql"), false);
-    assert.deepEqual(oficialAntes.colunas, []);
+    assert.equal(oficialAntes.migrations.includes("0026_f12_persistencia_independente.sql"), false);
+    assert.equal(oficialAntes.migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"), false);
+    assert.deepEqual(oficialAntes.colunasF12, []);
   }
 
   const migrations = listarMigrations();
-  assert.equal(migrations.at(-1), "0024_pagamento_recebido_troco_ordem.sql");
+  assert.ok(migrations.includes("0024_pagamento_recebido_troco_ordem.sql"));
+  assert.ok(migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"));
 
   const provisionado = await criarBancoDescartavel();
   if (!provisionado.ok && !provisionado.url) {
@@ -252,6 +257,12 @@ test("CG-NFCE-65-12C PostgreSQL isolado: pagamentos, troco e ordem", async (t) =
     await seed(client);
     const vendaAntigaId = await inserirPagamentoHistorico(client);
     await aplicarMigrations(client, ["0024_pagamento_recebido_troco_ordem.sql"]);
+    await aplicarMigrations(
+      client,
+      migrations.filter((nome) => nome >= "0025_cg_estoque_10_requisicoes_reposicao.sql"),
+    );
+    await client.query("UPDATE itens SET fiscal_para_pdv = true");
+    await client.query("UPDATE pdv_terminais SET f12_ativo = false");
 
     const antiga = await pagamentosDaVenda(client, vendaAntigaId);
     assert.equal(antiga.length, 1);
@@ -439,11 +450,17 @@ test("CG-NFCE-65-12C PostgreSQL isolado: pagamentos, troco e ordem", async (t) =
     assert.equal(cruzado.rows[0].n, 0);
 
     await client.query("UPDATE pdv_caixa_sessoes SET f12_ativo = true WHERE id = 1");
-    await assert.rejects(
-      () => finalizarVendaPdv(deps, entrada({ idempotencyKey: "nfce6512c-f12" })),
-      (error) => error instanceof ErroPdvFinalizacao && error.codigo === "F12_MOTOR_FISCAL_PENDENTE",
+    const legadoIgnorado = await finalizarVendaPdv(
+      deps,
+      entrada({ idempotencyKey: "nfce6512c-f12-legado" }),
     );
+    assert.equal(legadoIgnorado.resultado.fiscalStatus, "nao_emitido");
     await client.query("UPDATE pdv_caixa_sessoes SET f12_ativo = false WHERE id = 1");
+    const f12DaVenda = await client.query(
+      "SELECT f12_ativo_snapshot FROM vendas WHERE id = $1",
+      [legadoIgnorado.resultado.vendaId],
+    );
+    assert.equal(f12DaVenda.rows[0].f12_ativo_snapshot, false);
 
     const snapshot = await client.query(
       `SELECT v.fiscal_status, v.f12_ativo_snapshot, i.ncm_snapshot, i.cst_snapshot, i.csosn_snapshot
@@ -493,8 +510,7 @@ test("CG-NFCE-65-12C PostgreSQL isolado: pagamentos, troco e ordem", async (t) =
   const oficialDepois = await estadoOficial();
   if (oficialAntes && oficialDepois) {
     assert.deepEqual(oficialDepois.migrations, oficialAntes.migrations);
-    assert.deepEqual(oficialDepois.colunas, oficialAntes.colunas);
+    assert.deepEqual(oficialDepois.colunasF12, oficialAntes.colunasF12);
     assert.equal(oficialDepois.recebimentos, oficialAntes.recebimentos);
-    assert.equal(oficialDepois.migrations.includes("0024_pagamento_recebido_troco_ordem.sql"), false);
   }
 });

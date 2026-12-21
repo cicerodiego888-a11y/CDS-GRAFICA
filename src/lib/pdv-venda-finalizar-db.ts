@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   clientes,
@@ -8,6 +8,8 @@ import {
   pagamentosRecebimentos,
   pdvCaixaSessoes,
   pdvTerminais,
+  requisicoesReposicao,
+  requisicoesReposicaoEventos,
   usuarios,
   vendaEventos,
   vendaItens,
@@ -34,10 +36,25 @@ import { capturarSnapshotEmitente } from "@/lib/pdv-snapshot-emitente";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function isUnique(error: unknown, fragment: string) {
-  if (!error || typeof error !== "object") return false;
-  const e = error as { code?: string; constraint?: string; detail?: string; message?: string };
-  if (e.code !== "23505") return false;
-  return `${e.constraint ?? ""} ${e.detail ?? ""} ${e.message ?? ""}`.includes(fragment);
+  let current = error;
+  for (let depth = 0; depth < 3; depth += 1) {
+    if (!current || typeof current !== "object") return false;
+    const e = current as {
+      code?: unknown;
+      constraint?: unknown;
+      detail?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (e.code === "23505") {
+      const description = [e.constraint, e.detail, e.message]
+        .filter((value): value is string => typeof value === "string")
+        .join(" ");
+      if (description.includes(fragment)) return true;
+    }
+    current = e.cause;
+  }
+  return false;
 }
 
 function moneyNumber(valor: string): number {
@@ -231,7 +248,10 @@ async function persistirFinalizacao(
   }
 
   const [sessao] = await tx
-    .select()
+    .select({
+      status: pdvCaixaSessoes.status,
+      terminalId: pdvCaixaSessoes.terminalId,
+    })
     .from(pdvCaixaSessoes)
     .where(
       and(
@@ -253,12 +273,11 @@ async function persistirFinalizacao(
     );
   }
 
-  // F12-02: modo oficial lido da sessão já bloqueada (FOR UPDATE). Ignora body.f12Ativo.
-  const f12AtivoOficial = sessao.f12Ativo === true;
-  if (f12AtivoOficial) {
+  const f12AtivoOficial = terminal.f12Ativo;
+  if (f12AtivoOficial !== true && f12AtivoOficial !== false) {
     throw new ErroPdvFinalizacao(
-      "F12_MOTOR_FISCAL_PENDENTE",
-      "F12 fiscal está ligado nesta sessão de caixa. O motor fiscal ainda não está integrado ao PDV.",
+      "F12_NAO_CONFIGURADO",
+      "Configure o F12 deste terminal antes de finalizar a venda.",
     );
   }
 
@@ -301,9 +320,7 @@ async function persistirFinalizacao(
     centavosDeDecimal(carrinho.total),
   );
 
-  const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(tx, dados.empresaId, carrinho.itens);
-
-  const itemIds = [...new Set(carrinho.itens.map((i) => i.produtoId))];
+  const itemIds = [...new Set(carrinho.itens.map((i) => i.produtoId))].sort((a, b) => a - b);
   const rowsItens = await tx
     .select({
       id: itens.id,
@@ -320,18 +337,71 @@ async function persistirFinalizacao(
       cClassTrib: itens.cClassTrib,
       codigoServico: itens.codigoServico,
       naturezaFiscal: itens.naturezaFiscal,
+      fiscalParaPdv: itens.fiscalParaPdv,
       ativo: itens.ativo,
       permiteVendaDireta: itens.permiteVendaDireta,
     })
     .from(itens)
-    .where(and(eq(itens.empresaId, dados.empresaId), inArray(itens.id, itemIds)));
+    .where(and(eq(itens.empresaId, dados.empresaId), inArray(itens.id, itemIds)))
+    .orderBy(asc(itens.id))
+    .for("update");
   const fiscalPorId = new Map(rowsItens.map((r) => [r.id, r]));
   for (const linha of carrinho.itens) {
     const fiscal = fiscalPorId.get(linha.produtoId);
     if (!fiscal || !fiscal.ativo || !fiscal.permiteVendaDireta) {
       throw new ErroPdvFinalizacao("PRODUTO_INDISPONIVEL", `Produto ${linha.codigo} indisponível.`);
     }
+    if (fiscal.fiscalParaPdv !== true && fiscal.fiscalParaPdv !== false) {
+      throw new ErroPdvFinalizacao(
+        "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
+        `Configure o tratamento fiscal no cadastro do item ${linha.codigo} antes de finalizar a venda.`,
+      );
+    }
   }
+
+  const itensFiscais = f12AtivoOficial
+    ? carrinho.itens.filter((linha) => fiscalPorId.get(linha.produtoId)?.fiscalParaPdv === true)
+    : [];
+  const fiscalStatus: VendaPdvFinalizada["fiscalStatus"] = !f12AtivoOficial
+    ? "nao_emitido"
+    : itensFiscais.length > 0
+      ? "pendente"
+      : "nao_aplicavel";
+  const fiscalPendencias: string[] = [];
+  if (itensFiscais.length > 0) {
+    fiscalPendencias.push("Motor fiscal não integrado ao PDV; nenhum documento fiscal foi emitido ou autorizado.");
+    for (const linha of itensFiscais) {
+      const fiscal = fiscalPorId.get(linha.produtoId)!;
+      const ausentes: string[] = [];
+      if (fiscal.naturezaFiscal === "mercadoria") {
+        if (!fiscal.ncm?.trim()) ausentes.push("NCM");
+        if (!fiscal.cfop?.trim()) ausentes.push("CFOP");
+      } else if (fiscal.naturezaFiscal === "servico") {
+        if (!fiscal.codigoServico?.trim()) ausentes.push("código de serviço");
+        fiscalPendencias.push(
+          `${linha.codigo}: processamento fiscal de serviço (NFS-e) ainda não está integrado ao PDV.`,
+        );
+      } else {
+        ausentes.push("natureza fiscal válida");
+      }
+      if (ausentes.length > 0) {
+        fiscalPendencias.push(`${linha.codigo}: ${ausentes.join(", ")} não configurado(s) no cadastro.`);
+      }
+    }
+  }
+
+  const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(
+    tx,
+    dados.empresaId,
+    carrinho.itens.map((linha) => ({
+      ...linha,
+      livroObrigatorio: f12AtivoOficial && linha.origemCatalogo !== "servico_grafico"
+        ? fiscalPorId.get(linha.produtoId)?.fiscalParaPdv === true
+          ? "fiscal"
+          : "gerencial"
+        : undefined,
+    })),
+  );
 
   const numRes = await tx.execute(
     sql`select coalesce(max(numero), 0) + 1 as n from vendas where empresa_id = ${dados.empresaId}`,
@@ -370,9 +440,9 @@ async function persistirFinalizacao(
       terminalId: dados.terminalId,
       idempotencyKey: dados.idempotencyKey,
       idempotencyFingerprint: dados.fingerprint,
-      fiscalStatus: "nao_emitido",
-      emitirFiscal: false,
-      f12AtivoSnapshot: false,
+      fiscalStatus,
+      emitirFiscal: itensFiscais.length > 0,
+      f12AtivoSnapshot: f12AtivoOficial,
       ...snapshotEmitente,
     })
     .returning({ id: vendas.id });
@@ -411,6 +481,7 @@ async function persistirFinalizacao(
         cClassTribSnapshot: fiscal.cClassTrib,
         codigoServicoSnapshot: fiscal.codigoServico,
         naturezaFiscalSnapshot: fiscal.naturezaFiscal,
+        fiscalParaPdvSnapshot: fiscal.fiscalParaPdv,
       };
     }),
   );
@@ -473,6 +544,34 @@ async function persistirFinalizacao(
     planos: planosEstoque,
   });
 
+  for (const baixa of baixas) {
+    if (f12AtivoOficial || baixa.livroOrigem !== "fiscal") continue;
+    if (baixa.movimentoFiscalId == null || baixa.quantidadeFiscal == null) {
+      throw new Error("Baixa fiscal sem movimento persistido para requisição de reposição.");
+    }
+
+    const [requisicao] = await tx
+      .insert(requisicoesReposicao)
+      .values({
+        empresaId: dados.empresaId,
+        vendaId: venda.id,
+        produtoId: baixa.itemId,
+        movimentoEstoqueId: baixa.movimentoFiscalId,
+        quantidadeFiscal: baixa.quantidadeFiscal,
+        terminalId: sessao.terminalId,
+      })
+      .returning({ id: requisicoesReposicao.id });
+
+    await tx.insert(requisicoesReposicaoEventos).values({
+      empresaId: dados.empresaId,
+      requisicaoId: requisicao.id,
+      tipo: "criada",
+      statusAnterior: null,
+      statusNovo: "pendente_aprovacao",
+      usuarioId: dados.operadorId,
+    });
+  }
+
   await tx.insert(vendaEventos).values({
     empresaId: dados.empresaId,
     vendaId: venda.id,
@@ -483,7 +582,9 @@ async function persistirFinalizacao(
       fingerprint: dados.fingerprint,
       total: carrinho.total,
       troco: trocoFormatado,
-      fiscalStatus: "nao_emitido",
+      fiscalStatus,
+      f12AtivoSnapshot: f12AtivoOficial,
+      fiscalPendencias,
     },
   });
 
@@ -496,11 +597,17 @@ async function persistirFinalizacao(
     idempotencyKey: dados.idempotencyKey,
     origem: "pdv",
     status: "confirmada",
-    fiscalStatus: "nao_emitido",
+    fiscalStatus,
+    fiscalPendencias,
     itens: carrinho.itens,
     recebimentos: recebimentosOut,
     movimentosCaixa: movimentosOut,
-    baixasEstoque: baixas,
+    baixasEstoque: baixas.map(({ itemId, origemCatalogo, quantidade, livroOrigem }) => ({
+      itemId,
+      origemCatalogo,
+      quantidade,
+      livroOrigem,
+    })),
     troco: trocoFormatado,
   };
 

@@ -4,11 +4,15 @@
  * Não restaura, não apaga backups antigos e não coloca senha na linha de comando.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
+  closeSync,
+  createReadStream,
   existsSync,
   mkdirSync,
-  readFileSync,
+  openSync,
+  readSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -82,6 +86,39 @@ function executarUtilitario(binario, args, env) {
   return result;
 }
 
+function validarListagemBackup(arquivo, pgRestore, env) {
+  const listagem = executarUtilitario(pgRestore, ["--list", arquivo], env);
+  if (listagem.error) {
+    throw new Error(`pg_restore --list falhou: ${listagem.error.message}`);
+  }
+  if (listagem.status !== 0) {
+    throw new Error("pg_restore --list recusou o backup; apply interrompido.");
+  }
+  const conteudo = String(listagem.stdout || "");
+  if (!conteudo.trim()) {
+    throw new Error("pg_restore --list nao leu o arquivo de backup.");
+  }
+  return conteudo;
+}
+
+function databaseDoBackup(listagem) {
+  const nomes = [...listagem.matchAll(/^;\s*dbname:\s*(.*?)\s*$/gim)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  if (nomes.length !== 1) {
+    throw new Error("Identidade de origem ausente ou ambigua no cabecalho do backup.");
+  }
+  return nomes[0];
+}
+
+async function sha256Arquivo(arquivo) {
+  const hash = createHash("sha256");
+  for await (const bloco of createReadStream(arquivo)) {
+    hash.update(bloco);
+  }
+  return hash.digest("hex");
+}
+
 export function diretorioBackupConfigurado() {
   const configurado = process.env.CDS_DB_BACKUP_DIR;
   const diretorio = configurado ? resolve(configurado) : resolve(root, "backups", "db");
@@ -144,7 +181,19 @@ function argumentosConexao(parsedUrl, database) {
   return ["--host", host, "--port", String(port), "--username", usuario, "--dbname", database];
 }
 
-export function validarArquivoBackup(arquivo, pgRestore, env = process.env) {
+function cabecalhoArquivoBackup(arquivo) {
+  const descritor = openSync(arquivo, "r");
+  const cabecalho = Buffer.alloc(5);
+  let bytesLidos;
+  try {
+    bytesLidos = readSync(descritor, cabecalho, 0, cabecalho.length, 0);
+  } finally {
+    closeSync(descritor);
+  }
+  return cabecalho.subarray(0, bytesLidos).toString("utf8");
+}
+
+function validarArquivoBackupDetalhado(arquivo, pgRestore, env = process.env) {
   if (!existsSync(arquivo)) {
     throw new Error("Arquivo de backup nao foi criado.");
   }
@@ -155,21 +204,75 @@ export function validarArquivoBackup(arquivo, pgRestore, env = process.env) {
   if (tamanho <= 0) {
     throw new Error("Arquivo de backup vazio; apply recusado.");
   }
-  const cabeca = readFileSync(arquivo).subarray(0, 5).toString("utf8");
+  const cabeca = cabecalhoArquivoBackup(arquivo);
   if (cabeca !== "PGDMP") {
     throw new Error("Arquivo de backup nao esta no formato customizado do PostgreSQL.");
   }
-  const listagem = executarUtilitario(pgRestore, ["--list", arquivo], env);
-  if (listagem.error) {
-    throw new Error(`pg_restore --list falhou: ${listagem.error.message}`);
+  const conteudo = validarListagemBackup(arquivo, pgRestore, env);
+  return { tamanho, listagem: "ok", conteudo };
+}
+
+export function validarArquivoBackup(arquivo, pgRestore, env = process.env) {
+  const { tamanho, listagem } = validarArquivoBackupDetalhado(arquivo, pgRestore, env);
+  return { tamanho, listagem };
+}
+
+export async function validarBackupPreMigrationExistente({
+  arquivo,
+  sha256Esperado,
+  bancoDestino,
+  serverVersionNum,
+  env = process.env,
+}) {
+  if (typeof arquivo !== "string" || arquivo.trim() === "") {
+    throw new Error("Caminho do backup preexistente ausente.");
   }
-  if (listagem.status !== 0) {
-    throw new Error("pg_restore --list recusou o backup; apply interrompido.");
+  if (!/^[a-f0-9]{64}$/i.test(sha256Esperado || "")) {
+    throw new Error("SHA-256 esperado do backup preexistente invalido.");
   }
-  if (!String(listagem.stdout || "").trim()) {
-    throw new Error("pg_restore --list nao leu o arquivo de backup.");
+  if (!bancoDestino) {
+    throw new Error("Banco de destino ausente para validar o backup preexistente.");
   }
-  return { tamanho, listagem: "ok" };
+  const caminho = resolve(arquivo);
+  if (!existsSync(caminho)) {
+    throw new Error("Arquivo de backup preexistente nao existe; reutilizacao recusada.");
+  }
+  const sha256Antes = (await sha256Arquivo(caminho)).toUpperCase();
+  if (sha256Antes !== sha256Esperado.toUpperCase()) {
+    throw new Error("SHA-256 do backup preexistente diverge do esperado; reutilizacao recusada.");
+  }
+
+  const pgRestore = localizarUtilitario("pg_restore", env.CDS_PG_RESTORE);
+  const versaoRestore = executarUtilitario(pgRestore, ["--version"], env);
+  const maiorRestore = versaoMaior(versaoRestore.stdout || versaoRestore.stderr);
+  const maiorServidor = Math.floor(Number(serverVersionNum || 0) / 10000);
+  if (versaoRestore.error || versaoRestore.status !== 0 || !maiorRestore) {
+    throw new Error("Nao foi possivel identificar a versao de pg_restore.");
+  }
+  if (maiorRestore < maiorServidor) {
+    throw new Error(
+      `Cliente pg_restore ${maiorRestore} incompativel com o servidor ${maiorServidor}.`,
+    );
+  }
+
+  const validacao = validarArquivoBackupDetalhado(caminho, pgRestore, env);
+  const bancoOrigem = databaseDoBackup(validacao.conteudo);
+  if (bancoOrigem !== bancoDestino) {
+    throw new Error(
+      `Banco de origem do backup (${bancoOrigem}) diverge do banco de destino autorizado; reutilizacao recusada.`,
+    );
+  }
+  const sha256Depois = (await sha256Arquivo(caminho)).toUpperCase();
+  if (sha256Depois !== sha256Antes) {
+    throw new Error("Arquivo de backup mudou durante a validacao; reutilizacao recusada.");
+  }
+  return {
+    arquivo: caminho,
+    tamanho: validacao.tamanho,
+    listagem: validacao.listagem,
+    bancoOrigem,
+    sha256: sha256Depois,
+  };
 }
 
 export async function executarBackupPreMigration({
@@ -240,7 +343,7 @@ export async function executarBackupPreMigration({
 
   const validacaoParcial = (() => {
     const tamanho = statSync(parcialPath).size;
-    const cabeca = readFileSync(parcialPath).subarray(0, 5).toString("utf8");
+    const cabeca = cabecalhoArquivoBackup(parcialPath);
     if (cabeca !== "PGDMP") {
       throw new Error("Arquivo de backup nao esta no formato customizado do PostgreSQL.");
     }

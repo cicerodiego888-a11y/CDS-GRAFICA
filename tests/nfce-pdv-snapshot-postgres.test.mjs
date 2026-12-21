@@ -147,10 +147,12 @@ async function seed(client) {
       (1, 'SRV-1', 'Arte', false, 'servico', 'serv', 100.00, true, true, 0, NULL, NULL, 'servico'),
       (1, 'SEM-NCM', 'Sem NCM', true, 'produto', 'un', 3.00, true, true, 20, NULL, '5102', 'mercadoria')
   `);
+  await client.query("UPDATE itens SET fiscal_para_pdv = true");
   await client.query(`
     INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
     VALUES (1, 'T1', 'Terminal 1', true)
   `);
+  await client.query("UPDATE pdv_terminais SET f12_ativo = false");
   await client.query(`
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
     VALUES (1, 1, 1, 'aberta', 0)

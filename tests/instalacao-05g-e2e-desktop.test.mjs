@@ -36,6 +36,9 @@ test("05G: launcher e wrapper respeitam isolamento CDS_SERVER_*", () => {
   assert.match(local, /reclaimDesktopOrphanPid/);
   assert.match(local, /GRACEFUL_WAIT_MS/);
   assert.match(local, /resolveNodeBinary/);
+  assert.match(local, /resolveValidatorNodeRuntime/);
+  assert.match(local, /timeout:\s*60_000/);
+  assert.doesNotMatch(local, /spawnSync\(\s*process\.execPath/);
   assert.doesNotMatch(local, /spawn\(process\.execPath/);
 
   const main = read("electron/main.ts");
@@ -54,6 +57,34 @@ test("05G: launcher e wrapper respeitam isolamento CDS_SERVER_*", () => {
 
   assert.equal(existsSync(path.join(root, "scripts/windows-service")), false);
   assert.equal(existsSync(path.join(root, "tools/winsw")), false);
+});
+
+test("05G: validador exige um runtime Node real e prioriza CDS_NODE_BINARY", async () => {
+  const compile = spawnSync(
+    process.execPath,
+    [path.join(root, "scripts", "electron-compile.mjs")],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(compile.status, 0, compile.stderr || compile.stdout);
+  const backend = await import(
+    pathToFileURL(path.join(root, "dist-electron/local-backend.js")).href + `?t=${Date.now()}`
+  );
+
+  const resolved = backend.resolveValidatorNodeRuntime({
+    CDS_NODE_BINARY: process.execPath,
+    npm_node_execpath: path.join(tmpdir(), "fallback-node.exe"),
+  });
+  assert.equal(resolved.ok, true);
+  assert.equal(resolved.source, "CDS_NODE_BINARY");
+  assert.equal(resolved.version, process.versions.node);
+
+  const invalid = backend.resolveValidatorNodeRuntime({
+    CDS_NODE_BINARY: path.join(tmpdir(), "electron.exe"),
+    npm_node_execpath: process.execPath,
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, "NODE_RUNTIME_INVALIDO");
+  assert.equal(invalid.source, "CDS_NODE_BINARY");
 });
 
 test("05G: probe isolado usa env/runtime informados e não o READY oficial", async () => {

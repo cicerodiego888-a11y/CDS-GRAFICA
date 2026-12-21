@@ -7,7 +7,12 @@ import { fichaTecnica, itens, materiais, type FaixaPreco, type RegraPreco } from
 import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErro, num, str } from "@/lib/utils";
-import { lerValorMonetario, mensagemErroUnicidadeItem, salvarItemCatalogo } from "@/lib/catalogo-produtos";
+import {
+  lerFiscalParaPdv,
+  lerValorMonetario,
+  mensagemErroUnicidadeItem,
+  salvarItemCatalogo,
+} from "@/lib/catalogo-produtos";
 import { montarClassificacaoFiscal } from "@/lib/classificacao-fiscal";
 import { montarClassificacaoRtcCadastro } from "@/lib/classificacao-rtc-cadastro";
 
@@ -81,6 +86,7 @@ export async function salvarItemAction(fd: FormData) {
       cClassTrib: rtc.cClassTrib,
       codigoServico: str(fd.get("codigoServico")),
       naturezaFiscal,
+      fiscalParaPdv: lerFiscalParaPdv(fd.get("fiscalParaPdv")),
       permiteOrcamento: fd.get("permiteOrcamento") === "on",
       permiteVendaDireta: fd.get("permiteVendaDireta") === "on",
       observacoes: str(fd.get("observacoes")),
@@ -124,7 +130,11 @@ export async function salvarItemAction(fd: FormData) {
       entidadeId: itemId,
       acao: id ? "editar" : "criar",
       descricao: `Item ${dados.nome} ${id ? "atualizado" : "criado"}`,
-      dados: { regra, produtoRevenda: dados.produtoRevenda },
+      dados: {
+        regra,
+        produtoRevenda: dados.produtoRevenda,
+        fiscalParaPdv: dados.fiscalParaPdv,
+      },
     });
     destino = `/itens/${itemId}?msg=${encodeURIComponent(id ? "Item atualizado." : "Item cadastrado.")}`;
   } catch (e) {

@@ -155,6 +155,7 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
         cClassTrib: fd.get("cClassTrib"),
         codigoServico: fd.get("codigoServico"),
         naturezaFiscal: fd.get("naturezaFiscal"),
+        fiscalParaPdv: fd.get("fiscalParaPdv"),
         prazoPadraoDias: fd.get("prazoPadraoDias"),
         permiteOrcamento: fd.get("permiteOrcamento") === "on",
         permiteVendaDireta: fd.get("permiteVendaDireta") === "on",
@@ -174,6 +175,7 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
         produtoRevenda: false,
         tipo: resultado.dados.tipo,
         naturezaFiscal: resultado.dados.naturezaFiscal,
+        fiscalParaPdv: resultado.dados.fiscalParaPdv,
       },
     });
     destino = `/produtos-servicos-graficos/${resultado.id}?msg=${encodeURIComponent(

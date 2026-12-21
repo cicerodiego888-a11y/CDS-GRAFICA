@@ -114,8 +114,9 @@ export function repositorioPdvProdutosDb(): RepositorioPdvProdutos {
         LIMIT 1
       )`;
 
-      const [totalRow] = await db.select({ total: count() }).from(itens).where(where);
-      const rows = await db
+      const [totalRows, rows] = await Promise.all([
+        db.select({ total: count() }).from(itens).where(where),
+        db
         .select({
           id: itens.id,
           nome: itens.nome,
@@ -136,11 +137,12 @@ export function repositorioPdvProdutosDb(): RepositorioPdvProdutos {
         .where(where)
         .orderBy(itens.nome, itens.id)
         .limit(limite)
-        .offset((pagina - 1) * limite);
+        .offset((pagina - 1) * limite),
+      ]);
 
       return {
         itens: rows.map(mapRow),
-        total: Number(totalRow?.total ?? 0),
+        total: Number(totalRows[0]?.total ?? 0),
       };
     },
   };

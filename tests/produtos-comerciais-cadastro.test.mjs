@@ -74,6 +74,16 @@ test("naturezaFiscal não define a finalidade comercial", () => {
   assert.equal(servico.naturezaFiscal, "servico");
 });
 
+test("tratamento fiscal do PDV é explícito e mantém NULL quando não configurado", () => {
+  assert.equal(montarDadosProdutoComercial(dados()).fiscalParaPdv, null);
+  assert.equal(montarDadosProdutoComercial(dados({ fiscalParaPdv: "true" })).fiscalParaPdv, true);
+  assert.equal(montarDadosProdutoComercial(dados({ fiscalParaPdv: "false" })).fiscalParaPdv, false);
+  assert.throws(
+    () => montarDadosProdutoComercial(dados({ fiscalParaPdv: "yes" })),
+    /Tratamento fiscal no PDV inválido/,
+  );
+});
+
 test("rejeita nome vazio", () => {
   assert.throws(() => montarDadosProdutoComercial(dados({ nome: " " })), ErroProdutoComercial);
 });

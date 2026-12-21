@@ -1,11 +1,11 @@
 import { getSessao, temPermissao } from "@/lib/auth";
 import {
-  ErroPdvF12,
-  alterarEstadoF12,
-  consultarEstadoF12,
-  statusHttpErroPdvF12,
-} from "@/lib/pdv-f12";
-import { repositorioPdvF12Db } from "@/lib/pdv-f12-db";
+  ErroF12Configuracao,
+  parseF12Ativo,
+  parseF12TerminalId,
+  statusHttpErroF12Configuracao,
+} from "@/lib/f12-configuracao";
+import { alterarF12Terminal, consultarF12Terminal } from "@/lib/f12-configuracao-db";
 
 export const dynamic = "force-dynamic";
 
@@ -17,62 +17,62 @@ function podeConsultar(sessao: NonNullable<Awaited<ReturnType<typeof getSessao>>
   return temPermissao(sessao, "pdv.visualizar") || temPermissao(sessao, "caixa.abrir");
 }
 
-/**
- * GET /api/pdv/f12/estado?caixaSessaoId=
- * Fonte oficial: sessão de caixa da empresa autenticada.
- */
+function respostaEstado(terminalId: number, ativo: boolean | null) {
+  return { terminalId, configurado: ativo !== null, f12Ativo: ativo };
+}
+
+function respostaErro(error: unknown) {
+  if (error instanceof ErroF12Configuracao) {
+    return jsonResponse(
+      { erro: error.message, codigo: error.codigo },
+      statusHttpErroF12Configuracao(error),
+    );
+  }
+  throw error;
+}
+
+/** GET /api/pdv/f12/estado?terminalId= — estado persistido do terminal da empresa. */
 export async function GET(request: Request) {
   const sessao = await getSessao();
   if (!sessao) return jsonResponse({ erro: "Autenticação necessária." }, 401);
   if (!podeConsultar(sessao)) {
-    return jsonResponse({ erro: "Sem permissão para consultar o F12." }, 403);
+    return jsonResponse({ erro: "Sem permissão para consultar o F12 do PDV." }, 403);
   }
 
-  const caixaSessaoId = new URL(request.url).searchParams.get("caixaSessaoId");
   try {
-    const estado = await consultarEstadoF12(repositorioPdvF12Db(), {
-      empresaId: sessao.empresa.id,
-      caixaSessaoId,
-    });
-    return jsonResponse(estado);
+    const terminalId = parseF12TerminalId(new URL(request.url).searchParams.get("terminalId"));
+    const estado = await consultarF12Terminal(sessao.empresa.id, terminalId);
+    return jsonResponse(respostaEstado(terminalId, estado.ativo));
   } catch (error) {
-    if (error instanceof ErroPdvF12) {
-      return jsonResponse({ erro: error.message, codigo: error.codigo }, statusHttpErroPdvF12(error));
-    }
-    throw error;
+    return respostaErro(error);
   }
 }
 
-/**
- * PUT /api/pdv/f12/estado
- * Body: { caixaSessaoId, ativo }. empresa/usuário só da sessão.
- * Alteração exige caixa.abrir.
- */
+/** PUT /api/pdv/f12/estado — Body: { terminalId, ativo }. Não exige sessão de caixa. */
 export async function PUT(request: Request) {
   const sessao = await getSessao();
   if (!sessao) return jsonResponse({ erro: "Autenticação necessária." }, 401);
-  if (!podeConsultar(sessao)) {
-    return jsonResponse({ erro: "Sem permissão para consultar o F12." }, 403);
+  if (!temPermissao(sessao, "caixa.abrir")) {
+    return jsonResponse({ erro: "Sem permissão para alterar o F12 do PDV." }, 403);
   }
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || typeof body !== "object") {
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse({ erro: "JSON inválido." }, 400);
   }
 
   try {
-    const estado = await alterarEstadoF12(repositorioPdvF12Db(), {
+    const entrada = body as Record<string, unknown>;
+    const terminalId = parseF12TerminalId(entrada.terminalId);
+    const ativo = parseF12Ativo(entrada.ativo);
+    const estado = await alterarF12Terminal({
       empresaId: sessao.empresa.id,
+      terminalId,
       usuarioId: sessao.usuario.id,
-      caixaSessaoId: body.caixaSessaoId,
-      ativo: body.ativo,
-      podeAlterar: temPermissao(sessao, "caixa.abrir"),
+      ativo,
     });
-    return jsonResponse(estado);
+    return jsonResponse(respostaEstado(terminalId, estado.ativo));
   } catch (error) {
-    if (error instanceof ErroPdvF12) {
-      return jsonResponse({ erro: error.message, codigo: error.codigo }, statusHttpErroPdvF12(error));
-    }
-    throw error;
+    return respostaErro(error);
   }
 }

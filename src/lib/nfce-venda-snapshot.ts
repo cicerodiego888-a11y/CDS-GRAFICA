@@ -100,6 +100,7 @@ async function lerDadosSnapshot({
           cfopSnapshot: vendaItens.cfopSnapshot,
           codigoServicoSnapshot: vendaItens.codigoServicoSnapshot,
           naturezaFiscalSnapshot: vendaItens.naturezaFiscalSnapshot,
+          fiscalParaPdvSnapshot: vendaItens.fiscalParaPdvSnapshot,
         },
       })
       .from(vendas)
@@ -247,6 +248,7 @@ async function lerSnapshotFiscalVendaPdv({
         aliquotaCofinsSnapshot: vendaItens.aliquotaCofinsSnapshot,
         cstIbsCbsSnapshot: vendaItens.cstIbsCbsSnapshot,
         cClassTribSnapshot: vendaItens.cClassTribSnapshot,
+        fiscalParaPdvSnapshot: vendaItens.fiscalParaPdvSnapshot,
         detalheCalculoSnapshot: vendaItens.detalheCalculoSnapshot,
       })
       .from(vendaItens)

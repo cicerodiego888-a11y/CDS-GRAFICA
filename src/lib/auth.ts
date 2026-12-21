@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
@@ -106,7 +107,18 @@ export const getSessao = cache(async (): Promise<Sessao | null> => {
   const token = jar.get(COOKIE_SESSAO)?.value;
   if (!token) return null;
   const rows = await db
-    .select({ u: usuarios, e: empresas })
+    .select({
+      usuarioId: usuarios.id,
+      nome: usuarios.nome,
+      email: usuarios.email,
+      perfil: usuarios.perfil,
+      permissoes: usuarios.permissoes,
+      setor: usuarios.setor,
+      empresaId: empresas.id,
+      razaoSocial: empresas.razaoSocial,
+      nomeFantasia: empresas.nomeFantasia,
+      config: empresas.config,
+    })
     .from(sessoes)
     .innerJoin(usuarios, eq(sessoes.usuarioId, usuarios.id))
     .innerJoin(empresas, eq(usuarios.empresaId, empresas.id))
@@ -114,17 +126,29 @@ export const getSessao = cache(async (): Promise<Sessao | null> => {
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  const perfilPerms = PERFIS[row.u.perfil]?.permissoes ?? [];
-  const permissoes = Array.from(new Set([...perfilPerms, ...(row.u.permissoes ?? [])]));
+  const perfilPerms = PERFIS[row.perfil]?.permissoes ?? [];
+  const permissoes = Array.from(new Set([...perfilPerms, ...(row.permissoes ?? [])]));
   return {
-    usuario: { id: row.u.id, nome: row.u.nome, email: row.u.email, perfil: row.u.perfil, permissoes, setor: row.u.setor },
-    empresa: { id: row.e.id, razaoSocial: row.e.razaoSocial, nomeFantasia: row.e.nomeFantasia, config: row.e.config ?? {} },
+    usuario: {
+      id: row.usuarioId,
+      nome: row.nome,
+      email: row.email,
+      perfil: row.perfil,
+      permissoes,
+      setor: row.setor,
+    },
+    empresa: {
+      id: row.empresaId,
+      razaoSocial: row.razaoSocial,
+      nomeFantasia: row.nomeFantasia,
+      config: row.config ?? {},
+    },
   };
 });
 
 export async function exigirSessao(): Promise<Sessao> {
   const s = await getSessao();
-  if (!s) throw new Error("Sessão expirada. Faça login novamente.");
+  if (!s) redirect("/login");
   return s;
 }
 

@@ -1,23 +1,35 @@
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { clientes } from "@/db/schema";
 import { exigirPermissao, temPermissao } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
 import { PdvOperacao } from "@/components/pdv-operacao";
 
 export const dynamic = "force-dynamic";
 
 export default async function PdvPage() {
   const sessao = await exigirPermissao("pdv.visualizar");
+  const listaClientes = await db
+    .select({
+      id: clientes.id,
+      nome: clientes.nome,
+      documento: clientes.documento,
+    })
+    .from(clientes)
+    .where(and(eq(clientes.empresaId, sessao.empresa.id), eq(clientes.ativo, true)))
+    .limit(200);
 
   return (
-    <>
-      <PageHeader
-        titulo="PDV"
-        subtitulo="Catálogo, carrinho e finalização comercial — preços, totais e troco confirmados no servidor"
-      />
-      <PdvOperacao
-        operador={{ id: sessao.usuario.id, nome: sessao.usuario.nome }}
-        podeVender={temPermissao(sessao, "pdv.vender")}
-        podeAlterarF12={temPermissao(sessao, "caixa.abrir")}
-      />
-    </>
+    <PdvOperacao
+      operador={{
+        id: sessao.usuario.id,
+        nome: sessao.usuario.nome,
+        perfil: sessao.usuario.perfil,
+      }}
+      empresaNome={sessao.empresa.nomeFantasia || sessao.empresa.razaoSocial}
+      clientes={listaClientes}
+      podeVender={temPermissao(sessao, "pdv.vender")}
+      podeAlterarF12={temPermissao(sessao, "caixa.abrir")}
+      podeAbrirCaixa={temPermissao(sessao, "caixa.abrir")}
+    />
   );
 }

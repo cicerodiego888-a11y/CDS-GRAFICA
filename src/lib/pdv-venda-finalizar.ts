@@ -47,7 +47,8 @@ export type VendaPdvFinalizada = {
   idempotencyKey: string;
   origem: "pdv";
   status: "confirmada";
-  fiscalStatus: "nao_emitido";
+  fiscalStatus: "nao_emitido" | "pendente" | "nao_aplicavel";
+  fiscalPendencias: string[];
   itens: CarrinhoCalculado["itens"];
   recebimentos: { id: number; formaPagamento: string; valor: string }[];
   movimentosCaixa: { id: number; tipo: string; valor: string }[];
@@ -433,6 +434,9 @@ export function statusHttpErroPdvFinalizacao(erro: ErroPdvFinalizacao): number {
     case "ORIGEM_ESTOQUE_AMBIGUA":
     case "PAGAMENTOS_DIVERGENTES":
     case "F12_MOTOR_FISCAL_PENDENTE":
+    case "F12_NAO_CONFIGURADO":
+    case "TRATAMENTO_FISCAL_NAO_CONFIGURADO":
+    case "CLASSIFICACAO_FISCAL_DIVERGENTE":
       return 409;
     case "PRODUTO_AUSENTE":
     case "CLIENTE_AUSENTE":

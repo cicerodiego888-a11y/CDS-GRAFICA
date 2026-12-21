@@ -82,9 +82,9 @@ export function janelasDesktop(): BrowserWindow[] {
   return BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
 }
 
-export function notificarF12Alterado(caixaSessaoId: number): void {
+export function notificarF12Alterado(): void {
   for (const win of janelasDesktop()) {
-    win.webContents.send("cds:f12:alterado", { caixaSessaoId });
+    win.webContents.send("cds:f12:alterado");
   }
 }
 

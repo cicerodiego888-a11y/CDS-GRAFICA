@@ -1,8 +1,9 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   estoqueGerencialMovimentos,
   estoqueMovimentos,
+  vendaItens,
   vendas,
 } from "@/db/schema";
 import type { EvidenciaElegibilidadeFiscal } from "./nfce-elegibilidade-composicao-core.ts";
@@ -29,13 +30,23 @@ export async function lerEvidenciaElegibilidadeFiscal(params: {
   const prefixoChave = `empresa:${params.empresaId}:pdv-venda:${params.vendaId}:item:%`;
   const referenciaGerencial = `pdv-venda:${params.vendaId}:origem:gerencial`;
 
-  const gerenciais = await db
+  const itensFiscais = await db
+    .select({ itemId: vendaItens.itemId })
+    .from(vendaItens)
+    .where(and(
+      eq(vendaItens.vendaId, params.vendaId),
+      eq(vendaItens.fiscalParaPdvSnapshot, true),
+    ));
+  const idsItensFiscais = [...new Set(itensFiscais.map((item) => item.itemId))];
+
+  const gerenciais = idsItensFiscais.length === 0 ? [] : await db
     .select({ id: estoqueGerencialMovimentos.id })
     .from(estoqueGerencialMovimentos)
     .where(
       and(
         eq(estoqueGerencialMovimentos.empresaId, params.empresaId),
         eq(estoqueGerencialMovimentos.tipoMovimento, "saida"),
+        inArray(estoqueGerencialMovimentos.itemId, idsItensFiscais),
         or(
           and(
             eq(estoqueGerencialMovimentos.origemTipo, "pdv_venda"),

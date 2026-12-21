@@ -159,6 +159,7 @@ export async function salvarProdutoComercialAction(fd: FormData) {
         cstIbsCbs: fd.get("cstIbsCbs"),
         cClassTrib: fd.get("cClassTrib"),
         naturezaFiscal: fd.get("naturezaFiscal"),
+        fiscalParaPdv: fd.get("fiscalParaPdv"),
         observacoes: fd.get("observacoes"),
         ativo: fd.get("ativo") === "on",
       },
@@ -170,7 +171,12 @@ export async function salvarProdutoComercialAction(fd: FormData) {
       entidadeId: resultado.id,
       acao: resultado.criado ? "criar" : "editar",
       descricao: `Produto comercial ${resultado.dados.nome} ${resultado.criado ? "cadastrado" : "atualizado"}`,
-      dados: { origem: "produtos-comerciais", produtoRevenda: true, codigo: resultado.dados.codigo },
+      dados: {
+        origem: "produtos-comerciais",
+        produtoRevenda: true,
+        codigo: resultado.dados.codigo,
+        fiscalParaPdv: resultado.dados.fiscalParaPdv,
+      },
     });
     destino = `/produtos-comerciais/${resultado.id}?msg=${encodeURIComponent(
       resultado.criado ? "Produto comercial cadastrado." : "Produto comercial atualizado.",

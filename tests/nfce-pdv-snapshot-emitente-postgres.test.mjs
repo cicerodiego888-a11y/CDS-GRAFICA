@@ -149,12 +149,23 @@ async function estadoOficial() {
        ORDER BY column_name`,
       [colunasSnapshotEmitente],
     );
+    const colunasF12 = await client.query(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND ((table_name = 'empresas' AND column_name = 'f12_erp_ativo')
+           OR (table_name = 'pdv_terminais' AND column_name = 'f12_ativo')
+           OR (table_name = 'itens' AND column_name = 'fiscal_para_pdv')
+           OR (table_name = 'venda_itens' AND column_name = 'fiscal_para_pdv_snapshot'))
+       ORDER BY table_name, column_name`,
+    );
     const vendas = await client.query("SELECT count(*)::int AS n FROM vendas");
     await client.query("ROLLBACK");
     return {
       database: db.rows[0].n,
       migrations: journal.rows.map((row) => row.migration_name),
       colunas: colunas.rows.map((row) => row.column_name),
+      colunasF12: colunasF12.rows.map((row) => `${row.table_name}.${row.column_name}`),
       vendas: vendas.rows[0].n,
     };
   } finally {
@@ -264,14 +275,18 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
   const oficialAntes = await estadoOficial();
   if (oficialAntes) {
     assert.equal(oficialAntes.database, "cds_Grafica");
-    assert.equal(oficialAntes.migrations.includes("0023_snapshot_emitente_venda.sql"), false);
-    assert.deepEqual(oficialAntes.colunas, []);
+    assert.equal(oficialAntes.migrations.includes("0026_f12_persistencia_independente.sql"), false);
+    assert.equal(oficialAntes.migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"), false);
+    assert.deepEqual(oficialAntes.colunasF12, []);
   }
 
   const migrations = listarMigrations();
   assert.ok(migrations.includes("0023_snapshot_emitente_venda.sql"));
   assert.ok(migrations.includes("0024_pagamento_recebido_troco_ordem.sql"));
   assert.ok(migrations.includes("0022_snapshot_tributario_venda_itens.sql"));
+  assert.ok(migrations.includes("0025_cg_estoque_10_requisicoes_reposicao.sql"));
+  assert.ok(migrations.includes("0026_f12_persistencia_independente.sql"));
+  assert.ok(migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"));
 
   const provisionado = await criarBancoDescartavel();
   if (!provisionado.ok && !provisionado.url) {
@@ -307,7 +322,10 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
     const vendaAntigaId = await inserirVendaHistorica(client);
     await aplicarMigrations(client, ["0023_snapshot_emitente_venda.sql"]);
     await aplicarMigrations(client, ["0024_pagamento_recebido_troco_ordem.sql"]);
-
+    await aplicarMigrations(
+      client,
+      migrations.filter((nome) => nome >= "0025_cg_estoque_10_requisicoes_reposicao.sql"),
+    );
     const antiga = await snapshotEmitente(client, vendaAntigaId);
     assert.equal(antiga.empresa_id, 1);
     for (const coluna of colunasSnapshotEmitente) {
@@ -327,12 +345,27 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
       assert.equal(coluna.is_nullable, "YES");
       assert.equal(coluna.column_default, null);
     }
+    const classificacaoHistorica = await client.query(
+      `SELECT i.fiscal_para_pdv, vi.fiscal_para_pdv_snapshot
+       FROM itens i
+       JOIN venda_itens vi ON vi.item_id = i.id
+       WHERE vi.venda_id = $1`,
+      [vendaAntigaId],
+    );
+    assert.deepEqual(classificacaoHistorica.rows, [{
+      fiscal_para_pdv: null,
+      fiscal_para_pdv_snapshot: null,
+    }]);
+    await client.query("UPDATE itens SET fiscal_para_pdv = true");
+    await client.query("UPDATE pdv_terminais SET f12_ativo = false");
 
     process.env.DATABASE_URL = connectionString;
     const { finalizarVendaPdv } = await import("../src/lib/pdv-venda-finalizar.ts");
     const { repositorioCarrinhoPdvDb } = await import("../src/lib/pdv-carrinho-db.ts");
     const { repositorioFinalizacaoPdvDb } = await import("../src/lib/pdv-venda-finalizar-db.ts");
-    const { prepararVendaPdvParaNfce } = await import("../src/lib/nfce-venda-snapshot.ts");
+    const { prepararVendaPdvParaNfce, NfceVendaSnapshotError } = await import(
+      "../src/lib/nfce-venda-snapshot.ts"
+    );
     const dbmod = await import("../src/db/index.ts");
 
     const deps = {
@@ -349,10 +382,11 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
       ...extra,
     });
 
-    const preparadaAntiga = await prepararVendaPdvParaNfce({ empresaId: 1, vendaId: vendaAntigaId });
-    assert.equal(preparadaAntiga.emitente.razaoSocial, null);
-    assert.equal(preparadaAntiga.emitente.regimeTributario, null);
-    assert.equal(preparadaAntiga.emitente.cnpj, null);
+    await assert.rejects(
+      () => prepararVendaPdvParaNfce({ empresaId: 1, vendaId: vendaAntigaId }),
+      (error) => error instanceof NfceVendaSnapshotError
+        && error.codigo === "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
+    );
 
     const saldoAntes = await client.query(
       "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
@@ -517,7 +551,9 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
     assert.equal(oficialDepois.database, oficialAntes.database);
     assert.deepEqual(oficialDepois.migrations, oficialAntes.migrations);
     assert.deepEqual(oficialDepois.colunas, oficialAntes.colunas);
+    assert.deepEqual(oficialDepois.colunasF12, oficialAntes.colunasF12);
     assert.equal(oficialDepois.vendas, oficialAntes.vendas);
-    assert.equal(oficialDepois.migrations.includes("0023_snapshot_emitente_venda.sql"), false);
+    assert.equal(oficialDepois.migrations.includes("0026_f12_persistencia_independente.sql"), false);
+    assert.equal(oficialDepois.migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"), false);
   }
 });

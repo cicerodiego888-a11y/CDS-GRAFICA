@@ -26,6 +26,7 @@ function criarItem(overrides = {}) {
     cfopSnapshot: "5102",
     codigoServicoSnapshot: null,
     naturezaFiscalSnapshot: "mercadoria",
+    fiscalParaPdvSnapshot: true,
     detalheCalculoSnapshot: { observacao: "pdv:produto_comercial" },
     ...overrides,
   };
@@ -96,6 +97,7 @@ test("venda PDV confirmada e elegível pode ser preparada", () => {
     cfop: "5102",
     codigoServico: null,
     naturezaFiscal: "mercadoria",
+    fiscalParaPdvSnapshot: true,
     cst: null,
     csosn: null,
     origemMercadoria: null,
@@ -236,7 +238,38 @@ test("alteração posterior do cadastro não modifica o snapshot histórico util
 
   assert.equal(snapshot.itens[0].ncm, "96081000");
   assert.equal(snapshot.itens[0].cfop, "5102");
+  assert.equal(snapshot.itens[0].fiscalParaPdvSnapshot, true);
   assert.equal(snapshot.itens[0].descricao, "Caneta histórica");
+});
+
+test("venda mista compõe apenas os itens fiscais registrados no snapshot", () => {
+  const snapshot = montarSnapshotFiscalVendaPdv(params, criarLeitura({
+    itens: [
+      criarItem(),
+      criarItem({
+        id: 52,
+        itemIdSnapshot: 13,
+        codigoSnapshot: "GER-1",
+        naturezaFiscalSnapshot: "servico",
+        fiscalParaPdvSnapshot: false,
+        ncmSnapshot: null,
+        cfopSnapshot: null,
+        detalheCalculoSnapshot: { observacao: "pdv:produto_comercial" },
+      }),
+    ],
+  }));
+  assert.deepEqual(snapshot.itens.map((item) => item.codigo), ["PAP-1"]);
+});
+
+test("tratamento fiscal nulo no snapshot bloqueia composição sem fallback", () => {
+  assert.throws(
+    () => montarSnapshotFiscalVendaPdv(params, criarLeitura({
+      itens: [criarItem({ fiscalParaPdvSnapshot: null })],
+    })),
+    (error) => error instanceof NfceVendaSnapshotError
+      && error.codigo === "TRATAMENTO_FISCAL_NAO_CONFIGURADO"
+      && error.message.includes("tratamento fiscal no PDV"),
+  );
 });
 
 test("preparação não recebe escritor comercial e não altera a leitura histórica", async () => {

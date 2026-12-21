@@ -20,6 +20,7 @@ export type LinhaEstoquePdv = {
   origemCatalogo: string;
   quantidade: string;
   codigo: string;
+  livroObrigatorio?: LivroOrigemPdv;
 };
 
 export type PlanoBaixaPdv = {
@@ -131,7 +132,8 @@ async function lerGerencial(
 }
 
 /**
- * Define a origem da baixa da venda gerencial com F12 OFF.
+ * Define a origem física da baixa de venda com F12 OFF ou a origem fiscal
+ * definida pelo tratamento do item quando F12 ON.
  * Quando os dois livros têm saldo disponível, a origem é ambígua e a venda é bloqueada.
  * Não há prioridade, FIFO nem rateio.
  */
@@ -142,7 +144,13 @@ export async function planejarBaixasPorOrigem(
 ): Promise<PlanoBaixaPdv[]> {
   const agregadas = new Map<
     number,
-    { produtoId: number; origemCatalogo: "produto_comercial" | "produto_grafico"; quantidade: bigint; codigo: string }
+    {
+      produtoId: number;
+      origemCatalogo: "produto_comercial" | "produto_grafico";
+      quantidade: bigint;
+      codigo: string;
+      livroObrigatorio?: LivroOrigemPdv;
+    }
   >();
 
   for (const linha of linhas) {
@@ -153,6 +161,12 @@ export async function planejarBaixasPorOrigem(
     const atual = agregadas.get(linha.produtoId);
     const quantidade = decimal4(linha.quantidade);
     if (atual) {
+      if (atual.livroObrigatorio !== linha.livroObrigatorio) {
+        throw new ErroPdvFinalizacao(
+          "CLASSIFICACAO_FISCAL_DIVERGENTE",
+          `Tratamento fiscal inconsistente para ${linha.codigo}.`,
+        );
+      }
       atual.quantidade += quantidade;
     } else {
       agregadas.set(linha.produtoId, {
@@ -160,6 +174,7 @@ export async function planejarBaixasPorOrigem(
         origemCatalogo: linha.origemCatalogo,
         quantidade,
         codigo: linha.codigo,
+        livroObrigatorio: linha.livroObrigatorio,
       });
     }
   }
@@ -182,7 +197,11 @@ export async function planejarBaixasPorOrigem(
     const disponivelFiscal = disponivel(fiscal);
     const disponivelGerencial = disponivel(gerencial);
 
-    if (disponivelFiscal > BigInt(0) && disponivelGerencial > BigInt(0)) {
+    if (
+      produto.livroObrigatorio == null
+      && disponivelFiscal > BigInt(0)
+      && disponivelGerencial > BigInt(0)
+    ) {
       throw new ErroPdvFinalizacao(
         "ORIGEM_ESTOQUE_AMBIGUA",
         `Origem do estoque ambígua para ${produto.codigo}. Há saldo disponível no Estoque Fiscal e no Estoque Gerencial.`,
@@ -191,7 +210,13 @@ export async function planejarBaixasPorOrigem(
 
     let livro: LivroOrigemPdv;
     let disponivelOrigem: bigint;
-    if (disponivelFiscal > BigInt(0)) {
+    if (produto.livroObrigatorio === "fiscal") {
+      livro = "fiscal";
+      disponivelOrigem = disponivelFiscal;
+    } else if (produto.livroObrigatorio === "gerencial") {
+      livro = "gerencial";
+      disponivelOrigem = disponivelGerencial;
+    } else if (disponivelFiscal > BigInt(0)) {
       livro = "fiscal";
       disponivelOrigem = disponivelFiscal;
     } else if (disponivelGerencial > BigInt(0)) {
@@ -207,7 +232,9 @@ export async function planejarBaixasPorOrigem(
     if (produto.quantidade > disponivelOrigem) {
       throw new ErroPdvFinalizacao(
         "SALDO_INSUFICIENTE",
-        `Saldo físico insuficiente para ${produto.codigo}.`,
+        livro === "fiscal"
+          ? `Saldo fiscal insuficiente para ${produto.codigo}.`
+          : `Saldo gerencial insuficiente para ${produto.codigo}.`,
       );
     }
 
@@ -239,6 +266,8 @@ export async function aplicarBaixasPorOrigem(
     origemCatalogo: string;
     quantidade: string;
     livroOrigem: LivroOrigemPdv;
+    movimentoFiscalId: number | null;
+    quantidadeFiscal: string | null;
   }[] = [];
 
   for (const plano of entrada.planos) {
@@ -246,6 +275,7 @@ export async function aplicarBaixasPorOrigem(
     const chave = `empresa:${entrada.empresaId}:pdv-venda:${entrada.vendaId}:item:${plano.produtoId}:livro:${plano.livro}`;
     const motivo = `Baixa PDV venda #${entrada.numero}`;
     const referencia = `pdv-venda:${entrada.vendaId}:origem:${plano.livro}`;
+    let movimentoFiscal: { id: number; quantidade: string } | null = null;
 
     if (plano.livro === "fiscal") {
       const saldo = plano.fiscal;
@@ -261,35 +291,42 @@ export async function aplicarBaixasPorOrigem(
         .set({ saldo: formatarDecimal4(saldoApos) })
         .where(and(eq(estoqueSaldos.id, saldo.id), eq(estoqueSaldos.empresaId, entrada.empresaId)));
 
-      await tx.insert(estoqueMovimentos).values({
-        empresaId: entrada.empresaId,
-        tipoEstoque: "produto_acabado",
-        contexto: "fiscal",
-        materialId: null,
-        itemId: plano.produtoId,
-        tipoMovimento: "saida",
-        quantidade,
-        saldoAnterior: formatarDecimal4(saldo.saldo),
-        saldoApos: formatarDecimal4(saldoApos),
-        saldoReservadoAnterior: formatarDecimal4(saldo.reservado),
-        saldoReservadoApos: formatarDecimal4(saldo.reservado),
-        vendaId: entrada.vendaId,
-        motivo,
-        referencia,
-        custoMedioAnterior: saldo.custoMedio,
-        custoMedioApos: saldo.custoMedio,
-        chaveIdempotencia: chave,
-        payloadCanonico: JSON.stringify({
-          operacao: "saida",
-          origem: "pdv",
-          livro: "fiscal",
-          vendaId: entrada.vendaId,
+      const [movimento] = await tx
+        .insert(estoqueMovimentos)
+        .values({
+          empresaId: entrada.empresaId,
+          tipoEstoque: "produto_acabado",
+          contexto: "fiscal",
+          materialId: null,
           itemId: plano.produtoId,
+          tipoMovimento: "saida",
           quantidade,
-        }),
-        fonteAutorizacao: "explicita",
-        usuarioId: entrada.usuarioId,
-      });
+          saldoAnterior: formatarDecimal4(saldo.saldo),
+          saldoApos: formatarDecimal4(saldoApos),
+          saldoReservadoAnterior: formatarDecimal4(saldo.reservado),
+          saldoReservadoApos: formatarDecimal4(saldo.reservado),
+          vendaId: entrada.vendaId,
+          motivo,
+          referencia,
+          custoMedioAnterior: saldo.custoMedio,
+          custoMedioApos: saldo.custoMedio,
+          chaveIdempotencia: chave,
+          payloadCanonico: JSON.stringify({
+            operacao: "saida",
+            origem: "pdv",
+            livro: "fiscal",
+            vendaId: entrada.vendaId,
+            itemId: plano.produtoId,
+            quantidade,
+          }),
+          fonteAutorizacao: "explicita",
+          usuarioId: entrada.usuarioId,
+        })
+        .returning({
+          id: estoqueMovimentos.id,
+          quantidade: estoqueMovimentos.quantidade,
+        });
+      movimentoFiscal = movimento;
     } else {
       const saldo = plano.gerencial;
       if (!saldo) {
@@ -344,6 +381,8 @@ export async function aplicarBaixasPorOrigem(
       origemCatalogo: plano.origemCatalogo,
       quantidade,
       livroOrigem: plano.livro,
+      movimentoFiscalId: movimentoFiscal?.id ?? null,
+      quantidadeFiscal: movimentoFiscal?.quantidade ?? null,
     });
   }
 

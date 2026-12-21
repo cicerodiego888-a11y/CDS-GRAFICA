@@ -1,4 +1,5 @@
 import {
+  lerFiscalParaPdv,
   salvarItemCatalogo,
   type DadosItemCatalogo,
   type RepositorioItemCatalogo,
@@ -28,6 +29,7 @@ export type DadosProdutoComercialEntrada = {
   cstIbsCbs?: unknown;
   cClassTrib?: unknown;
   naturezaFiscal?: unknown;
+  fiscalParaPdv?: unknown;
   observacoes?: unknown;
   ativo?: unknown;
 };
@@ -104,6 +106,7 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
   // Finalidade comercial é explícita e independente de naturezaFiscal.
   const fiscal = montarClassificacaoFiscal(entrada);
   const rtc = montarClassificacaoRtcCadastro(entrada);
+  const fiscalParaPdv = lerFiscalParaPdv(entrada.fiscalParaPdv);
   return {
     codigo,
     codigoBarras,
@@ -131,6 +134,7 @@ export function montarDadosProdutoComercial(entrada: DadosProdutoComercialEntrad
     cClassTrib: rtc.cClassTrib,
     codigoServico: null,
     naturezaFiscal,
+    fiscalParaPdv,
     permiteOrcamento: false,
     permiteVendaDireta: true,
     imagemUrl: null,

@@ -24,7 +24,7 @@ export default async function FechamentoCaixaPage({
 
   if (!terminalId || !caixaSessaoId) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="m-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-slate-900">Fechamento de Caixa</h1>
         <p className="mt-2 text-sm text-slate-600">
           Selecione o terminal e a sessão de caixa no PDV para abrir a conferência.
@@ -44,7 +44,7 @@ export default async function FechamentoCaixaPage({
 
   if (!resumo) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+      <div className="m-6 rounded-2xl border border-amber-200 bg-amber-50 p-6">
         <h1 className="text-xl font-bold text-slate-900">Fechamento de Caixa</h1>
         <p className="mt-2 text-sm text-amber-950">
           A sessão de caixa informada não foi encontrada para este terminal.
@@ -56,5 +56,9 @@ export default async function FechamentoCaixaPage({
     );
   }
 
-  return <CaixaFechamento resumo={resumo} />;
+  return (
+    <div className="min-h-screen bg-slate-100 p-6">
+      <CaixaFechamento resumo={resumo} />
+    </div>
+  );
 }

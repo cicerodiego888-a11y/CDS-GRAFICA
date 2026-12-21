@@ -93,13 +93,14 @@ test("relatorios consome contexto em secoes classificadas", async () => {
   assert.match(relatorios, /Comercial/);
 });
 
-test("operacao nao identifica unidade ou caixa a partir de campos nao confirmados", async () => {
+test("layout ERP usa permissoes proprias para consultar e alterar F12", async () => {
   const layout = await readFile(
     path.resolve(process.cwd(), "src/app/(app)/layout.tsx"),
     "utf8",
   );
-  assert.match(layout, /unidade="Não identificado"/);
-  assert.match(layout, /caixa="Não identificado"/);
+  assert.match(layout, /podeConsultarF12=\{temPermissao\(sessao, "configuracoes\.consultar"\)\}/);
+  assert.match(layout, /podeAlterarF12=\{temPermissao\(sessao, "configuracoes\.alterar"\)\}/);
+  assert.doesNotMatch(layout, /caixaSessaoId|pdv\/f12\/sessoes/);
   assert.doesNotMatch(layout, /sessao\.usuario\.setor/);
   assert.doesNotMatch(layout, /Caixa principal/);
 });
@@ -128,23 +129,22 @@ test("CSV gerencial oculto no modo Fiscal e CSV fiscal permanece", async () => {
   assert.equal(podeExibirRegistro(false, "gerencial"), true);
 });
 
-function renderizarComF12(inicialF12Ativo: boolean, children: React.ReactNode) {
+function renderizarComF12(children: React.ReactNode) {
   return renderToStaticMarkup(
     React.createElement(
       F12Provider,
       {
         empresaId: 1,
         empresaNome: "CDS Grafica",
-        unidade: "Não identificado",
-        caixa: "Não identificado",
-        inicialF12Ativo,
+        podeConsultarF12: true,
+        podeAlterarF12: true,
       },
       children,
     ),
   );
 }
 
-test("F12Secao renderiza apenas conteudo permitido por contexto", () => {
+test("F12Secao oculta conteudo enquanto configuracao autoritativa ainda nao foi consultada", () => {
   const secoes = React.createElement(
     React.Fragment,
     null,
@@ -152,27 +152,18 @@ test("F12Secao renderiza apenas conteudo permitido por contexto", () => {
     React.createElement(F12Secao, { contexto: "gerencial" }, React.createElement("span", null, "CONTEUDO_GERENCIAL")),
   );
 
-  const fiscal = renderizarComF12(true, secoes);
-  assert.match(fiscal, /CONTEUDO_FISCAL/);
-  assert.doesNotMatch(fiscal, /CONTEUDO_GERENCIAL/);
-
-  const desligado = renderizarComF12(false, secoes);
-  assert.match(desligado, /CONTEUDO_FISCAL/);
-  assert.match(desligado, /CONTEUDO_GERENCIAL/);
+  const inicial = renderizarComF12(secoes);
+  assert.doesNotMatch(inicial, /CONTEUDO_FISCAL/);
+  assert.doesNotMatch(inicial, /CONTEUDO_GERENCIAL/);
 });
 
-test("CSV reais renderizam conforme o modo F12", () => {
+test("CSV gerencial nao aparece enquanto estado F12 nao configurado", () => {
   const csv = React.createElement(F12CsvRelatorios, { de: "2026-11-01", ate: "2026-11-30" });
 
-  const fiscal = renderizarComF12(true, csv);
-  assert.match(fiscal, /CSV fiscal/);
-  assert.doesNotMatch(fiscal, /CSV pedidos/);
-  assert.doesNotMatch(fiscal, /CSV financeiro/);
-
-  const desligado = renderizarComF12(false, csv);
-  assert.match(desligado, /CSV pedidos/);
-  assert.match(desligado, /CSV financeiro/);
-  assert.match(desligado, /CSV fiscal/);
+  const inicial = renderizarComF12(csv);
+  assert.match(inicial, /CSV fiscal/);
+  assert.doesNotMatch(inicial, /CSV pedidos/);
+  assert.doesNotMatch(inicial, /CSV financeiro/);
 });
 
 test("fixture real sem classificacao nao renderiza como Fiscal ou Gerencial", () => {
@@ -187,8 +178,6 @@ test("fixture real sem classificacao nao renderiza como Fiscal ou Gerencial", ()
     React.createElement("span", null, "REGISTRO_SEM_CLASSIFICACAO"),
   );
 
-  const fiscal = renderizarComF12(true, registro);
-  const desligado = renderizarComF12(false, registro);
-  assert.doesNotMatch(fiscal, /REGISTRO_SEM_CLASSIFICACAO/);
-  assert.doesNotMatch(desligado, /REGISTRO_SEM_CLASSIFICACAO/);
+  const inicial = renderizarComF12(registro);
+  assert.doesNotMatch(inicial, /REGISTRO_SEM_CLASSIFICACAO/);
 });

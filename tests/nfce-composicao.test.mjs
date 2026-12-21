@@ -26,6 +26,7 @@ function criarItem(overrides = {}) {
     cfopSnapshot: "5102",
     codigoServicoSnapshot: null,
     naturezaFiscalSnapshot: "mercadoria",
+    fiscalParaPdvSnapshot: true,
     cstSnapshot: "00",
     csosnSnapshot: "102",
     origemMercadoriaSnapshot: "0",
@@ -199,6 +200,16 @@ test("classificação fiscal ausente recusa a composição", () => {
     (error) => error instanceof NfceVendaSnapshotError
       && error.codigo === "DADO_FISCAL_AUSENTE"
       && error.message.includes("cfop ausente"),
+  );
+
+  const itemGerencial = {
+    ...snapshot,
+    itens: [{ ...snapshot.itens[0], fiscalParaPdvSnapshot: false }],
+  };
+  assert.throws(
+    () => comporElegivel(itemGerencial),
+    (error) => error instanceof NfceVendaSnapshotError
+      && error.codigo === "ITEM_NAO_FISCAL_NO_CONJUNTO_FISCAL",
   );
 });
 

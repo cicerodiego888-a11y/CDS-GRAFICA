@@ -57,7 +57,7 @@ export function validarElegibilidadeFiscalComposicao(
     recusar("O status fiscal do snapshot diverge do status fiscal gravado na venda.");
   }
   if (evidencia.consumoGerencial !== false) {
-    recusar("A venda consumiu Estoque Gerencial. Produto com origem física gerencial não compõe documento fiscal.");
+    recusar("Um item classificado como fiscal consumiu Estoque Gerencial.");
   }
   if (!evidencia.quantidadeFiscalPorItem) {
     recusar("A evidência dos movimentos do Estoque Fiscal está ausente.");

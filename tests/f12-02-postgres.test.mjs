@@ -161,13 +161,14 @@ async function seed(client) {
   await client.query(`
     INSERT INTO itens (
       empresa_id, codigo, codigo_barras, nome, produto_revenda, tipo,
-      unidade_comercial, preco_venda, ativo, permite_venda_direta, saldo_estoque
+      unidade_comercial, preco_venda, ativo, permite_venda_direta, saldo_estoque,
+      fiscal_para_pdv
     ) VALUES
-      (1, 'PAP-1', '7891000000011', 'Caneta', true, 'produto', 'un', 2.50, true, true, 99)
+      (1, 'PAP-1', '7891000000011', 'Caneta', true, 'produto', 'un', 2.50, true, true, 99, false)
   `);
   await client.query(`
-    INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
-    VALUES (1, 'T1', 'Terminal 1', true), (1, 'T2', 'Terminal 2', true)
+    INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo, f12_ativo)
+    VALUES (1, 'T1', 'Terminal 1', true, false), (1, 'T2', 'Terminal 2', true, false)
   `);
   await client.query(`
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
@@ -275,35 +276,31 @@ test("F12-02 PostgreSQL isolado: sessão, snapshot, bloqueio ON e banco oficial 
     const fiscalDocs = await client.query(`select count(*)::int as n from documentos_fiscais`);
     assert.equal(fiscalDocs.rows[0].n, 0);
 
-    await alterarEstadoF12(repo, {
+    await client.query(`update pdv_terminais set f12_ativo = true where id = 1`);
+    const vendaOn = await finalizarVendaPdv(deps, {
       empresaId: 1,
-      usuarioId: 1,
+      operadorId: 1,
+      terminalId: 1,
       caixaSessaoId: 1,
-      ativo: true,
-      podeAlterar: true,
+      idempotencyKey: "f12-02-on",
+      itens: [{ produtoId: 1, quantidade: "1" }],
+      pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.50", valorEntregue: "2.50" }],
+      f12Ativo: false,
     });
-    await assert.rejects(
-      () =>
-        finalizarVendaPdv(deps, {
-          empresaId: 1,
-          operadorId: 1,
-          terminalId: 1,
-          caixaSessaoId: 1,
-          idempotencyKey: "f12-02-on",
-          itens: [{ produtoId: 1, quantidade: "1" }],
-          pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.50", valorEntregue: "2.50" }],
-          f12Ativo: false,
-        }),
-      (erro) => erro instanceof ErroPdvFinalizacao && erro.codigo === "F12_MOTOR_FISCAL_PENDENTE",
+    assert.equal(vendaOn.idempotente, false);
+    assert.equal(vendaOn.resultado.fiscalStatus, "nao_aplicavel");
+    const gravadaOn = await client.query(
+      `select f12_ativo_snapshot, fiscal_status from vendas where id = $1`,
+      [vendaOn.resultado.vendaId],
     );
-    const vendasOn = await client.query(
-      `select count(*)::int as n from vendas where idempotency_key = 'f12-02-on'`,
-    );
-    assert.equal(vendasOn.rows[0].n, 0);
+    assert.equal(gravadaOn.rows[0].f12_ativo_snapshot, true);
+    assert.equal(gravadaOn.rows[0].fiscal_status, "nao_aplicavel");
+    const fiscalDocsOn = await client.query(`select count(*)::int as n from documentos_fiscais`);
+    assert.equal(fiscalDocsOn.rows[0].n, 0);
     const saldoAposOn = await client.query(
       `select saldo::text as s from estoque_gerencial_saldos where item_id = 1`,
     );
-    assert.equal(saldoAposOn.rows[0].s, "38.0000");
+    assert.equal(saldoAposOn.rows[0].s, "37.0000");
 
     await client.query(`update pdv_caixa_sessoes set status = 'fechada', fechado_em = now() where id = 2`);
     await assert.rejects(

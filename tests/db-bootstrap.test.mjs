@@ -184,7 +184,7 @@ test("bootstrap estrutural valida journal completo e recusa divergencias em banc
   try {
     const apply = runBootstrap(criado.url, ["--apply", "--confirm-database", criado.nome]);
     assert.equal(apply.status, 0, apply.stderr || apply.stdout);
-    assert.match(apply.stdout, /bootstrap concluido com 25 migrations/);
+    assert.match(apply.stdout, new RegExp(`bootstrap concluido com ${migrationNames.length} migrations`));
 
     const checkOk = runBootstrap(criado.url, ["--check"]);
     assert.equal(checkOk.status, 0, checkOk.stderr || checkOk.stdout);
@@ -424,7 +424,7 @@ test("identificacao e bloqueio do destino exigem confirmacao no banco descartave
     ]);
     assert.equal(applyOk.status, 0, applyOk.stderr || applyOk.stdout);
     assert.match(applyOk.stdout, new RegExp(`Destino efetivo: database=${clienteA.nome};`));
-    assert.match(applyOk.stdout, /bootstrap concluido com 25 migrations/);
+    assert.match(applyOk.stdout, new RegExp(`bootstrap concluido com ${migrationNames.length} migrations`));
     assertSemCredencial(applyOk, clienteA.url);
 
     const checkOk = runBootstrap(clienteA.url, ["--check"]);

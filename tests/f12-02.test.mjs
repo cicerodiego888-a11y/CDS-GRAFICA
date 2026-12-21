@@ -158,49 +158,56 @@ test("falha de confirmação resulta em modo desconhecido, nunca OFF presumido",
   assert.deepEqual(bloqueioFinalizacaoPorF12(null), { ok: false, codigo: "F12_MODO_DESCONHECIDO" });
   assert.deepEqual(
     bloqueioFinalizacaoPorF12({
-      caixaSessaoId: 10,
       terminalId: 1,
+      configurado: true,
       f12Ativo: true,
-      modo: "fiscal",
-      atualizadoEm: null,
     }),
-    { ok: false, codigo: "F12_MOTOR_FISCAL_PENDENTE" },
+    { ok: true },
   );
   assert.deepEqual(
     bloqueioFinalizacaoPorF12({
-      caixaSessaoId: 10,
       terminalId: 1,
+      configurado: true,
       f12Ativo: false,
-      modo: "gerencial",
-      atualizadoEm: null,
     }),
     { ok: true },
   );
 });
 
-test("API F12 usa sessão autenticada e permissão caixa.abrir", async () => {
-  const estado = await ler("src/app/api/pdv/f12/estado/route.ts");
+test("APIs F12 usam fontes independentes e empresa autenticada", async () => {
+  const erp = await ler("src/app/api/erp/f12/estado/route.ts");
+  const pdv = await ler("src/app/api/pdv/f12/estado/route.ts");
   const sessoes = await ler("src/app/api/pdv/f12/sessoes/route.ts");
-  assert.match(estado, /getSessao/);
-  assert.match(estado, /sessao\.empresa\.id/);
-  assert.match(estado, /sessao\.usuario\.id/);
-  assert.match(estado, /caixa\.abrir/);
-  assert.doesNotMatch(estado, /body\.empresaId/);
-  assert.doesNotMatch(estado, /body\.usuarioId/);
-  assert.match(sessoes, /listarSessoesF12Abertas/);
+  assert.match(erp, /getSessao/);
+  assert.match(erp, /sessao\.empresa\.id/);
+  assert.match(erp, /sessao\.usuario\.id/);
+  assert.match(erp, /configuracoes\.consultar/);
+  assert.match(erp, /configuracoes\.alterar/);
+  assert.doesNotMatch(erp, /body\.empresaId|caixaSessaoId|pdvCaixaSessoes/);
+  assert.match(pdv, /sessao\.empresa\.id/);
+  assert.match(pdv, /sessao\.usuario\.id/);
+  assert.match(pdv, /terminalId/);
+  assert.match(pdv, /caixa\.abrir/);
+  assert.doesNotMatch(pdv, /body\.empresaId|caixaSessaoId|pdvCaixaSessoes/);
+  assert.match(sessoes, /410/);
+  assert.doesNotMatch(sessoes, /listarSessoesF12Abertas|pdv-f12-db/);
 });
 
-test("finalização ignora f12Ativo do cliente e bloqueia motor fiscal pendente", async () => {
+test("finalização usa F12 do terminal e registra processamento fiscal pendente", async () => {
   const rota = await ler("src/app/api/pdv/vendas/finalizar/route.ts");
   const db = await ler("src/lib/pdv-venda-finalizar-db.ts");
   const dominio = await ler("src/lib/pdv-venda-finalizar.ts");
   assert.match(rota, /f12Ativo do body é deliberadamente ignorado/);
   assert.doesNotMatch(rota, /f12Ativo: body/);
-  assert.match(db, /sessao\.f12Ativo === true/);
-  assert.match(db, /F12_MOTOR_FISCAL_PENDENTE/);
-  assert.match(db, /f12AtivoSnapshot: false/);
+  assert.match(db, /terminal\.f12Ativo/);
+  assert.doesNotMatch(db, /sessao\.f12Ativo/);
+  assert.match(db, /F12_NAO_CONFIGURADO/);
+  assert.match(db, /fiscalStatus/);
+  assert.match(db, /Motor fiscal não integrado ao PDV/);
+  assert.match(db, /f12AtivoSnapshot: f12AtivoOficial/);
   assert.match(db, /\.for\("update"\)/);
-  assert.match(dominio, /F12_MOTOR_FISCAL_PENDENTE/);
+  assert.match(db, /TRATAMENTO_FISCAL_NAO_CONFIGURADO/);
+  assert.doesNotMatch(db, /F12_MOTOR_FISCAL_PENDENTE/);
   assert.equal(dominio.includes("fiscal-distribuicao-fxnf"), false);
 });
 
@@ -210,14 +217,15 @@ test("UI ERP e PDV consultam o backend e não usam localStorage como fonte do F1
   const layoutPdv = await ler("src/app/(pdv)/layout.tsx");
   const paginaPdv = await ler("src/app/(pdv)/pdv/page.tsx");
   const sidebar = await ler("src/components/sidebar.tsx");
-  assert.match(erp, /\/api\/pdv\/f12\/sessoes/);
-  assert.match(erp, /\/api\/pdv\/f12\/estado/);
+  assert.match(erp, /\/api\/erp\/f12\/estado/);
   assert.doesNotMatch(erp, /localStorage/);
   assert.doesNotMatch(erp, /useState\(inicialF12Ativo\)/);
-  assert.match(erp, /sem caixa selecionado/);
-  assert.match(pdv, /\/api\/pdv\/f12\/estado\?caixaSessaoId=/);
-  assert.match(pdv, /F12 indisponível/);
+  assert.doesNotMatch(erp, /caixaSessaoId|pdv\/f12\/sessoes|sem caixa selecionado/);
+  assert.match(erp, /F12 não configurado/);
+  assert.match(pdv, /\/api\/pdv\/f12\/estado\?terminalId=/);
+  assert.match(pdv, /F12 não configurado/);
   assert.match(pdv, /bloqueioFinalizacaoPorF12/);
+  assert.doesNotMatch(pdv, /caixaSessaoId.*f12|F12: sem caixa selecionado/);
   assert.doesNotMatch(pdv, /localStorage/);
   assert.doesNotMatch(layoutPdv, /Sidebar/);
   assert.match(paginaPdv, /exigirPermissao\("pdv.visualizar"\)/);

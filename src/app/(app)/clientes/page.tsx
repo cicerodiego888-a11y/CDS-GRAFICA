@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clientes, contasReceber } from "@/db/schema";
 import { exigirSessao, temPermissao } from "@/lib/auth";
@@ -13,13 +13,25 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
   const { q, msg, erro } = await searchParams;
   const filtro = q ? `%${q}%` : null;
 
+  const abertos = db
+    .select({
+      clienteId: contasReceber.clienteId,
+      emAberto: sql<number>`coalesce(sum(${contasReceber.valor} - ${contasReceber.valorRecebido}), 0)`.as("em_aberto"),
+      vencido: sql<number>`coalesce(sum(case when ${contasReceber.vencimento} < ${hojeISO()} then ${contasReceber.valor} - ${contasReceber.valorRecebido} else 0 end), 0)`.as("vencido"),
+    })
+    .from(contasReceber)
+    .where(and(eq(contasReceber.empresaId, s.empresa.id), inArray(contasReceber.status, ["aberto", "parcial"])))
+    .groupBy(contasReceber.clienteId)
+    .as("abertos");
+
   const lista = await db
     .select({
       c: clientes,
-      emAberto: sql<number>`coalesce((select sum(${contasReceber.valor} - ${contasReceber.valorRecebido}) from ${contasReceber} where ${contasReceber.clienteId} = ${clientes.id} and ${contasReceber.status} in ('aberto','parcial')),0)`,
-      vencido: sql<number>`coalesce((select sum(${contasReceber.valor} - ${contasReceber.valorRecebido}) from ${contasReceber} where ${contasReceber.clienteId} = ${clientes.id} and ${contasReceber.status} in ('aberto','parcial') and ${contasReceber.vencimento} < ${hojeISO()}),0)`,
+      emAberto: sql<number>`coalesce(${abertos.emAberto}, 0)`,
+      vencido: sql<number>`coalesce(${abertos.vencido}, 0)`,
     })
     .from(clientes)
+    .leftJoin(abertos, eq(abertos.clienteId, clientes.id))
     .where(and(eq(clientes.empresaId, s.empresa.id), filtro ? or(ilike(clientes.nome, filtro), ilike(clientes.documento, filtro), ilike(clientes.telefone, filtro), ilike(clientes.whatsapp, filtro), ilike(clientes.nomeFantasia, filtro)) : undefined))
     .orderBy(desc(clientes.criadoEm))
     .limit(200);

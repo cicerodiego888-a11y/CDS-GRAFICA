@@ -30,15 +30,14 @@ test("UI adiciona origens, altera quantidade e recalcula no servidor", async () 
   assert.match(codigo, /servico_grafico/);
   assert.match(codigo, /alterarQuantidade/);
   assert.match(codigo, /\/api\/pdv\/carrinho\/calcular/);
-  assert.match(codigo, /Finalizar venda/);
+  assert.match(codigo, /FINALIZAR VENDA/);
 });
 
 test("modal de pagamento registra formas sem TEF/PIX externo", async () => {
-  const codigo = await ler(modal);
-  assert.match(codigo, /FORMAS_PAGAMENTO_PADRAO/);
-  assert.match(codigo, /Valor recebido em dinheiro/);
-  assert.match(codigo, /não processa cartão, PIX externo, TEF/);
-  assert.match(codigo, /O troco oficial só aparece após a confirmação do servidor/);
+  const codigo = await ler(ui);
+  assert.match(codigo, /Valor recebido/);
+  assert.match(codigo, /não processa PIX externo, TEF/);
+  assert.match(codigo, /O troco oficial sai do servidor/);
   assert.equal(/tef\.|autorizarCartao|pixCobranca/i.test(codigo), false);
   assert.equal(codigo.includes("trocoEstimado"), false);
 });
@@ -66,11 +65,10 @@ test("confirmação só após 201/200 e limpa carrinho depois", async () => {
 });
 
 test("confirmação exibe venda finalizada e documento fiscal não emitido", async () => {
-  const codigo = await ler(modal);
-  assert.match(codigo, /VENDA FINALIZADA/);
+  const codigo = await ler(ui);
+  assert.match(codigo, /Venda finalizada/);
   assert.match(codigo, /DOCUMENTO FISCAL NÃO EMITIDO/);
-  assert.match(codigo, /Troco informado pelo servidor/);
-  assert.match(codigo, /venda\.troco/);
+  assert.match(codigo, /vendaConfirmada\.troco/);
   assert.equal(/sefaz|nfc-e autoriz/i.test(codigo), false);
 });
 

@@ -44,6 +44,7 @@ export const empresas = pgTable("empresas", {
   logoUrl: text("logo_url"),
   // Configurações operacionais (JSON parametrizável)
   config: jsonb("config").$type<EmpresaConfig>().notNull().default({} as EmpresaConfig),
+  f12ErpAtivo: boolean("f12_erp_ativo"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
 
@@ -296,6 +297,7 @@ export const itens = pgTable("itens", {
   cClassTrib: text("c_class_trib"),
   codigoServico: text("codigo_servico"), // LC 116 para NFS-e
   naturezaFiscal: text("natureza_fiscal").notNull().default("mercadoria"), // mercadoria -> NF-e | servico -> NFS-e
+  fiscalParaPdv: boolean("fiscal_para_pdv"),
   permiteOrcamento: boolean("permite_orcamento").notNull().default(true),
   permiteVendaDireta: boolean("permite_venda_direta").notNull().default(true),
   imagemUrl: text("imagem_url"),
@@ -642,6 +644,7 @@ export const pdvTerminais = pgTable("pdv_terminais", {
   codigo: text("codigo").notNull(),
   nome: text("nome").notNull(),
   ativo: boolean("ativo").notNull().default(true),
+  f12Ativo: boolean("f12_ativo"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 }, (t) => [
   uniqueIndex("pdv_terminais_empresa_codigo_idx").on(t.empresaId, t.codigo),
@@ -772,6 +775,7 @@ export const vendaItens = pgTable("venda_itens", {
   aliquotaCofinsSnapshot: aliquota("aliquota_cofins_snapshot"),
   cstIbsCbsSnapshot: text("cst_ibs_cbs_snapshot"),
   cClassTribSnapshot: text("c_class_trib_snapshot"),
+  fiscalParaPdvSnapshot: boolean("fiscal_para_pdv_snapshot"),
 });
 
 // ---------------------------------------------------------------------------
@@ -1243,6 +1247,93 @@ export const estoqueMovimentos = pgTable("estoque_movimentos", {
   uniqueIndex("estoque_movimentos_chave_unica_idx").on(t.empresaId, t.chaveIdempotencia),
   uniqueIndex("estoque_movimentos_entrada_acabado_unica_idx").on(t.empresaId, t.ordemProducaoId, t.itemId).where(sql`${t.tipoMovimento} = 'entrada_produto_acabado'`),
   uniqueIndex("estoque_movimentos_compra_item_entrada_idx").on(t.empresaId, t.compraId, t.materialId).where(sql`${t.tipoMovimento} = 'entrada_complementar' AND ${t.compraId} IS NOT NULL AND ${t.materialId} IS NOT NULL`),
+]);
+
+export const requisicoesReposicao = pgTable("requisicoes_reposicao", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull(),
+  vendaId: integer("venda_id").notNull(),
+  produtoId: integer("produto_id").notNull(),
+  movimentoEstoqueId: integer("movimento_estoque_id").notNull(),
+  quantidadeFiscal: qtyExata("quantidade_fiscal").notNull(),
+  terminalId: integer("terminal_id"),
+  status: text("status").notNull().default("pendente_aprovacao"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  foreignKey({
+    name: "requisicoes_reposicao_empresa_fk",
+    columns: [t.empresaId],
+    foreignColumns: [empresas.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_venda_fk",
+    columns: [t.vendaId],
+    foreignColumns: [vendas.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_produto_fk",
+    columns: [t.produtoId],
+    foreignColumns: [itens.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_movimento_fk",
+    columns: [t.movimentoEstoqueId],
+    foreignColumns: [estoqueMovimentos.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_terminal_fk",
+    columns: [t.terminalId],
+    foreignColumns: [pdvTerminais.id],
+  }).onDelete("restrict"),
+  check("requisicoes_reposicao_quantidade_ck", sql`${t.quantidadeFiscal} > 0`),
+  check("requisicoes_reposicao_status_ck", sql`${t.status} = 'pendente_aprovacao'`),
+  uniqueIndex("requisicoes_reposicao_empresa_venda_movimento_uidx").on(
+    t.empresaId,
+    t.vendaId,
+    t.movimentoEstoqueId,
+  ),
+  index("requisicoes_reposicao_empresa_status_criado_idx").on(
+    t.empresaId,
+    t.status,
+    t.criadoEm,
+  ),
+]);
+
+export const requisicoesReposicaoEventos = pgTable("requisicoes_reposicao_eventos", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull(),
+  requisicaoId: integer("requisicao_id").notNull(),
+  tipo: text("tipo").notNull(),
+  statusAnterior: text("status_anterior"),
+  statusNovo: text("status_novo").notNull(),
+  usuarioId: integer("usuario_id").notNull(),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  foreignKey({
+    name: "requisicoes_reposicao_eventos_empresa_fk",
+    columns: [t.empresaId],
+    foreignColumns: [empresas.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_eventos_requisicao_fk",
+    columns: [t.requisicaoId],
+    foreignColumns: [requisicoesReposicao.id],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "requisicoes_reposicao_eventos_usuario_fk",
+    columns: [t.usuarioId],
+    foreignColumns: [usuarios.id],
+  }).onDelete("restrict"),
+  check(
+    "requisicoes_reposicao_eventos_tipo_ck",
+    sql`${t.tipo} IN ('criada', 'status_alterado')`,
+  ),
+  check(
+    "requisicoes_reposicao_eventos_estado_ck",
+    sql`(${t.tipo} = 'criada' AND ${t.statusAnterior} IS NULL)
+      OR (${t.tipo} = 'status_alterado' AND ${t.statusAnterior} IS NOT NULL)`,
+  ),
+  index("requisicoes_reposicao_eventos_requisicao_idx").on(t.requisicaoId, t.criadoEm),
 ]);
 
 /** Estoque Gerencial independente (Sprint 5) — fora do ledger fiscal/misto 2F–2J. */

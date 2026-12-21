@@ -40,8 +40,8 @@ export type CdsDesktopApi = {
     focada: boolean;
     message: string;
   }>;
-  notificarF12Alterado: (caixaSessaoId: number) => Promise<{ ok: boolean }>;
-  onF12Alterado: (listener: (payload: { caixaSessaoId: number }) => void) => () => void;
+  notificarF12Alterado: () => Promise<{ ok: boolean }>;
+  onF12Alterado: (listener: () => void) => () => void;
 };
 
 const api: CdsDesktopApi = {
@@ -50,11 +50,10 @@ const api: CdsDesktopApi = {
   getConnection: () => ipcRenderer.invoke(CHANNEL_GET_CONNECTION),
   retryConnection: () => ipcRenderer.invoke(CHANNEL_RETRY),
   abrirPdv: () => ipcRenderer.invoke(CHANNEL_PDV_ABRIR),
-  notificarF12Alterado: (caixaSessaoId: number) =>
-    ipcRenderer.invoke(CHANNEL_F12_NOTIFICAR, { caixaSessaoId }),
+  notificarF12Alterado: () => ipcRenderer.invoke(CHANNEL_F12_NOTIFICAR),
   onF12Alterado: (listener) => {
-    const wrapped = (_event: unknown, payload: { caixaSessaoId: number }) => {
-      listener(payload);
+    const wrapped = () => {
+      listener();
     };
     ipcRenderer.on(CHANNEL_F12_ALTERADO, wrapped);
     return () => {

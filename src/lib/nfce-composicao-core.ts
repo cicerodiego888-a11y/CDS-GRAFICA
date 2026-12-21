@@ -128,6 +128,12 @@ export function comporItensNfceDoSnapshot(
   if (snapshot.itens.length === 0) {
     throw new NfceVendaSnapshotError("SEM_ITENS", "Composição fiscal recusada. Snapshot sem itens.");
   }
+  if (snapshot.itens.some((item) => item.fiscalParaPdvSnapshot !== true)) {
+    throw new NfceVendaSnapshotError(
+      "ITEM_NAO_FISCAL_NO_CONJUNTO_FISCAL",
+      "Composição fiscal recusada. O conjunto contém item sem elegibilidade fiscal confirmada no snapshot.",
+    );
+  }
 
   const itens = snapshot.itens.map((item) => comporItem(item));
   const idsSnapshot = new Set(snapshot.itens.map((item) => item.vendaItemId));

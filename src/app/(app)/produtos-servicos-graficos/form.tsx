@@ -113,6 +113,17 @@ export function ProdutoGraficoForm({ item }: { item?: Item }) {
           A finalidade desta tela é sempre catálogo gráfico (não comercial). Natureza fiscal só classifica NF-e / NFS-e.
         </p>
         <div className="grid gap-4 md:grid-cols-4">
+          <Field rotulo="Tratamento no PDV">
+            <select
+              name="fiscalParaPdv"
+              defaultValue={i?.fiscalParaPdv == null ? "" : i.fiscalParaPdv ? "true" : "false"}
+              className={input}
+            >
+              <option value="">Não configurado</option>
+              <option value="true">Fiscal</option>
+              <option value="false">Comercial gerencial</option>
+            </select>
+          </Field>
           <Field rotulo="Natureza fiscal">
             <select
               name="naturezaFiscal"

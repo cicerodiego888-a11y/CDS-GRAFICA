@@ -146,7 +146,9 @@ async function snapshotOficial() {
 }
 
 async function seed(client) {
-  await client.query(`INSERT INTO empresas (razao_social) VALUES ('CG-ESTOQUE-09 Lab')`);
+  await client.query(
+    `INSERT INTO empresas (razao_social) VALUES ('CG-ESTOQUE-09 Lab'), ('Outra empresa')`,
+  );
   await client.query(`
     INSERT INTO usuarios (empresa_id, nome, email, senha_hash, perfil, ativo)
     VALUES (1, 'Operador', 'cgest09@local.test', 'hash', 'operador', true)
@@ -177,10 +179,16 @@ async function seed(client) {
       (1, 'LEG-1', 'Fontes paralelas', true, 'produto', 'un', 10.00, true, true, 99, '48201000', '5102', 'mercadoria'),
       (1, 'ON-1', 'F12 ligado', true, 'produto', 'un', 10.00, true, true, 99, '48201000', '5102', 'mercadoria')
   `);
+  await client.query("UPDATE itens SET fiscal_para_pdv = false");
+  await client.query("UPDATE itens SET fiscal_para_pdv = true WHERE id IN (1, 3, 12, 15)");
   await client.query(`
     INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
-    VALUES (1, 'T1', 'Terminal 1', true), (1, 'T2', 'Terminal 2', true)
+    VALUES
+      (1, 'T1', 'Terminal 1', true),
+      (1, 'T2', 'Terminal 2', true),
+      (2, 'T3', 'Terminal de outra empresa', true)
   `);
+  await client.query("UPDATE pdv_terminais SET f12_ativo = false");
   await client.query(`
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura, f12_ativo)
     VALUES (1, 1, 1, 'aberta', 0, false), (1, 2, 1, 'aberta', 0, false)
@@ -682,43 +690,127 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       resultados.push("12 passou");
     });
 
-    await t.test("13. F12 ON continua bloqueado pelo motor fiscal pendente", async () => {
+    await t.test("13. F12 do terminal, venda mista e snapshots fiscais sem emissão", async () => {
+      const vendasAntesNaoConfigurado = await contar("SELECT count(*)::int AS n FROM vendas");
+      await client.query("UPDATE pdv_terminais SET f12_ativo = NULL WHERE id = 1");
+      await rejeita(
+        venda({ idempotencyKey: "cgest09-f12-null", itens: [{ produtoId: 2, quantidade: "1" }] }),
+        "F12_NAO_CONFIGURADO",
+      );
+      await client.query("UPDATE pdv_terminais SET f12_ativo = false WHERE id = 1");
+      await client.query("UPDATE itens SET fiscal_para_pdv = NULL WHERE id = 4");
+      await rejeita(
+        venda({ idempotencyKey: "cgest09-classe-null", itens: [{ produtoId: 4, quantidade: "1" }] }),
+        "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
+      );
+      assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntesNaoConfigurado);
+
       await client.query("UPDATE pdv_caixa_sessoes SET f12_ativo = true WHERE id = 1");
-      try {
-        const vendasAntes = await contar("SELECT count(*)::int AS n FROM vendas");
-        await rejeita(
-          venda({
-            idempotencyKey: "cgest09-f12-on-fiscal",
-            f12Ativo: false,
-            itens: [{ produtoId: 15, quantidade: "1" }],
-          }),
-          "F12_MOTOR_FISCAL_PENDENTE",
-        );
-        await rejeita(
-          venda({
-            idempotencyKey: "cgest09-f12-on-gerencial",
-            itens: [{ produtoId: 2, quantidade: "1" }],
-          }),
-          "F12_MOTOR_FISCAL_PENDENTE",
-        );
-        assert.equal((await fiscal(15)).saldo, "8.0000");
-        assert.equal((await gerencial(15)).saldo, "9.0000");
-        assert.equal((await gerencial(2)).saldo, "6.0000");
-        assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntes);
-      } finally {
-        await client.query("UPDATE pdv_caixa_sessoes SET f12_ativo = false WHERE id = 1");
-      }
+      const legadoIgnorado = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-f12-legado-ignorado", itens: [{ produtoId: 2, quantidade: "1" }] }),
+      );
+      assert.equal(legadoIgnorado.resultado.fiscalStatus, "nao_emitido");
+      assert.equal(
+        (await client.query("SELECT f12_ativo_snapshot FROM vendas WHERE id = $1", [
+          legadoIgnorado.resultado.vendaId,
+        ])).rows[0].f12_ativo_snapshot,
+        false,
+      );
+      await client.query("UPDATE pdv_caixa_sessoes SET f12_ativo = false WHERE id = 1");
+      await client.query("UPDATE pdv_terminais SET f12_ativo = true WHERE id = 1");
+
+      const requisicoesAntes = await contar("SELECT count(*)::int AS n FROM requisicoes_reposicao");
+      const fiscalAntes = (await fiscal(15)).saldo;
+      const gerencialFiscalAntes = (await gerencial(15)).saldo;
+      const fiscalPura = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-f12-on-fiscal", itens: [{ produtoId: 15, quantidade: "1" }] }),
+      );
+      assert.equal(fiscalPura.resultado.fiscalStatus, "pendente");
+      assert.match(fiscalPura.resultado.fiscalPendencias[0], /nenhum documento fiscal foi emitido/);
+      assert.equal((await fiscal(15)).saldo, (Number(fiscalAntes) - 1).toFixed(4));
+      assert.equal((await gerencial(15)).saldo, gerencialFiscalAntes);
+
+      const gerencialAntes = (await gerencial(2)).saldo;
+      const mista = await finalizarVendaPdv(
+        deps,
+        venda({
+          idempotencyKey: "cgest09-f12-on-mista",
+          f12Ativo: false,
+          itens: [
+            { produtoId: 15, quantidade: "1" },
+            { produtoId: 2, quantidade: "1" },
+          ],
+        }),
+      );
+      assert.equal(mista.resultado.status, "confirmada");
+      assert.equal(mista.resultado.fiscalStatus, "pendente");
+      assert.equal((await fiscal(15)).saldo, (Number(fiscalAntes) - 2).toFixed(4));
+      assert.equal((await gerencial(15)).saldo, gerencialFiscalAntes);
+      assert.equal((await gerencial(2)).saldo, "4.0000");
+      assert.notEqual(gerencialAntes, (await gerencial(2)).saldo);
+      assert.equal(await contar("SELECT count(*)::int AS n FROM requisicoes_reposicao"), requisicoesAntes);
+      const snapshotsMistos = await client.query(
+        `SELECT item_id, fiscal_para_pdv_snapshot
+         FROM venda_itens WHERE venda_id = $1 ORDER BY item_id`,
+        [mista.resultado.vendaId],
+      );
+      assert.deepEqual(snapshotsMistos.rows, [
+        { item_id: 2, fiscal_para_pdv_snapshot: false },
+        { item_id: 15, fiscal_para_pdv_snapshot: true },
+      ]);
+
+      const { comporVendaPdvParaNfce } = await import("../src/lib/nfce-composicao.ts");
+      const composicaoMista = await comporVendaPdvParaNfce({
+        empresaId: 1,
+        vendaId: mista.resultado.vendaId,
+      });
+      assert.deepEqual(composicaoMista.itens.map((item) => item.codigo), ["ON-1"]);
+      assert.equal(await contar("SELECT count(*)::int AS n FROM documentos_fiscais"), 0);
+
+      await client.query("UPDATE itens SET ncm = NULL WHERE id = 15");
+      const semNcm = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-f12-sem-ncm", itens: [{ produtoId: 15, quantidade: "1" }] }),
+      );
+      assert.equal(semNcm.resultado.fiscalStatus, "pendente");
+      assert.ok(semNcm.resultado.fiscalPendencias.some((pendencia) => /ON-1: NCM/.test(pendencia)));
+      await assert.rejects(
+        () => comporVendaPdvParaNfce({ empresaId: 1, vendaId: semNcm.resultado.vendaId }),
+        (error) => error.codigo === "DADO_FISCAL_AUSENTE" && error.message.includes("ncm ausente"),
+      );
+      await client.query("UPDATE itens SET ncm = '48201000' WHERE id = 15");
+
+      const movimentosAntesServico = await contar("SELECT count(*)::int AS n FROM estoque_movimentos");
+      const servico = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-f12-servico", itens: [{ produtoId: 12, quantidade: "1" }] }),
+      );
+      assert.equal(servico.resultado.fiscalStatus, "pendente");
+      assert.equal(servico.resultado.baixasEstoque.length, 0);
+      assert.equal(await contar("SELECT count(*)::int AS n FROM estoque_movimentos"), movimentosAntesServico);
+
+      await client.query("UPDATE pdv_terminais SET f12_ativo = false WHERE id = 1");
       resultados.push("13 passou");
+    });
+
+    await t.test("Terminal de outra empresa é isolado na finalização", async () => {
+      const vendasAntes = await contar("SELECT count(*)::int AS n FROM vendas");
+      await rejeita(
+        venda({
+          idempotencyKey: "cgest09-terminal-outra-empresa",
+          terminalId: 3,
+          caixaSessaoId: 1,
+          itens: [{ produtoId: 2, quantidade: "1" }],
+        }),
+        "TERMINAL_AUSENTE",
+      );
+      assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntes);
     });
 
     await t.test("14. Nenhum item gerencial entra em composição fiscal ou payload SEFAZ", async () => {
       assert.equal(await contar("SELECT count(*)::int AS n FROM documentos_fiscais"), 0);
-      const vendasFiscais = await contar(`
-        SELECT count(*)::int AS n FROM vendas
-        WHERE emitir_fiscal = true OR fiscal_status <> 'nao_emitido' OR f12_ativo_snapshot = true
-      `);
-      assert.equal(vendasFiscais, 0);
-
       const vendaGerencial = await client.query(
         "SELECT id, fiscal_status, emitir_fiscal FROM vendas WHERE idempotency_key = 'cgest09-gerencial'",
       );
@@ -731,7 +823,7 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
         0,
       );
 
-      const { comporVendaPdvParaNfce, comporItensNfceDoSnapshot, NfceVendaSnapshotError } =
+      const { comporVendaPdvParaNfce, NfceVendaSnapshotError } =
         await import("../src/lib/nfce-composicao.ts");
       const { prepararVendaPdvParaNfce } = await import("../src/lib/nfce-venda-snapshot.ts");
 
@@ -745,7 +837,10 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
         }
         assert.equal(composicao, null, `${rotulo}: a composição direta devolveu itens.`);
         assert.ok(erro instanceof NfceVendaSnapshotError, `${rotulo}: erro inesperado ${erro}`);
-        assert.equal(erro.codigo, "VENDA_NAO_ELEGIVEL", `${rotulo}: ${erro.message}`);
+        assert.ok(
+          ["VENDA_NAO_ELEGIVEL", "SEM_ITENS"].includes(erro.codigo),
+          `${rotulo}: ${erro.message}`,
+        );
         t.diagnostic(`${rotulo}: recusada com ${erro.codigo}. ${erro.message}`);
         assert.equal(
           await contar("SELECT count(*)::int AS n FROM documentos_fiscais WHERE venda_id = $1", [vendaId]),
@@ -855,13 +950,12 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
         );
       }
 
-      const snapshotPreparado = await prepararVendaPdvParaNfce({
-        empresaId: 1,
-        vendaId: vendaGerencial.rows[0].id,
-      });
-      assert.throws(
-        () => comporItensNfceDoSnapshot(snapshotPreparado),
-        (erro) => erro instanceof NfceVendaSnapshotError && erro.codigo === "VENDA_NAO_ELEGIVEL",
+      await assert.rejects(
+        () => prepararVendaPdvParaNfce({
+          empresaId: 1,
+          vendaId: vendaGerencial.rows[0].id,
+        }),
+        (erro) => erro instanceof NfceVendaSnapshotError && erro.codigo === "SEM_ITENS",
       );
 
       assert.equal(await contar("SELECT count(*)::int AS n FROM documentos_fiscais"), 0);
@@ -888,10 +982,10 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       assert.equal(fiscalSomente.disponibilidadeFisica, 7);
 
       const gerencialSomente = porCodigo.get("GER-1");
-      assert.equal(gerencialSomente.saldoGerencial, 6);
+      assert.equal(gerencialSomente.saldoGerencial, 4);
       assert.equal(gerencialSomente.saldoFiscalDisponivel, 0);
-      assert.equal(gerencialSomente.saldoGerencialDisponivel, 6);
-      assert.equal(gerencialSomente.disponibilidadeFisica, 6);
+      assert.equal(gerencialSomente.saldoGerencialDisponivel, 4);
+      assert.equal(gerencialSomente.disponibilidadeFisica, 4);
 
       const ambos = porCodigo.get("AMB-1");
       assert.equal(ambos.saldoGerencial, 6);
@@ -919,6 +1013,216 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       assert.equal(servico.saldoFiscalDisponivel, null);
       assert.equal(servico.saldoGerencial, null);
       resultados.push("catálogo passou");
+    });
+
+    await t.test("CG-ESTOQUE-10.1/2/8: consumo fiscal cria requisição ligada ao movimento, na quantidade exata e pendente", async () => {
+      const resultado = await finalizarVendaPdv(
+        deps,
+        venda({
+          idempotencyKey: "cgest10-fiscal-link",
+          itens: [{ produtoId: 1, quantidade: "1.25" }],
+        }),
+      );
+      const rows = await client.query(
+        `SELECT r.empresa_id, r.venda_id, r.produto_id, r.movimento_estoque_id,
+                r.quantidade_fiscal::text AS quantidade_requisitada, r.status, r.terminal_id,
+                m.contexto, m.tipo_movimento, m.venda_id AS movimento_venda_id,
+                m.quantidade::text AS quantidade_movimento
+         FROM requisicoes_reposicao r
+         JOIN estoque_movimentos m ON m.id = r.movimento_estoque_id
+         WHERE r.venda_id = $1`,
+        [resultado.resultado.vendaId],
+      );
+      assert.equal(rows.rows.length, 1);
+      assert.equal(rows.rows[0].empresa_id, 1);
+      assert.equal(rows.rows[0].produto_id, 1);
+      assert.equal(rows.rows[0].status, "pendente_aprovacao");
+      assert.equal(rows.rows[0].terminal_id, 1);
+      assert.equal(rows.rows[0].contexto, "fiscal");
+      assert.equal(rows.rows[0].tipo_movimento, "saida");
+      assert.equal(rows.rows[0].movimento_venda_id, resultado.resultado.vendaId);
+      assert.equal(rows.rows[0].quantidade_requisitada, "1.2500");
+      assert.equal(rows.rows[0].quantidade_movimento, rows.rows[0].quantidade_requisitada);
+
+      const history = await client.query(
+        `SELECT tipo, status_anterior, status_novo, usuario_id
+         FROM requisicoes_reposicao_eventos
+         WHERE requisicao_id = (
+           SELECT id FROM requisicoes_reposicao WHERE venda_id = $1
+         )`,
+        [resultado.resultado.vendaId],
+      );
+      assert.equal(history.rows.length, 1);
+      assert.equal(history.rows[0].tipo, "criada");
+      assert.equal(history.rows[0].status_anterior, null);
+      assert.equal(history.rows[0].status_novo, "pendente_aprovacao");
+      assert.equal(history.rows[0].usuario_id, 1);
+      resultados.push("CG10 fiscal, quantidade e histórico passaram");
+    });
+
+    await t.test("CG-ESTOQUE-10.3/13: consumo somente gerencial não cria requisição", async () => {
+      const resultado = await finalizarVendaPdv(
+        deps,
+        venda({
+          idempotencyKey: "cgest10-gerencial-only",
+          itens: [{ produtoId: 2, quantidade: "1" }],
+        }),
+      );
+      assert.equal(resultado.resultado.baixasEstoque[0].livroOrigem, "gerencial");
+      assert.equal(
+        await contar(
+          "SELECT count(*)::int AS n FROM requisicoes_reposicao WHERE venda_id = $1",
+          [resultado.resultado.vendaId],
+        ),
+        0,
+      );
+    });
+
+    await t.test("CG-ESTOQUE-10.4: venda com livros distintos solicita somente a parcela fiscal", async () => {
+      const resultado = await finalizarVendaPdv(
+        deps,
+        venda({
+          idempotencyKey: "cgest10-mista",
+          itens: [
+            { produtoId: 1, quantidade: "1.5" },
+            { produtoId: 2, quantidade: "2" },
+          ],
+        }),
+      );
+      const rows = await client.query(
+        `SELECT r.produto_id, r.quantidade_fiscal::text AS quantidade,
+                m.contexto, m.tipo_movimento, m.venda_id
+         FROM requisicoes_reposicao r
+         JOIN estoque_movimentos m ON m.id = r.movimento_estoque_id
+         WHERE r.venda_id = $1`,
+        [resultado.resultado.vendaId],
+      );
+      assert.equal(rows.rows.length, 1);
+      assert.equal(rows.rows[0].produto_id, 1);
+      assert.equal(rows.rows[0].quantidade, "1.5000");
+      assert.equal(rows.rows[0].contexto, "fiscal");
+      assert.equal(rows.rows[0].tipo_movimento, "saida");
+      assert.equal(rows.rows[0].venda_id, resultado.resultado.vendaId);
+      assert.ok(resultado.resultado.baixasEstoque.some((baixa) => baixa.livroOrigem === "gerencial"));
+    });
+
+    await t.test("CG-ESTOQUE-10.5: repetição da finalização não duplica requisição", async () => {
+      const entrada = venda({
+        idempotencyKey: "cgest10-idempotente",
+        itens: [{ produtoId: 1, quantidade: "0.5" }],
+      });
+      const primeira = await finalizarVendaPdv(deps, entrada);
+      const repetida = await finalizarVendaPdv(deps, entrada);
+      assert.equal(primeira.idempotente, false);
+      assert.equal(repetida.idempotente, true);
+      assert.equal(repetida.resultado.vendaId, primeira.resultado.vendaId);
+      assert.equal(
+        await contar(
+          "SELECT count(*)::int AS n FROM requisicoes_reposicao WHERE venda_id = $1",
+          [primeira.resultado.vendaId],
+        ),
+        1,
+      );
+    });
+
+    await t.test("CG-ESTOQUE-10.6: falha ao gravar requisição desfaz venda e baixa", async () => {
+      const vendasAntes = await contar("SELECT count(*)::int AS n FROM vendas");
+      const movimentosAntes = await contar("SELECT count(*)::int AS n FROM estoque_movimentos");
+      const saldoAntes = (await fiscal(1)).saldo;
+      await client.query(`
+        CREATE OR REPLACE FUNCTION cgest10_fail_requisicao() RETURNS trigger AS $$
+        BEGIN
+          RAISE EXCEPTION 'cgest10_falha_induzida_requisicao';
+        END;
+        $$ LANGUAGE plpgsql;
+        CREATE TRIGGER cgest10_fail_requisicao
+          BEFORE INSERT ON requisicoes_reposicao
+          FOR EACH ROW EXECUTE PROCEDURE cgest10_fail_requisicao();
+      `);
+      try {
+        await assert.rejects(() =>
+          finalizarVendaPdv(
+            deps,
+            venda({
+              idempotencyKey: "cgest10-rollback-requisicao",
+              itens: [{ produtoId: 1, quantidade: "1" }],
+            }),
+          ),
+        );
+      } finally {
+        await client.query("DROP TRIGGER cgest10_fail_requisicao ON requisicoes_reposicao");
+        await client.query("DROP FUNCTION cgest10_fail_requisicao()");
+      }
+      assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntes);
+      assert.equal(await contar("SELECT count(*)::int AS n FROM estoque_movimentos"), movimentosAntes);
+      assert.equal((await fiscal(1)).saldo, saldoAntes);
+      assert.equal(
+        await contar(
+          "SELECT count(*)::int AS n FROM vendas WHERE idempotency_key = 'cgest10-rollback-requisicao'",
+        ),
+        0,
+      );
+    });
+
+    await t.test("CG-ESTOQUE-10.7: finalizações concorrentes idempotentes geram uma requisição", async () => {
+      const entrada = venda({
+        idempotencyKey: "cgest10-concorrente",
+        itens: [{ produtoId: 1, quantidade: "0.75" }],
+      });
+      const concorrentes = await Promise.all([
+        finalizarVendaPdv(deps, entrada),
+        finalizarVendaPdv(deps, entrada),
+      ]);
+      assert.equal(concorrentes[0].resultado.vendaId, concorrentes[1].resultado.vendaId);
+      assert.equal(
+        await contar(
+          "SELECT count(*)::int AS n FROM vendas WHERE idempotency_key = 'cgest10-concorrente'",
+        ),
+        1,
+      );
+      assert.equal(
+        await contar(
+          "SELECT count(*)::int AS n FROM requisicoes_reposicao WHERE venda_id = $1",
+          [concorrentes[0].resultado.vendaId],
+        ),
+        1,
+      );
+    });
+
+    await t.test("CG-ESTOQUE-10.9/10/11: requisição não gera movimento adicional, conta a pagar ou compra", async () => {
+      const saldoAntes = (await fiscal(1)).saldo;
+      const movimentosAntes = await contar("SELECT count(*)::int AS n FROM estoque_movimentos");
+      const movimentosGerenciaisAntes = await contar(
+        "SELECT count(*)::int AS n FROM estoque_gerencial_movimentos",
+      );
+      const comprasAntes = await contar("SELECT count(*)::int AS n FROM compras");
+      const contasPagarAntes = await contar("SELECT count(*)::int AS n FROM contas_pagar");
+      const resultado = await finalizarVendaPdv(
+        deps,
+        venda({
+          idempotencyKey: "cgest10-sem-efeitos-colaterais",
+          itens: [{ produtoId: 1, quantidade: "1.125" }],
+        }),
+      );
+      const movimento = await client.query(
+        `SELECT quantidade::text AS quantidade, saldo_apos::text AS saldo_apos
+         FROM estoque_movimentos WHERE venda_id = $1 AND contexto = 'fiscal'`,
+        [resultado.resultado.vendaId],
+      );
+      assert.equal(movimento.rows.length, 1);
+      assert.equal(movimento.rows[0].quantidade, "1.1250");
+      assert.equal((await fiscal(1)).saldo, movimento.rows[0].saldo_apos);
+      assert.equal(
+        (await fiscal(1)).saldo,
+        (Number(saldoAntes) - Number(movimento.rows[0].quantidade)).toFixed(4),
+      );
+      assert.equal(await contar("SELECT count(*)::int AS n FROM estoque_movimentos"), movimentosAntes + 1);
+      assert.equal(
+        await contar("SELECT count(*)::int AS n FROM estoque_gerencial_movimentos"),
+        movimentosGerenciaisAntes,
+      );
+      assert.equal(await contar("SELECT count(*)::int AS n FROM compras"), comprasAntes);
+      assert.equal(await contar("SELECT count(*)::int AS n FROM contas_pagar"), contasPagarAntes);
     });
 
     t.diagnostic(resultados.join(" | "));

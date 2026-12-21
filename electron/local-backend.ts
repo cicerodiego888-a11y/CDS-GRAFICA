@@ -21,8 +21,19 @@ export type LocalBackendProbe = {
     | "MIGRATIONS_PENDENTES"
     | "CHECKSUM_DIVERGENTE"
     | "ESTRUTURA_INCOMPATIVEL"
-    | "CHECK_FALHOU";
+    | "CHECK_FALHOU"
+    | "NODE_RUNTIME_INVALIDO"
+    | "NODE_RUNTIME_AUSENTE";
   message: string;
+  diagnostics?: {
+    validatorRuntime: "node" | "unavailable";
+    validatorRuntimeSource: "CDS_NODE_BINARY" | "npm_node_execpath" | "NODE_EXE" | "PATH" | "none";
+    validatorNodeVersion: string | null;
+    validatorExitCode: number | null;
+    validatorSignal: NodeJS.Signals | null;
+    validatorErrorCode: string | null;
+    validatorTimedOut: boolean;
+  };
 };
 
 const DESKTOP_PID_NAME = "cds-grafica-desktop-next.pid";
@@ -121,6 +132,85 @@ export function reclaimDesktopOrphanPid(root: string, env: NodeJS.ProcessEnv = p
   }
 }
 
+type ValidatorNodeSource = "CDS_NODE_BINARY" | "npm_node_execpath" | "NODE_EXE" | "PATH";
+
+type ValidatorNodeResolution =
+  | { ok: true; executable: string; version: string; source: ValidatorNodeSource }
+  | { ok: false; code: "NODE_RUNTIME_INVALIDO" | "NODE_RUNTIME_AUSENTE"; source: ValidatorNodeSource | "none" };
+
+function nodeRuntimeVersion(executable: string): string | null {
+  if (!/^(node|node\.exe)$/i.test(path.basename(executable))) return null;
+  if (
+    process.versions.electron
+    && path.resolve(executable).toLowerCase() === path.resolve(process.execPath).toLowerCase()
+  ) {
+    return null;
+  }
+  if ((path.isAbsolute(executable) || executable.includes(path.sep)) && !existsSync(executable)) {
+    return null;
+  }
+
+  const childEnv = { ...process.env };
+  delete childEnv.ELECTRON_RUN_AS_NODE;
+  const check = spawnSync(
+    executable,
+    ["-p", "JSON.stringify({node:process.versions.node,electron:process.versions.electron||null})"],
+    {
+      encoding: "utf8",
+      timeout: 5_000,
+      windowsHide: true,
+      env: childEnv,
+    },
+  );
+  if (check.error || check.status !== 0) return null;
+
+  try {
+    const result = JSON.parse((check.stdout || "").trim()) as {
+      node?: unknown;
+      electron?: unknown;
+    };
+    if (
+      typeof result.node === "string"
+      && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(result.node)
+      && result.electron === null
+    ) {
+      return result.node;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function resolveValidatorNodeRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): ValidatorNodeResolution {
+  const configured = env.CDS_NODE_BINARY?.trim();
+  if (configured) {
+    const version = nodeRuntimeVersion(configured);
+    return version
+      ? { ok: true, executable: configured, version, source: "CDS_NODE_BINARY" }
+      : { ok: false, code: "NODE_RUNTIME_INVALIDO", source: "CDS_NODE_BINARY" };
+  }
+
+  const candidates: Array<[string | undefined, Exclude<ValidatorNodeSource, "CDS_NODE_BINARY" | "PATH">]> = [
+    [env.npm_node_execpath, "npm_node_execpath"],
+    [env.NODE_EXE, "NODE_EXE"],
+  ];
+  for (const [candidate, source] of candidates) {
+    const executable = candidate?.trim();
+    if (!executable) continue;
+    const version = nodeRuntimeVersion(executable);
+    if (version) return { ok: true, executable, version, source };
+  }
+
+  const executable = process.platform === "win32" ? "node.exe" : "node";
+  const version = nodeRuntimeVersion(executable);
+  return version
+    ? { ok: true, executable, version, source: "PATH" }
+    : { ok: false, code: "NODE_RUNTIME_AUSENTE", source: "none" };
+}
+
 export async function probeLocalPostgres(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -164,8 +254,28 @@ export async function probeLocalPostgres(
     };
   }
 
+  const runtime = resolveValidatorNodeRuntime({ ...process.env, ...env });
+  if (!runtime.ok) {
+    return {
+      ok: false,
+      code: runtime.code,
+      message: runtime.code === "NODE_RUNTIME_INVALIDO"
+        ? "CDS_NODE_BINARY não aponta para um executável Node.js válido."
+        : "Nenhum executável Node.js válido está disponível para executar o validador.",
+      diagnostics: {
+        validatorRuntime: "unavailable",
+        validatorRuntimeSource: runtime.source,
+        validatorNodeVersion: null,
+        validatorExitCode: null,
+        validatorSignal: null,
+        validatorErrorCode: runtime.code,
+        validatorTimedOut: false,
+      },
+    };
+  }
+
   const check = spawnSync(
-    process.execPath,
+    runtime.executable,
     [validator, "--env-file", envPath, "--runtime-dir", runtimeDir],
     {
       cwd: root,
@@ -184,17 +294,51 @@ export async function probeLocalPostgres(
           ok: false,
           code: "READY_AUSENTE",
           message: "Banco ainda não marcado como pronto (install-ready.json ausente no runtime isolado).",
+          diagnostics: {
+            validatorRuntime: "node",
+            validatorRuntimeSource: runtime.source,
+            validatorNodeVersion: runtime.version,
+            validatorExitCode: check.status,
+            validatorSignal: check.signal,
+            validatorErrorCode: null,
+            validatorTimedOut: false,
+          },
         };
       }
-      return parsed;
+      return {
+        ...parsed,
+        diagnostics: {
+          validatorRuntime: "node",
+          validatorRuntimeSource: runtime.source,
+          validatorNodeVersion: runtime.version,
+          validatorExitCode: check.status,
+          validatorSignal: check.signal,
+          validatorErrorCode: null,
+          validatorTimedOut: false,
+        },
+      };
     }
   } catch {
     /* cai no bloqueio abaixo */
   }
+  const rawErrorCode =
+    check.error && "code" in check.error ? check.error.code : null;
   return {
     ok: false,
     code: "CHECK_FALHOU",
     message: "Validação do banco no start falhou. A inicialização foi bloqueada.",
+    diagnostics: {
+      validatorRuntime: "node",
+      validatorRuntimeSource: runtime.source,
+      validatorNodeVersion: runtime.version,
+      validatorExitCode: check.status,
+      validatorSignal: check.signal,
+      validatorErrorCode:
+        typeof rawErrorCode === "string" && /^[A-Z0-9_-]{1,64}$/i.test(rawErrorCode)
+          ? rawErrorCode
+          : null,
+      validatorTimedOut: rawErrorCode === "ETIMEDOUT",
+    },
   };
 }
 

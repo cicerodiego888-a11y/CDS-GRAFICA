@@ -2,6 +2,13 @@ import type { itens } from "@/db/schema";
 
 export type DadosItemCatalogo = Omit<typeof itens.$inferInsert, "id" | "empresaId" | "criadoEm">;
 
+export function lerFiscalParaPdv(valor: unknown): boolean | null {
+  if (valor === true || valor === "true") return true;
+  if (valor === false || valor === "false") return false;
+  if (valor == null || valor === "") return null;
+  throw new Error("Tratamento fiscal no PDV inválido.");
+}
+
 export interface RepositorioItemCatalogo {
   codigoEmUso(empresaId: number, codigo: string, excetoId?: number): Promise<boolean>;
   codigoBarrasEmUso(empresaId: number, codigoBarras: string, excetoId?: number): Promise<boolean>;

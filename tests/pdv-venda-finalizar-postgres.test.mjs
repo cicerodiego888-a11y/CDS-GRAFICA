@@ -163,6 +163,7 @@ async function seed(client) {
       (1, 'OFF-1', NULL, 'Inativo', true, 'produto', 'un', 1.00, false, true, 10),
       (1, 'NV-1', NULL, 'Nao vendavel', true, 'produto', 'un', 1.00, true, false, 10)
   `);
+  await client.query("UPDATE itens SET fiscal_para_pdv = false");
   await client.query(`
     INSERT INTO materiais (empresa_id, codigo, nome, unidade, saldo, ativo)
     VALUES (1, 'INS-1', 'Papel sulfite', 'fl', 50, true)
@@ -171,6 +172,7 @@ async function seed(client) {
     INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
     VALUES (1, 'T1', 'Terminal 1', true), (1, 'T2', 'Terminal 2', false)
   `);
+  await client.query("UPDATE pdv_terminais SET f12_ativo = false");
   await client.query(`
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
     VALUES (1, 1, 1, 'aberta', 0)

@@ -39,9 +39,10 @@ const MENSAGENS: Record<string, string> = {
   CLIENTE_AUSENTE: "Não há consumidor padrão cadastrado e nenhum cliente foi informado.",
   TERMINAL_AUSENTE: "Terminal não encontrado. Selecione o terminal novamente.",
   CAIXA_AUSENTE: "Sessão de caixa não encontrada. Atualize a situação do caixa.",
-  F12_MOTOR_FISCAL_PENDENTE:
-    "F12 fiscal está ligado. A venda fiscal ainda não pode ser finalizada nesta versão.",
   F12_MODO_DESCONHECIDO: "Modo F12 indisponível. A venda não pode ser finalizada.",
+  F12_NAO_CONFIGURADO: "Configure o F12 deste terminal antes de finalizar a venda.",
+  TRATAMENTO_FISCAL_NAO_CONFIGURADO:
+    "Há item sem classificação fiscal ou gerencial. Configure o cadastro antes de finalizar a venda.",
   PAGAMENTOS_DIVERGENTES: "A soma dos pagamentos não fecha com o total calculado pelo servidor.",
 };
 

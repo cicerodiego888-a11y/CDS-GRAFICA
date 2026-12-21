@@ -143,6 +143,8 @@ export type NfceVendaSnapshotErrorCode =
   | "ORIGEM_INVALIDA"
   | "VENDA_NAO_CONFIRMADA"
   | "SERVICO_GRAFICO"
+  | "TRATAMENTO_FISCAL_NAO_CONFIGURADO"
+  | "ITEM_NAO_FISCAL_NO_CONJUNTO_FISCAL"
   | "VENDA_NAO_ELEGIVEL";
 
 export class NfceVendaSnapshotError extends Error {
@@ -444,6 +446,7 @@ export type NfcePdvSnapshotItemLinha = {
   cfopSnapshot: string | null;
   codigoServicoSnapshot: string | null;
   naturezaFiscalSnapshot: string;
+  fiscalParaPdvSnapshot: boolean | null;
   cstSnapshot?: string | null;
   csosnSnapshot?: string | null;
   origemMercadoriaSnapshot?: string | null;
@@ -506,6 +509,7 @@ export type NfcePdvSnapshotItem = Readonly<{
   cfop: string;
   codigoServico: string | null;
   naturezaFiscal: "mercadoria";
+  fiscalParaPdvSnapshot: true;
   cst: string | null;
   csosn: string | null;
   origemMercadoria: string | null;
@@ -622,6 +626,11 @@ export function montarSnapshotFiscalVendaPdv(
 
   for (const item of leitura.itens) {
     const origemHistorica = origemCatalogoHistorica(item.detalheCalculoSnapshot);
+    if (item.fiscalParaPdvSnapshot == null) {
+      pendencias.push(`item ${item.id}: tratamento fiscal no PDV não configurado no snapshot`);
+      continue;
+    }
+    if (!item.fiscalParaPdvSnapshot) continue;
     if (origemHistorica === "servico_grafico" || item.naturezaFiscalSnapshot === "servico") {
       pendencias.push(`item ${item.id}: serviço gráfico não é elegível para NFC-e`);
       continue;
@@ -656,6 +665,7 @@ export function montarSnapshotFiscalVendaPdv(
       cfop: campoFiscalHistorico(item.cfopSnapshot, `fiscal.itens[${item.id}].cfop`),
       codigoServico: item.codigoServicoSnapshot,
       naturezaFiscal: "mercadoria" as const,
+      fiscalParaPdvSnapshot: true as const,
       cst: textoHistoricoOpcional(item.cstSnapshot),
       csosn: textoHistoricoOpcional(item.csosnSnapshot),
       origemMercadoria: textoHistoricoOpcional(item.origemMercadoriaSnapshot),
@@ -670,10 +680,13 @@ export function montarSnapshotFiscalVendaPdv(
 
   if (pendencias.length > 0) {
     const vendaMista = itens.length > 0;
+    const soTratamento = pendencias.every((texto) => texto.includes("tratamento fiscal no PDV"));
     const soServico = !vendaMista && pendencias.every((texto) => texto.includes("serviço gráfico"));
     const soNatureza = !vendaMista && pendencias.every((texto) => texto.includes("não é mercadoria"));
     const soFiscal = !vendaMista && pendencias.every((texto) => texto.includes("ausente"));
-    const codigo = soServico
+    const codigo = soTratamento
+      ? "TRATAMENTO_FISCAL_NAO_CONFIGURADO"
+      : soServico
       ? "SERVICO_GRAFICO"
       : soNatureza
         ? "ITEM_NAO_MERCADORIA"
@@ -683,6 +696,13 @@ export function montarSnapshotFiscalVendaPdv(
     throw new NfceVendaSnapshotError(
       codigo,
       `Preparação fiscal recusada integralmente. Pendências: ${pendencias.join("; ")}.`,
+    );
+  }
+
+  if (itens.length === 0) {
+    throw new NfceVendaSnapshotError(
+      "SEM_ITENS",
+      "A venda não possui itens classificados para composição fiscal.",
     );
   }
 

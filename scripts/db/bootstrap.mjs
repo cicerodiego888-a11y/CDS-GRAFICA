@@ -7,6 +7,7 @@ import pg from "pg";
 import {
   executarBackupPreMigration,
   registrarEventoBackup,
+  validarBackupPreMigrationExistente,
 } from "./backup-pre-migration.mjs";
 
 const { Pool } = pg;
@@ -114,6 +115,23 @@ const requiredColumns = [
   col("0024_pagamento_recebido_troco_ordem.sql", "pagamentos_recebimentos", "valor_recebido", "numeric", true, null, 14, 2),
   col("0024_pagamento_recebido_troco_ordem.sql", "pagamentos_recebimentos", "troco", "numeric", true, null, 14, 2),
   col("0024_pagamento_recebido_troco_ordem.sql", "pagamentos_recebimentos", "ordem", "integer", true, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "id", "integer", false, "nextval"),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "empresa_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "venda_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "produto_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "movimento_estoque_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "quantidade_fiscal", "numeric", false, null, 14, 4),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "terminal_id", "integer", true, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "status", "text", false, "pendente_aprovacao"),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao", "criado_em", "timestamp", false, "now()"),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "id", "integer", false, "nextval"),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "empresa_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "requisicao_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "tipo", "text", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "status_anterior", "text", true, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "status_novo", "text", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "usuario_id", "integer", false, null),
+  col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "criado_em", "timestamp", false, "now()"),
 ];
 
 const requiredConstraints = [
@@ -141,12 +159,27 @@ const requiredConstraints = [
   constraint("0021_parametros_tributarios_rtc.sql", "parametros_tributarios_rtc_aliquota_cbs_ck"),
   constraint("0021_parametros_tributarios_rtc.sql", "parametros_tributarios_rtc_reducao_ck"),
   constraint("0021_parametros_tributarios_rtc.sql", "parametros_tributarios_rtc_estado_ck"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_empresa_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_venda_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_produto_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_movimento_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_terminal_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_quantidade_ck"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_status_ck"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_empresa_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_requisicao_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_usuario_fk"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_tipo_ck"),
+  constraint("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_estado_ck"),
 ];
 
 const requiredIndexes = [
   index("0021_parametros_tributarios_rtc.sql", "usuarios_id_empresa_uidx"),
   index("0021_parametros_tributarios_rtc.sql", "parametros_tributarios_rtc_empresa_codigo_uidx"),
   index("0021_parametros_tributarios_rtc.sql", "parametros_tributarios_rtc_empresa_idx"),
+  index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_empresa_venda_movimento_uidx"),
+  index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_empresa_status_criado_idx"),
+  index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_requisicao_idx"),
 ];
 
 const requiredFunctions = [
@@ -182,6 +215,11 @@ function parseArguments(args) {
   let schema = "public";
   let confirmDatabase = null;
   let confirmPresent = false;
+  let reuseBackupPath = null;
+  let reuseBackupSha256 = null;
+  let confirmReuseBackup = false;
+  let authorizedMigration = null;
+  let authorizedMigrationSha256 = null;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--apply" || args[index] === "--check") {
       const selectedMode = args[index] === "--apply" ? "apply" : "check";
@@ -201,6 +239,39 @@ function parseArguments(args) {
         confirmDatabase = value;
         index += 1;
       }
+    } else if ([
+      "--reuse-backup",
+      "--reuse-backup-sha256",
+      "--authorized-migration",
+      "--authorized-migration-sha256",
+    ].includes(args[index])) {
+      const option = args[index];
+      const value = args[index + 1];
+      if (value == null || value.trim() === "" || value.startsWith("--")) {
+        throw new Error(`Valor obrigatorio ausente para ${option}.`);
+      }
+      if (option === "--reuse-backup") {
+        if (reuseBackupPath !== null) throw new Error(`Opcao ${option} repetida.`);
+        reuseBackupPath = value;
+      }
+      if (option === "--reuse-backup-sha256") {
+        if (reuseBackupSha256 !== null) throw new Error(`Opcao ${option} repetida.`);
+        reuseBackupSha256 = value;
+      }
+      if (option === "--authorized-migration") {
+        if (authorizedMigration !== null) throw new Error(`Opcao ${option} repetida.`);
+        authorizedMigration = value;
+      }
+      if (option === "--authorized-migration-sha256") {
+        if (authorizedMigrationSha256 !== null) throw new Error(`Opcao ${option} repetida.`);
+        authorizedMigrationSha256 = value;
+      }
+      index += 1;
+    } else if (args[index] === "--confirm-reuse-backup") {
+      if (confirmReuseBackup) {
+        throw new Error("Opcao --confirm-reuse-backup repetida.");
+      }
+      confirmReuseBackup = true;
     } else {
       throw new Error(`Opcao desconhecida: ${args[index]}`);
     }
@@ -208,7 +279,46 @@ function parseArguments(args) {
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
     throw new Error("O schema deve ser um identificador PostgreSQL minusculo valido.");
   }
-  return { mode, schema, confirmDatabase, confirmPresent };
+  const reuseRequested = Boolean(
+    reuseBackupPath ||
+    reuseBackupSha256 ||
+    confirmReuseBackup ||
+    authorizedMigration ||
+    authorizedMigrationSha256,
+  );
+  if (reuseRequested) {
+    if (mode !== "apply") {
+      throw new Error("Reutilizacao de backup preexistente so e permitida com --apply.");
+    }
+    if (!reuseBackupPath || !reuseBackupSha256 || !confirmReuseBackup) {
+      throw new Error(
+        "Reutilizacao exige --reuse-backup, --reuse-backup-sha256 e --confirm-reuse-backup.",
+      );
+    }
+    if (!authorizedMigration || !authorizedMigrationSha256) {
+      throw new Error(
+        "Reutilizacao exige --authorized-migration e --authorized-migration-sha256.",
+      );
+    }
+    if (!/^[a-f0-9]{64}$/i.test(reuseBackupSha256)) {
+      throw new Error("SHA-256 esperado do backup preexistente invalido.");
+    }
+    if (!/^[a-f0-9]{64}$/i.test(authorizedMigrationSha256)) {
+      throw new Error("SHA-256 da migration autorizada invalido.");
+    }
+    if (!/^\d{4}_[a-z0-9_]+\.sql$/.test(authorizedMigration)) {
+      throw new Error("Nome da migration autorizada invalido.");
+    }
+  }
+  const reutilizacao = reuseRequested
+    ? {
+        arquivo: reuseBackupPath,
+        sha256: reuseBackupSha256,
+        migration: authorizedMigration,
+        migrationSha256: authorizedMigrationSha256,
+      }
+    : null;
+  return { mode, schema, confirmDatabase, confirmPresent, reutilizacao };
 }
 
 function quoteIdentifier(identifier) {
@@ -509,6 +619,23 @@ function exigirBackupSeAlteracaoEstrutural(inspecao, backupValidado) {
   }
 }
 
+function exigirMigrationAutorizada(inspecao, reutilizacao) {
+  if (inspecao.kind !== "pending" || inspecao.pending.length !== 1) {
+    throw new Error(
+      "Reutilizacao exige exatamente uma migration pendente no journal; aplicacao recusada.",
+    );
+  }
+  const [migration] = inspecao.pending;
+  if (
+    migration.name !== reutilizacao.migration ||
+    migration.checksum.toLowerCase() !== reutilizacao.migrationSha256.toLowerCase()
+  ) {
+    throw new Error(
+      "Migration pendente ou checksum diverge da autorizacao explicita; aplicacao recusada.",
+    );
+  }
+}
+
 function validateJournal(entries, migrations) {
   const byName = new Map(migrations.map((migration) => [migration.name, migration]));
   const recorded = new Set();
@@ -532,7 +659,13 @@ async function run() {
     throw new Error("DATABASE_URL deve apontar para PostgreSQL.");
   }
 
-  const { mode, schema, confirmDatabase, confirmPresent } = parseArguments(process.argv.slice(2));
+  const {
+    mode,
+    schema,
+    confirmDatabase,
+    confirmPresent,
+    reutilizacao,
+  } = parseArguments(process.argv.slice(2));
   const migrations = await loadMigrations();
   const expectedTables = expectedTablesFor(migrations, null);
   if (expectedTables.length === 0) throw new Error("A migration-base nao contem tabelas.");
@@ -567,19 +700,42 @@ async function run() {
           `Schema ${schema} contem objetos sem journal e a estrutura fisica nao comprova a instalacao completa (${inspecaoPrevia.issues.join("; ")}); bootstrap recusado. Intervencao manual necessaria.`,
         );
       }
+      if (reutilizacao) exigirMigrationAutorizada(inspecaoPrevia, reutilizacao);
       if (inspecaoPrevia.kind === "pending" || inspecaoPrevia.kind === "legacy_complete") {
-        await executarBackupPreMigration({
-          identidade,
-          confirmDatabase,
-          parsedUrl,
-          serverVersionNum: identidade.version_num,
-        });
+        if (reutilizacao) {
+          const validacao = await validarBackupPreMigrationExistente({
+            arquivo: reutilizacao.arquivo,
+            sha256Esperado: reutilizacao.sha256,
+            bancoDestino: identidade.database,
+            serverVersionNum: identidade.version_num,
+          });
+          registrarEventoBackup("BACKUP_REUSED", {
+            database: identidade.database,
+            arquivo: validacao.arquivo,
+            sha256: validacao.sha256,
+            tamanho: validacao.tamanho,
+            bancoOrigem: validacao.bancoOrigem,
+            pgRestoreList: validacao.listagem,
+          });
+          console.log(
+            `Backup preexistente validado e reutilizado: arquivo=${validacao.arquivo}; sha256=${validacao.sha256}; origem=${validacao.bancoOrigem}; pg_restore_list=ok.`,
+          );
+        } else {
+          await executarBackupPreMigration({
+            identidade,
+            confirmDatabase,
+            parsedUrl,
+            serverVersionNum: identidade.version_num,
+          });
+        }
         backupValidado = true;
       } else if (inspecaoPrevia.kind === "empty") {
+        if (reutilizacao) exigirMigrationAutorizada(inspecaoPrevia, reutilizacao);
         console.log(
           `Banco vazio comprovado: schema=${schema}; tabelas=0; journal=ausente. Backup nao exigido.`,
         );
       } else if (inspecaoPrevia.kind === "up_to_date") {
+        if (reutilizacao) exigirMigrationAutorizada(inspecaoPrevia, reutilizacao);
         console.log("Nenhuma migration pendente; backup pre-migration nao gerado.");
       }
       await client.query("BEGIN");
@@ -610,6 +766,7 @@ async function run() {
     const entries = await journalEntries(client, schema);
     if (mode === "apply") {
       const inspecaoAtual = await inspecionarEstadoApply(client, schema, migrations);
+      if (reutilizacao) exigirMigrationAutorizada(inspecaoAtual, reutilizacao);
       exigirBackupSeAlteracaoEstrutural(inspecaoAtual, backupValidado);
     }
     if (entries !== null) {

@@ -1,5 +1,6 @@
 import type { ModalidadePreco } from "../db/schema.ts";
 import {
+  lerFiscalParaPdv,
   salvarItemCatalogo,
   type DadosItemCatalogo,
   type RepositorioItemCatalogo,
@@ -49,6 +50,7 @@ export type DadosGraficoEntrada = {
   cClassTrib?: unknown;
   codigoServico?: unknown;
   naturezaFiscal?: unknown;
+  fiscalParaPdv?: unknown;
   prazoPadraoDias?: unknown;
   permiteOrcamento?: unknown;
   permiteVendaDireta?: unknown;
@@ -145,6 +147,7 @@ export function montarDadosProdutoGrafico(
 
   const fiscal = montarClassificacaoFiscal(entrada);
   const rtc = montarClassificacaoRtcCadastro(entrada);
+  const fiscalParaPdv = lerFiscalParaPdv(entrada.fiscalParaPdv);
   return {
     codigo,
     codigoBarras: null,
@@ -174,6 +177,7 @@ export function montarDadosProdutoGrafico(
       ? textoOpcional(entrada.codigoServico, 20)
       : null,
     naturezaFiscal,
+    fiscalParaPdv,
     permiteOrcamento: entrada.permiteOrcamento === false || entrada.permiteOrcamento === "off" || entrada.permiteOrcamento === "false"
       ? false
       : true,

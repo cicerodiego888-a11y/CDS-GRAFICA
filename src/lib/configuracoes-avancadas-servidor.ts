@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { empresas, usuarios } from "@/db/schema";
@@ -23,11 +23,9 @@ import {
   type DadosEmpresa,
   type DecisaoAcessoAvancado,
 } from "@/lib/implantacao-empresa";
+import { quantidadeEmpresas } from "@/lib/quantidade-empresas";
 
-export async function quantidadeEmpresas() {
-  const [{ c }] = await db.select({ c: count() }).from(empresas);
-  return Number(c);
-}
+export { quantidadeEmpresas };
 
 export async function carregarAcessoAvancado(): Promise<{
   decisao: DecisaoAcessoAvancado;

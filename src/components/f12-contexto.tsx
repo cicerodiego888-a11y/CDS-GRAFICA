@@ -2,34 +2,24 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { montarContextoVisual, type ContextoOperacional } from "@/lib/contexto-f12";
-import { estadoF12Confirmado, type EstadoF12Ui } from "@/lib/pdv-f12-ui";
+import { deveExecutarAtalhoF12 } from "@/lib/pdv-f12-ui";
 
-type SessaoF12Resumo = {
-  caixaSessaoId: number;
-  terminalId: number;
-  terminalCodigo: string;
-  terminalNome: string;
-  f12Ativo: boolean;
-  modo: "fiscal" | "gerencial";
-  abertoEm: string;
-};
-
-type DisponibilidadeF12 = "sem_caixa" | "carregando" | "ok" | "indisponivel";
+type EstadoF12Erp = { configurado: boolean; ativo: boolean | null };
+type DisponibilidadeF12 = "carregando" | "ok" | "erro";
 
 type EstadoF12 = {
-  f12Ativo: boolean;
-  modoConfirmado: boolean;
+  f12Ativo: boolean | null;
+  configurado: boolean;
   disponibilidade: DisponibilidadeF12;
+  erro: string;
+  aviso: string;
+  salvando: boolean;
   podeAlterar: boolean;
-  sessoes: SessaoF12Resumo[];
-  sessaoSelecionadaId: number | null;
-  selecionarSessao: (id: number | null) => void;
+  definir: (ativo: boolean) => void;
   alternar: () => void;
   contextos: ContextoOperacional[];
-  empresaId: number;
   empresaNome: string;
-  unidade: string;
-  caixa: string;
+  recarregar: () => void;
 };
 
 const ContextoF12 = createContext<EstadoF12 | null>(null);
@@ -38,12 +28,24 @@ async function lerJson(resposta: Response) {
   return (await resposta.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
-async function notificarEstacao(caixaSessaoId: number) {
-  if (typeof window === "undefined") return;
+function lerEstadoF12Erp(valor: unknown): EstadoF12Erp | null {
+  if (!valor || typeof valor !== "object") return null;
+  const estado = valor as Record<string, unknown>;
+  if (estado.configurado === false && estado.f12ErpAtivo === null) {
+    return { configurado: false, ativo: null };
+  }
+  if (estado.configurado === true && typeof estado.f12ErpAtivo === "boolean") {
+    return { configurado: true, ativo: estado.f12ErpAtivo };
+  }
+  return null;
+}
+
+async function notificarOutrasJanelas(): Promise<boolean> {
+  if (typeof window === "undefined" || !window.cdsDesktop?.notificarF12Alterado) return true;
   try {
-    await window.cdsDesktop?.notificarF12Alterado?.(caixaSessaoId);
+    return (await window.cdsDesktop.notificarF12Alterado()).ok;
   } catch {
-    /* IPC é opcional; a consulta oficial permanece no backend. */
+    return false;
   }
 }
 
@@ -51,207 +53,152 @@ export function F12Provider({
   children,
   empresaId,
   empresaNome,
-  unidade,
-  caixa,
-  inicialF12Ativo,
+  podeConsultarF12,
   podeAlterarF12 = false,
 }: {
   children?: ReactNode;
   empresaId: number;
   empresaNome: string;
-  unidade: string;
-  caixa: string;
-  /** Apenas semente visual para testes SSR. A produção consulta o backend. */
-  inicialF12Ativo?: boolean;
+  podeConsultarF12: boolean;
   podeAlterarF12?: boolean;
 }) {
-  const sementeTeste = inicialF12Ativo === true || inicialF12Ativo === false;
-  const [sessoes, setSessoes] = useState<SessaoF12Resumo[]>([]);
-  const [sessaoSelecionadaId, setSessaoSelecionadaId] = useState<number | null>(null);
-  const [estadoOficial, setEstadoOficial] = useState<EstadoF12Ui | null>(null);
-  const [disponibilidade, setDisponibilidade] = useState<DisponibilidadeF12>(
-    sementeTeste ? "ok" : "sem_caixa",
-  );
-  const [f12Semente] = useState(sementeTeste ? inicialF12Ativo === true : false);
+  const [estado, setEstado] = useState<EstadoF12Erp | null>(null);
+  const [disponibilidade, setDisponibilidade] = useState<DisponibilidadeF12>("carregando");
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [salvando, setSalvando] = useState(false);
 
-  const carregarSessoes = useCallback(async () => {
-    if (sementeTeste) return;
-    try {
-      const resposta = await fetch("/api/pdv/f12/sessoes", { cache: "no-store" });
-      const corpo = await lerJson(resposta);
-      if (!resposta.ok || !Array.isArray(corpo.sessoes)) {
-        setSessoes([]);
-        setEstadoOficial(null);
-        setDisponibilidade("indisponivel");
-        return;
-      }
-      const lista = corpo.sessoes as SessaoF12Resumo[];
-      setSessoes(lista);
-      setSessaoSelecionadaId((atual) => {
-        if (atual && lista.some((s) => s.caixaSessaoId === atual)) return atual;
-        if (lista.length === 1) return lista[0].caixaSessaoId;
-        return null;
-      });
-      if (lista.length === 0) {
-        setEstadoOficial(null);
-        setDisponibilidade("sem_caixa");
-      }
-    } catch {
-      setSessoes([]);
-      setEstadoOficial(null);
-      setDisponibilidade("indisponivel");
-    }
-  }, [sementeTeste]);
-
-  const consultarEstado = useCallback(async (caixaSessaoId: number, silencioso = false) => {
-    if (sementeTeste) return;
-    if (!silencioso) setDisponibilidade("carregando");
-    try {
-      const resposta = await fetch(`/api/pdv/f12/estado?caixaSessaoId=${caixaSessaoId}`, { cache: "no-store" });
-      const corpo = await lerJson(resposta);
-      if (!resposta.ok || !estadoF12Confirmado(corpo)) {
-        setEstadoOficial(null);
-        setDisponibilidade("indisponivel");
-        return;
-      }
-      setEstadoOficial(corpo);
-      setDisponibilidade("ok");
-      setSessoes((atual) =>
-        atual.map((s) =>
-          s.caixaSessaoId === corpo.caixaSessaoId
-            ? { ...s, f12Ativo: corpo.f12Ativo, modo: corpo.modo }
-            : s,
-        ),
-      );
-    } catch {
-      setEstadoOficial(null);
-      setDisponibilidade("indisponivel");
-    }
-  }, [sementeTeste]);
-
-  useEffect(() => {
-    void carregarSessoes();
-  }, [carregarSessoes]);
-
-  useEffect(() => {
-    if (sementeTeste) return;
-    if (sessaoSelecionadaId == null) {
-      setEstadoOficial(null);
-      setDisponibilidade((atual) => (atual === "indisponivel" ? atual : "sem_caixa"));
+  const recarregar = useCallback(async (silencioso = false) => {
+    if (!podeConsultarF12) {
+      setEstado(null);
+      setDisponibilidade("erro");
+      setErro("Sem permissão para consultar a configuração F12 do ERP.");
       return;
     }
-    setEstadoOficial(null);
-    void consultarEstado(sessaoSelecionadaId);
-  }, [sessaoSelecionadaId, consultarEstado, sementeTeste]);
+    if (!silencioso) setDisponibilidade("carregando");
+    setErro("");
+    try {
+      const resposta = await fetch("/api/erp/f12/estado", { cache: "no-store" });
+      const corpo = await lerJson(resposta);
+      const confirmado = lerEstadoF12Erp(corpo);
+      if (!resposta.ok || !confirmado) {
+        setEstado(null);
+        setDisponibilidade("erro");
+        setErro(String(corpo.erro ?? "Não foi possível consultar a configuração F12 do ERP."));
+        return;
+      }
+      setEstado(confirmado);
+      setDisponibilidade("ok");
+    } catch {
+      setEstado(null);
+      setDisponibilidade("erro");
+      setErro("Falha de comunicação ao consultar a configuração F12 do ERP.");
+    }
+  }, [podeConsultarF12]);
 
   useEffect(() => {
-    if (sementeTeste) return;
-    const recarregar = () => {
-      void carregarSessoes();
-      if (sessaoSelecionadaId != null) void consultarEstado(sessaoSelecionadaId, true);
+    const timer = window.setTimeout(() => void recarregar(), 0);
+    return () => window.clearTimeout(timer);
+  }, [recarregar]);
+
+  useEffect(() => {
+    const recarregarAoRetomar = () => {
+      if (document.visibilityState === "visible") void recarregar(true);
     };
-    const timer = window.setInterval(recarregar, 4000);
-    window.addEventListener("focus", recarregar);
-    document.addEventListener("visibilitychange", recarregar);
-    const offIpc = window.cdsDesktop?.onF12Alterado?.(() => recarregar());
+    const timer = window.setInterval(recarregarAoRetomar, 5000);
+    window.addEventListener("focus", recarregarAoRetomar);
+    document.addEventListener("visibilitychange", recarregarAoRetomar);
+    const offIpc = window.cdsDesktop?.onF12Alterado?.(recarregarAoRetomar);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", recarregar);
-      document.removeEventListener("visibilitychange", recarregar);
+      window.removeEventListener("focus", recarregarAoRetomar);
+      document.removeEventListener("visibilitychange", recarregarAoRetomar);
       offIpc?.();
     };
-  }, [carregarSessoes, consultarEstado, sessaoSelecionadaId, sementeTeste]);
+  }, [recarregar]);
 
-  const modoConfirmado = sementeTeste || (disponibilidade === "ok" && estadoF12Confirmado(estadoOficial));
-  const f12Ativo = sementeTeste ? f12Semente : modoConfirmado ? estadoOficial!.f12Ativo === true : false;
+  const definir = useCallback(async (ativo: boolean) => {
+    if (!podeAlterarF12 || disponibilidade !== "ok" || salvando) return;
+    setSalvando(true);
+    setErro("");
+    setAviso("");
+    try {
+      const resposta = await fetch("/api/erp/f12/estado", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ativo }),
+      });
+      const corpo = await lerJson(resposta);
+      const confirmado = lerEstadoF12Erp(corpo);
+      if (!resposta.ok || !confirmado?.configurado || confirmado.ativo !== ativo) {
+        setErro(String(corpo.erro ?? "Não foi possível salvar a configuração F12 do ERP."));
+        return;
+      }
+      setEstado(confirmado);
+      setDisponibilidade("ok");
+      if (!(await notificarOutrasJanelas())) {
+        setAviso("Configuração salva; outra janela pode levar alguns segundos para atualizar.");
+      }
+    } catch {
+      setErro("Falha de comunicação ao salvar a configuração F12 do ERP.");
+    } finally {
+      setSalvando(false);
+    }
+  }, [podeAlterarF12, disponibilidade, salvando]);
 
   const alternar = useCallback(() => {
-    if (sementeTeste) return;
-    if (!podeAlterarF12 || sessaoSelecionadaId == null || !modoConfirmado || !estadoOficial) return;
-    const proximo = !estadoOficial.f12Ativo;
-    void (async () => {
-      try {
-        const resposta = await fetch("/api/pdv/f12/estado", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ caixaSessaoId: sessaoSelecionadaId, ativo: proximo }),
-        });
-        const corpo = await lerJson(resposta);
-        if (!resposta.ok || !estadoF12Confirmado(corpo)) {
-          setEstadoOficial(null);
-          setDisponibilidade("indisponivel");
-          return;
-        }
-        setEstadoOficial(corpo);
-        setDisponibilidade("ok");
-        await notificarEstacao(corpo.caixaSessaoId);
-        void carregarSessoes();
-      } catch {
-        setEstadoOficial(null);
-        setDisponibilidade("indisponivel");
-      }
-    })();
-  }, [
-    sementeTeste,
-    podeAlterarF12,
-    sessaoSelecionadaId,
-    modoConfirmado,
-    estadoOficial,
-    carregarSessoes,
-  ]);
+    if (estado?.configurado && estado.ativo !== null) void definir(!estado.ativo);
+  }, [estado, definir]);
 
   useEffect(() => {
+    const podeAlternar = podeAlterarF12
+      && disponibilidade === "ok"
+      && !salvando
+      && estado?.configurado === true
+      && estado.ativo !== null;
     const aoPressionar = (evento: KeyboardEvent) => {
-      if (evento.key !== "F12") return;
+      if (!deveExecutarAtalhoF12(evento, podeAlternar)) return;
       evento.preventDefault();
       alternar();
     };
     window.addEventListener("keydown", aoPressionar);
     return () => window.removeEventListener("keydown", aoPressionar);
-  }, [alternar]);
+  }, [alternar, podeAlterarF12, disponibilidade, salvando, estado]);
 
-  const sessaoAtual = sessoes.find((s) => s.caixaSessaoId === sessaoSelecionadaId) ?? null;
-  const caixaRotulo = sementeTeste
-    ? caixa
-    : sessaoAtual
-      ? `${sessaoAtual.terminalCodigo} · sessão #${sessaoAtual.caixaSessaoId}`
-      : "Não identificado";
+  const f12Ativo = disponibilidade === "ok" && estado?.configurado ? estado.ativo : null;
 
   const contexto = useMemo(() => montarContextoVisual({
     empresaId,
-    unidade,
-    caixa: caixaRotulo,
-    f12Ativo,
-  }), [empresaId, unidade, caixaRotulo, f12Ativo]);
+    unidade: "",
+    caixa: "",
+    f12Ativo: f12Ativo === true,
+  }), [empresaId, f12Ativo]);
 
   const value = useMemo<EstadoF12>(() => ({
     f12Ativo,
-    modoConfirmado,
+    configurado: f12Ativo !== null,
     disponibilidade,
-    podeAlterar: sementeTeste ? true : podeAlterarF12 && sessaoSelecionadaId != null && modoConfirmado,
-    sessoes,
-    sessaoSelecionadaId,
-    selecionarSessao: setSessaoSelecionadaId,
+    erro,
+    aviso,
+    salvando,
+    podeAlterar: podeAlterarF12,
+    definir: (ativo) => void definir(ativo),
     alternar,
-    contextos: contexto.contextos,
-    empresaId,
+    contextos: f12Ativo === null ? [] : contexto.contextos,
     empresaNome,
-    unidade,
-    caixa: caixaRotulo,
+    recarregar: () => void recarregar(),
   }), [
     f12Ativo,
-    modoConfirmado,
     disponibilidade,
-    sementeTeste,
+    erro,
+    aviso,
+    salvando,
     podeAlterarF12,
-    sessaoSelecionadaId,
-    sessoes,
+    definir,
     alternar,
     contexto.contextos,
-    empresaId,
     empresaNome,
-    unidade,
-    caixaRotulo,
+    recarregar,
   ]);
 
   return <ContextoF12.Provider value={value}>{children}</ContextoF12.Provider>;
@@ -264,62 +211,73 @@ export function useF12Contexto() {
 }
 
 function rotuloF12(estado: EstadoF12): string {
-  if (estado.disponibilidade === "indisponivel") return "F12: indisponível";
-  if (estado.disponibilidade === "carregando") return "F12: consultando…";
-  if (estado.disponibilidade === "sem_caixa" || estado.sessaoSelecionadaId == null) {
-    return "F12: sem caixa selecionado";
-  }
-  return estado.f12Ativo ? "F12: Fiscal" : "F12: Fiscal + Gerencial";
+  if (estado.disponibilidade === "carregando") return "Carregando F12…";
+  if (estado.disponibilidade === "erro") return "Erro na configuração F12";
+  if (!estado.configurado) return "F12 não configurado";
+  return estado.f12Ativo === true ? "F12 ON" : "F12 OFF";
 }
 
 export function F12Controle() {
   const contexto = useF12Contexto();
-  const semSessao = contexto.disponibilidade === "sem_caixa" || contexto.sessaoSelecionadaId == null;
-  const podeClicar = contexto.podeAlterar && contexto.disponibilidade === "ok";
+  const ocupado = contexto.disponibilidade === "carregando" || contexto.salvando;
+  const podeClicar = contexto.podeAlterar && contexto.disponibilidade === "ok" && !ocupado;
+  const acaoPrincipal = contexto.configurado
+    ? contexto.f12Ativo === true
+      ? "Desativar F12"
+      : "Ativar F12"
+    : null;
 
   return (
-    <div className="flex items-center gap-2" aria-label="Contexto visual ativo">
-      {contexto.sessoes.length > 1 && (
-        <select
-          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700"
-          aria-label="Sessão de caixa controlada pelo F12"
-          value={contexto.sessaoSelecionadaId ?? ""}
-          onChange={(e) => contexto.selecionarSessao(e.target.value ? Number(e.target.value) : null)}
-        >
-          <option value="">Selecionar sessão…</option>
-          {contexto.sessoes.map((s) => (
-            <option key={s.caixaSessaoId} value={s.caixaSessaoId}>
-              {s.terminalCodigo} · #{s.caixaSessaoId} · {s.f12Ativo ? "Fiscal" : "Gerencial"}
-            </option>
-          ))}
-        </select>
-      )}
-      <button
-        type="button"
-        onClick={contexto.alternar}
-        disabled={!podeClicar}
-        aria-pressed={contexto.modoConfirmado ? contexto.f12Ativo : undefined}
-        title={
-          semSessao
-            ? "Selecione uma sessão de caixa para controlar o F12"
-            : !contexto.podeAlterar
-              ? "Consulta o F12 da sessão. Alteração exige caixa.abrir."
-              : "Alternar modo Fiscal/Gerencial da sessão selecionada (F12)"
-        }
-        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-70 ${
-          contexto.disponibilidade === "indisponivel"
-            ? "border-amber-300 bg-amber-50 text-amber-900"
-            : contexto.f12Ativo
-              ? "border-blue-300 bg-blue-50 text-blue-800"
-              : "border-slate-300 bg-white text-slate-700"
-        }`}
-      >
-        {rotuloF12(contexto)}
-      </button>
-      <div className="hidden text-right xl:block">
+    <div className="flex flex-wrap items-center justify-end gap-2" aria-label="Configuração F12 do ERP" aria-live="polite">
+      <div className="text-right">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{contexto.empresaNome}</p>
-        <p className="text-xs text-slate-600">{contexto.unidade} • {contexto.caixa}</p>
+        <p className={`text-xs font-semibold ${
+          contexto.disponibilidade === "erro"
+            ? "text-red-700"
+            : contexto.f12Ativo === true
+              ? "text-blue-800"
+              : contexto.configurado
+                ? "text-slate-700"
+                : "text-amber-800"
+        }`}>{rotuloF12(contexto)}</p>
       </div>
+      {contexto.disponibilidade === "erro" ? (
+        <button type="button" className="rounded-lg border px-3 py-1.5 text-xs" onClick={contexto.recarregar}>
+          Recarregar
+        </button>
+      ) : contexto.configurado ? (
+        <button
+          type="button"
+          onClick={contexto.alternar}
+          disabled={!podeClicar}
+          aria-pressed={contexto.f12Ativo === true}
+          title={contexto.podeAlterar ? `${acaoPrincipal} configuração do ERP` : "Exige permissão configuracoes.alterar"}
+          className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          {contexto.salvando ? "Salvando…" : acaoPrincipal}
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => contexto.definir(true)}
+            disabled={!podeClicar}
+            className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 disabled:opacity-50"
+          >
+            Configurar ON
+          </button>
+          <button
+            type="button"
+            onClick={() => contexto.definir(false)}
+            disabled={!podeClicar}
+            className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+          >
+            Configurar OFF
+          </button>
+        </>
+      )}
+      {contexto.erro && <p role="alert" className="w-full text-right text-xs text-red-700">{contexto.erro}</p>}
+      {contexto.aviso && <p role="status" className="w-full text-right text-xs text-amber-800">{contexto.aviso}</p>}
     </div>
   );
 }
@@ -360,7 +318,7 @@ export function F12CsvRelatorios({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {!estado.f12Ativo && (
+      {estado.f12Ativo === false && (
         <>
           <a href={`/api/relatorios/export?tipo=pedidos&${qs}`} className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700">CSV pedidos</a>
           <a href={`/api/relatorios/export?tipo=financeiro&${qs}`} className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700">CSV financeiro</a>

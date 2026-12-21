@@ -8,7 +8,7 @@ import { Sidebar } from "@/components/sidebar";
 import { sairAction } from "@/app/login/actions";
 import { Notificacoes } from "@/components/notificacoes";
 import { F12Controle, F12Provider } from "@/components/f12-contexto";
-import { garantirDadosIniciais } from "@/db/seed";
+import { garantirDadosIniciais } from "@/db/garantir-dados-iniciais";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +28,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <F12Provider
       empresaId={sessao.empresa.id}
       empresaNome={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial}
-      unidade="Não identificado"
-      caixa="Não identificado"
-      podeAlterarF12={temPermissao(sessao, "caixa.abrir")}
+      podeConsultarF12={temPermissao(sessao, "configuracoes.consultar")}
+      podeAlterarF12={temPermissao(sessao, "configuracoes.alterar")}
     >
       <div className="flex min-h-screen">
         <Sidebar permissoes={sessao.usuario.permissoes} perfil={sessao.usuario.perfil} empresa={sessao.empresa.nomeFantasia ?? sessao.empresa.razaoSocial} />

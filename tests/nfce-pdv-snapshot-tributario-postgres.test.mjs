@@ -247,6 +247,8 @@ async function seedPdv(client) {
     INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
     VALUES (1, 'T1', 'Terminal 1', true)
   `);
+  await client.query("UPDATE itens SET fiscal_para_pdv = true WHERE empresa_id = 1");
+  await client.query("UPDATE pdv_terminais SET f12_ativo = false");
   await client.query(`
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
     VALUES (1, 1, 1, 'aberta', 0)
@@ -282,6 +284,9 @@ test("CG-NFCE-65-04 PostgreSQL isolado: snapshot tributário histórico do PDV",
   assert.ok(migrations.includes("0021_parametros_tributarios_rtc.sql"));
   assert.ok(migrations.includes("0023_snapshot_emitente_venda.sql"));
   assert.ok(migrations.includes("0024_pagamento_recebido_troco_ordem.sql"));
+  assert.ok(migrations.includes("0025_cg_estoque_10_requisicoes_reposicao.sql"));
+  assert.ok(migrations.includes("0026_f12_persistencia_independente.sql"));
+  assert.ok(migrations.includes("0027_cg_f12_06_item_elegibilidade_fiscal.sql"));
 
   const provisionado = await criarBancoDescartavel();
   if (!provisionado.ok && !provisionado.url) {
@@ -310,6 +315,32 @@ test("CG-NFCE-65-04 PostgreSQL isolado: snapshot tributário histórico do PDV",
     await aplicarMigrations(client, ["0022_snapshot_tributario_venda_itens.sql"]);
     await aplicarMigrations(client, ["0023_snapshot_emitente_venda.sql"]);
     await aplicarMigrations(client, ["0024_pagamento_recebido_troco_ordem.sql"]);
+    await aplicarMigrations(
+      client,
+      migrations.filter((nome) => nome >= "0025_cg_estoque_10_requisicoes_reposicao.sql"),
+    );
+    const colunasElegibilidade = await client.query(
+      `SELECT table_name, column_name, is_nullable, column_default
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND ((table_name = 'itens' AND column_name = 'fiscal_para_pdv')
+           OR (table_name = 'venda_itens' AND column_name = 'fiscal_para_pdv_snapshot'))
+       ORDER BY table_name, column_name`,
+    );
+    assert.deepEqual(colunasElegibilidade.rows, [
+      {
+        table_name: "itens",
+        column_name: "fiscal_para_pdv",
+        is_nullable: "YES",
+        column_default: null,
+      },
+      {
+        table_name: "venda_itens",
+        column_name: "fiscal_para_pdv_snapshot",
+        is_nullable: "YES",
+        column_default: null,
+      },
+    ]);
 
     const antiga = await snapshotItem(client, vendaAntigaId);
     assert.equal(antiga.length, 1);
@@ -326,6 +357,17 @@ test("CG-NFCE-65-04 PostgreSQL isolado: snapshot tributário histórico do PDV",
       ncm_snapshot: "96081000",
       cfop_snapshot: "5102",
     });
+    const classificacaoHistorica = await client.query(
+      `SELECT i.fiscal_para_pdv, vi.fiscal_para_pdv_snapshot
+       FROM itens i
+       JOIN venda_itens vi ON vi.item_id = i.id
+       WHERE vi.venda_id = $1`,
+      [vendaAntigaId],
+    );
+    assert.deepEqual(classificacaoHistorica.rows, [{
+      fiscal_para_pdv: null,
+      fiscal_para_pdv_snapshot: null,
+    }]);
 
     await seedPdv(client);
     process.env.DATABASE_URL = connectionString;
@@ -353,12 +395,17 @@ test("CG-NFCE-65-04 PostgreSQL isolado: snapshot tributário histórico do PDV",
       ...extra,
     });
 
-    const preparadaAntiga = await prepararVendaPdvParaNfce({ empresaId: 1, vendaId: vendaAntigaId });
-    assert.equal(preparadaAntiga.itens[0].ncm, "96081000");
-    assert.equal(preparadaAntiga.itens[0].cst, null);
-    assert.equal(preparadaAntiga.itens[0].csosn, null);
-    assert.equal(preparadaAntiga.itens[0].aliquotaIcms, null);
-    assert.equal(preparadaAntiga.fiscalStatus, "nao_emitido");
+    const snapshotHistorico = await client.query(
+      "SELECT ncm_snapshot, fiscal_para_pdv_snapshot FROM venda_itens WHERE venda_id = $1",
+      [vendaAntigaId],
+    );
+    assert.equal(snapshotHistorico.rows[0].ncm_snapshot, "96081000");
+    assert.equal(snapshotHistorico.rows[0].fiscal_para_pdv_snapshot, null);
+    await assert.rejects(
+      () => prepararVendaPdvParaNfce({ empresaId: 1, vendaId: vendaAntigaId }),
+      (error) => error instanceof NfceVendaSnapshotError
+        && error.codigo === "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
+    );
 
     const saldoAntes = await client.query(
       "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 2",

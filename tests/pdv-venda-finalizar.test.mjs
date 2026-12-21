@@ -137,6 +137,7 @@ class FinalizarMemoria {
       origem: "pdv",
       status: "confirmada",
       fiscalStatus: "nao_emitido",
+      fiscalPendencias: [],
       itens: dados.carrinho.itens,
       recebimentos: staging.recebimentos,
       movimentosCaixa: staging.movimentos,

@@ -27,8 +27,8 @@ type CdsDesktopApi = {
     focada: boolean;
     message: string;
   }>;
-  notificarF12Alterado: (caixaSessaoId: number) => Promise<{ ok: boolean }>;
-  onF12Alterado: (listener: (payload: { caixaSessaoId: number }) => void) => () => void;
+  notificarF12Alterado: () => Promise<{ ok: boolean }>;
+  onF12Alterado: (listener: () => void) => () => void;
 };
 
 declare global {
