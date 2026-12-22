@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 const CATEGORIAS = [
@@ -59,7 +60,15 @@ export function CentroConfiguracoesShell({
   return (
     <div className="space-y-5">
       <header className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-900 p-6 text-white shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-200">Centro de Configurações</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-200">Centro de Configurações</p>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-lg border border-white/20 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-100"
+          >
+            Voltar para o ERP
+          </Link>
+        </div>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Configurações oficiais da empresa</h1>

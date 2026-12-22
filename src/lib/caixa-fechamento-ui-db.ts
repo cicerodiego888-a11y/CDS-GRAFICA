@@ -104,6 +104,8 @@ export async function carregarResumoFechamentoCaixa(entrada: {
   let sangrias: ValorCaixa = null;
 
   try {
+    // Somente movimentos já vinculados a esta sessão.
+    // Lançamentos do Financeiro sem caixa_sessao_id ficam de fora do resumo.
     const movimentos = await db
       .select({
         tipo: movimentosCaixa.tipo,

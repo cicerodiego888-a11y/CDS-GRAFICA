@@ -69,17 +69,16 @@ test("conferência não fecha o caixa só porque a contagem foi informada", () =
   );
 });
 
-test("tela de fechamento não fecha caixa e PDV só ganhou o acesso", async () => {
+test("tela de fechamento preserva conferência e leitura sem F12", async () => {
   const ui = await readFile(new URL("../src/components/caixa-fechamento.tsx", import.meta.url), "utf8");
   const pagina = await readFile(new URL("../src/app/(pdv)/pdv/fechamento/page.tsx", import.meta.url), "utf8");
   const pdv = await readFile(new URL("../src/components/pdv-operacao.tsx", import.meta.url), "utf8");
   const db = await readFile(new URL("../src/lib/caixa-fechamento-ui-db.ts", import.meta.url), "utf8");
   assert.match(ui, /Fechar Caixa/);
-  assert.match(ui, /disabled/);
   assert.match(ui, /Voltar ao PDV/);
   assert.match(ui, /Limpar contagem/);
   assert.match(ui, /Conferir valores/);
-  assert.doesNotMatch(ui, /\/api\/pdv\/caixa\/sessoes/);
+  assert.match(ui, /\/api\/pdv\/caixa\/sessoes\/fechar/);
   assert.match(pagina, /carregarResumoFechamentoCaixa/);
   assert.match(pdv, /\/pdv\/fechamento\?terminalId=/);
   assert.doesNotMatch(db, /f12Ativo|f12_ativo/);

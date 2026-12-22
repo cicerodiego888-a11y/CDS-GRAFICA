@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DENOMINACOES_CAIXA,
   calcularTotalContadoCentavos,
@@ -32,11 +33,33 @@ function CartaoResumo({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
+async function lerJson(resposta: Response) {
+  try {
+    return await resposta.json();
+  } catch {
+    return {};
+  }
+}
+
+export function CaixaFechamento({
+  resumo,
+  podeFechar,
+  podeAutorizarDivergencia,
+}: {
+  resumo: ResumoFechamentoCaixa;
+  podeFechar: boolean;
+  podeAutorizarDivergencia: boolean;
+}) {
+  const router = useRouter();
   const [contagem, setContagem] = useState<ContagemCaixa>(contagemVazia);
   const [observacoes, setObservacoes] = useState("");
+  const [justificativa, setJustificativa] = useState("");
   const [conferido, setConferido] = useState(false);
   const [erroContagem, setErroContagem] = useState("");
+  const [modoRetirada, setModoRetirada] = useState<"nenhuma" | "total" | "valor">("nenhuma");
+  const [retiradaInformada, setRetiradaInformada] = useState("");
+  const [fechando, setFechando] = useState(false);
+  const [erroFechamento, setErroFechamento] = useState("");
 
   const totalContadoCentavos = calcularTotalContadoCentavos(contagem);
   const esperadoCentavos = dinheiroEsperadoCentavos({
@@ -66,16 +89,41 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
     [],
   );
 
+  const totalContado = totalContadoCentavos == null ? null : reaisDeCentavos(totalContadoCentavos);
+  const retirada = (() => {
+    if (totalContado == null) return null;
+    if (modoRetirada === "nenhuma") return 0;
+    if (modoRetirada === "total") return totalContado;
+    const n = Number(retiradaInformada.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  })();
+  const saldoAposRetirada = totalContado != null && retirada != null
+    ? Math.round((totalContado - retirada) * 100) / 100
+    : null;
+  const sessaoAberta = resumo.status === "aberta";
+  const temDivergencia = conferido && diferencaCentavos != null && diferencaCentavos !== 0;
+  const podeConfirmarFechamento = sessaoAberta
+    && podeFechar
+    && conferido
+    && diferencaCentavos != null
+    && retirada != null
+    && retirada >= 0
+    && totalContado != null
+    && retirada <= totalContado + 1e-9
+    && (!temDivergencia || (justificativa.trim() !== "" && podeAutorizarDivergencia));
+
   function alterarQuantidade(id: string, valor: string) {
     setContagem((atual) => ({ ...atual, [id]: valor }));
     setConferido(false);
     setErroContagem("");
+    setErroFechamento("");
   }
 
   function limparContagem() {
     setContagem(contagemVazia());
     setConferido(false);
     setErroContagem("");
+    setErroFechamento("");
   }
 
   function conferirValores() {
@@ -94,6 +142,37 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
     setConferido(true);
   }
 
+  async function fecharCaixa() {
+    if (!podeConfirmarFechamento || retirada == null) return;
+    setFechando(true);
+    setErroFechamento("");
+    try {
+      const resposta = await fetch("/api/pdv/caixa/sessoes/fechar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          terminalId: resumo.terminalId,
+          caixaSessaoId: resumo.caixaSessaoId,
+          contagem,
+          retirada,
+          justificativa,
+          observacao: observacoes,
+        }),
+      });
+      const corpo = await lerJson(resposta);
+      if (!resposta.ok) {
+        setErroFechamento(String(corpo.erro ?? "Não foi possível fechar o caixa."));
+        return;
+      }
+      router.push("/pdv");
+      router.refresh();
+    } catch {
+      setErroFechamento("Falha de comunicação ao fechar o caixa.");
+    } finally {
+      setFechando(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <section
@@ -105,7 +184,9 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
             CDS Gráfica
           </p>
           <h1 className="mt-1 text-2xl font-bold">Fechamento de Caixa</h1>
-          <p className="mt-1 text-sm text-slate-200">Conferência visual da sessão. O encerramento financeiro ainda não está disponível.</p>
+          <p className="mt-1 text-sm text-slate-200">
+            Conferência física, retirada e encerramento financeiro da sessão.
+          </p>
         </div>
         <dl className="grid gap-4 px-6 py-5 sm:grid-cols-2 xl:grid-cols-4">
           {[
@@ -143,7 +224,7 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
           />
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          O total esperado considera apenas a gaveta: saldo inicial + dinheiro + suprimentos − sangrias. PIX, débito e crédito não entram na contagem física.
+          O total esperado considera apenas a gaveta: saldo inicial + dinheiro + suprimentos − sangrias. PIX, débito e crédito não entram na contagem física. Somente movimentos vinculados a esta sessão entram no resumo.
         </p>
       </section>
 
@@ -170,6 +251,7 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
                         value={contagem[denom.id] ?? ""}
                         onChange={(e) => alterarQuantidade(denom.id, e.target.value)}
                         aria-label={denom.rotulo}
+                        disabled={!sessaoAberta}
                       />
                       <span className="text-right text-sm tabular-nums text-slate-600">
                         {formatarValorCaixa(subtotal)}
@@ -213,28 +295,93 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
             Situação:{" "}
             <strong style={{ color: navy }}>{rotuloSituacaoConferencia(situacao)}</strong>
           </p>
-          {conferido && diferencaCentavos != null && diferencaCentavos !== 0 && resumo.status === "aberta" && (
+          {temDivergencia && sessaoAberta && (
             <p className="mt-1 text-sm text-amber-800">
-              Diferença apurada na conferência. A sessão permanece aberta — o caixa não foi fechado.
+              Há divergência. O encerramento exige justificativa e permissão caixa.autorizar_divergencia.
             </p>
           )}
-          <p className="mt-1 text-xs text-slate-500">
-            Informar a contagem não encerra a sessão. O caixa permanece {resumo.status === "aberta" ? "aberto" : resumo.status} até existir rotina de fechamento financeiro.
-          </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: navy }}>
             Observações
           </h2>
           <textarea
-            className="mt-3 min-h-36 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0c2340] focus:outline-none"
-            placeholder="Justificativas ou observações sobre diferenças"
+            className="mt-3 min-h-24 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0c2340] focus:outline-none"
+            placeholder="Observações do fechamento"
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
+            disabled={!sessaoAberta}
           />
-          <p className="mt-2 text-xs text-slate-500">As observações desta sprint permanecem apenas na tela.</p>
+          {temDivergencia && (
+            <label className="mt-3 block text-sm">
+              <span className="mb-1 block font-semibold text-slate-700">Justificativa da divergência</span>
+              <textarea
+                className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0c2340] focus:outline-none"
+                placeholder="Obrigatória quando houver diferença"
+                value={justificativa}
+                onChange={(e) => setJustificativa(e.target.value)}
+                disabled={!sessaoAberta}
+              />
+            </label>
+          )}
         </div>
       </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: navy }}>
+          Retirada no fechamento
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">A retirada acontece depois da conferência e não altera o dinheiro esperado.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {[
+            ["nenhuma", "Não retirar", "Deixar o dinheiro contado no caixa"],
+            ["total", "Retirar tudo", "Zerar o caixa"],
+            ["valor", "Informar valor", "Definir quanto será retirado"],
+          ].map(([id, titulo, sub]) => (
+            <label key={id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              <input
+                type="radio"
+                name="retirada"
+                className="mr-2"
+                checked={modoRetirada === id}
+                onChange={() => setModoRetirada(id as "nenhuma" | "total" | "valor")}
+                disabled={!sessaoAberta || !conferido}
+              />
+              <span className="font-semibold text-slate-800">{titulo}</span>
+              <span className="mt-1 block text-xs text-slate-500">{sub}</span>
+            </label>
+          ))}
+        </div>
+        {modoRetirada === "valor" && (
+          <label className="mt-4 block max-w-xs text-sm">
+            <span className="mb-1 block font-semibold text-slate-700">Quanto vai retirar?</span>
+            <input
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-right tabular-nums"
+              inputMode="decimal"
+              value={retiradaInformada}
+              onChange={(e) => setRetiradaInformada(e.target.value)}
+              disabled={!sessaoAberta || !conferido}
+            />
+          </label>
+        )}
+        <p className="mt-3 text-sm text-slate-700">
+          Saldo que ficará no caixa: <strong>{formatarValorCaixa(saldoAposRetirada)}</strong>
+        </p>
+      </section>
+
+      {!podeFechar && sessaoAberta && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          Sem permissão caixa.fechar. A conferência pode ser consultada, mas o encerramento permanece bloqueado.
+        </p>
+      )}
+      {temDivergencia && !podeAutorizarDivergencia && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          Sem permissão caixa.autorizar_divergencia para fechar com diferença.
+        </p>
+      )}
+      {erroFechamento && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{erroFechamento}</p>
+      )}
 
       <section className="flex flex-wrap gap-3">
         <Link
@@ -260,12 +407,13 @@ export function CaixaFechamento({ resumo }: { resumo: ResumoFechamentoCaixa }) {
         </button>
         <button
           type="button"
-          disabled
-          title="Fechamento financeiro ainda não implementado nesta sprint."
-          className="inline-flex cursor-not-allowed items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white opacity-50"
+          onClick={() => void fecharCaixa()}
+          disabled={!podeConfirmarFechamento || fechando}
+          title={!conferido ? "Confera o dinheiro antes de fechar o caixa." : undefined}
+          className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
           style={{ background: gold }}
         >
-          Fechar Caixa
+          {fechando ? "Fechando…" : "Fechar Caixa"}
         </button>
       </section>
     </div>

@@ -217,15 +217,26 @@ export async function consultarSessaoCaixaAberta(
 export function statusHttpErroPdvCaixa(erro: ErroPdvCaixa): number {
   switch (erro.codigo) {
     case "SESSAO_JA_ABERTA":
+    case "SESSAO_JA_FECHADA":
     case "TERMINAL_INATIVO":
+    case "RESUMO_INDISPONIVEL":
       return 409;
     case "TERMINAL_AUSENTE":
+    case "SESSAO_AUSENTE":
       return 404;
+    case "SEM_PERMISSAO":
+    case "DIVERGENCIA_NAO_AUTORIZADA":
+      return 403;
     case "VALOR_NEGATIVO":
     case "VALOR_INVALIDO":
     case "TERMINAL_INVALIDO":
     case "EMPRESA_INVALIDA":
     case "OPERADOR_INVALIDO":
+    case "CONFERENCIA_OBRIGATORIA":
+    case "CONTAGEM_INVALIDA":
+    case "JUSTIFICATIVA_OBRIGATORIA":
+    case "RETIRADA_INVALIDA":
+    case "CAIXA_SESSAO_INVALIDA":
       return 422;
     default:
       return 400;

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   PdvCdsinho,
-  cdsinhoAcenar,
   cdsinhoErro,
   cdsinhoFalar,
   cdsinhoSucesso,
@@ -92,7 +91,6 @@ type OverlayId =
   | "qty"
   | "calc"
   | "menu"
-  | "abrirCaixa"
   | "terminal"
   | null;
 
@@ -167,8 +165,6 @@ export function PdvOperacao({
   const [caixa, setCaixa] = useState<SessaoCaixaAberta | null>(null);
   const [caixaCarregando, setCaixaCarregando] = useState(false);
   const [erroCaixa, setErroCaixa] = useState("");
-  const [valorAbertura, setValorAbertura] = useState("0,00");
-  const [abrindoCaixa, setAbrindoCaixa] = useState(false);
 
   const [f12Estado, setF12Estado] = useState<EstadoF12Ui | null>(null);
   const [f12Disponivel, setF12Disponivel] = useState<"sem_terminal" | "carregando" | "ok" | "erro">("sem_terminal");
@@ -817,38 +813,6 @@ export function PdvOperacao({
     void enviarFinalizacao(payload);
   }
 
-  async function abrirCaixaReal() {
-    if (!podeAbrirCaixa) {
-      avisarErro("Sem permissão caixa.abrir para abrir o caixa.", "Caixa");
-      return;
-    }
-    if (terminalId === "") {
-      avisarErro("Selecione um terminal antes de abrir o caixa.", "Terminal");
-      return;
-    }
-    setAbrindoCaixa(true);
-    try {
-      const resposta = await fetch("/api/pdv/caixa/sessoes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ terminalId, valorAbertura: valorAbertura.replace(",", ".") }),
-      });
-      const corpo = await lerJson(resposta);
-      if (!resposta.ok) {
-        avisarErro(String(corpo.erro ?? "Não foi possível abrir o caixa."), "Caixa");
-        return;
-      }
-      setOverlay(null);
-      await carregarCaixa(terminalId);
-      cdsinhoAcenar("Caixa aberto!");
-      buscaRef.current?.focus();
-    } catch {
-      avisarErro("Falha de comunicação ao abrir o caixa.", "Caixa");
-    } finally {
-      setAbrindoCaixa(false);
-    }
-  }
-
   function acionarCaixa() {
     if (caixaAberto && caixa && terminalSelecionado) {
       if (linhas.length) {
@@ -858,11 +822,16 @@ export function PdvOperacao({
       router.push(`/pdv/fechamento?terminalId=${caixa.terminal.id}&caixaSessaoId=${caixa.id}`);
       return;
     }
+    if (terminalId === "") {
+      avisarErro(terminais.length === 0 ? "Nenhum terminal ativo cadastrado." : "Selecione o terminal do PDV.", "Terminal");
+      if (terminais.length > 1) setOverlay("terminal");
+      return;
+    }
     if (!podeAbrirCaixa) {
       avisarErro("Sem permissão caixa.abrir. Peça a um responsável para abrir o caixa.", "Caixa fechado");
       return;
     }
-    setOverlay("abrirCaixa");
+    router.push(`/pdv/abertura?terminalId=${terminalId}`);
   }
 
   function limparVenda() {
@@ -1554,21 +1523,6 @@ export function PdvOperacao({
             ))}
           </div>
           <div className="row-btns"><button type="button" className="btn" onClick={() => setOverlay(null)}>Voltar</button></div>
-        </div>
-      </div>
-
-      <div className={`overlay${overlay === "abrirCaixa" ? " open" : ""}`} role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget && !abrindoCaixa) setOverlay(null); }}>
-        <div className="modal">
-          <h3>Abrir caixa</h3>
-          <p className="sub">A abertura usa a API real do caixa. Informe o valor de abertura.</p>
-          <div className="field">
-            <label htmlFor="valorAbertura">Valor de abertura (R$)</label>
-            <input id="valorAbertura" type="text" inputMode="decimal" value={valorAbertura} onChange={(e) => setValorAbertura(e.target.value)} />
-          </div>
-          <div className="row-btns">
-            <button type="button" className="btn" disabled={abrindoCaixa} onClick={() => setOverlay(null)}>Voltar</button>
-            <button type="button" className="btn primary" disabled={abrindoCaixa} onClick={() => void abrirCaixaReal()}>{abrindoCaixa ? "Abrindo…" : "Abrir caixa"}</button>
-          </div>
         </div>
       </div>
 

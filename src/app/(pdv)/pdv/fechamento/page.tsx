@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirPermissao } from "@/lib/auth";
+import { exigirPermissao, temPermissao } from "@/lib/auth";
 import { CaixaFechamento } from "@/components/caixa-fechamento";
 import { carregarResumoFechamentoCaixa } from "@/lib/caixa-fechamento-ui-db";
 
@@ -58,7 +58,11 @@ export default async function FechamentoCaixaPage({
 
   return (
     <div className="min-h-screen bg-slate-100 p-6">
-      <CaixaFechamento resumo={resumo} />
+      <CaixaFechamento
+        resumo={resumo}
+        podeFechar={temPermissao(sessaoAuth, "caixa.fechar")}
+        podeAutorizarDivergencia={temPermissao(sessaoAuth, "caixa.autorizar_divergencia")}
+      />
     </div>
   );
 }
