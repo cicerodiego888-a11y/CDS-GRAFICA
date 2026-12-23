@@ -58,6 +58,8 @@ export type VendaPdvFinalizada = {
     quantidade: string;
     livroOrigem?: "fiscal" | "gerencial";
   }[];
+  /** CG-PRODUTO-01 — totais das parcelas fiscal/gerencial da venda. */
+  parcelas?: { valorFiscal: string; valorNaoFiscal: string };
   troco: string;
 };
 

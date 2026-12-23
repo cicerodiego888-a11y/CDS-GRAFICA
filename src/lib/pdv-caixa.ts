@@ -237,6 +237,10 @@ export function statusHttpErroPdvCaixa(erro: ErroPdvCaixa): number {
     case "JUSTIFICATIVA_OBRIGATORIA":
     case "RETIRADA_INVALIDA":
     case "CAIXA_SESSAO_INVALIDA":
+    case "TIPO_MOVIMENTACAO_INVALIDO":
+    case "MOTIVO_OBRIGATORIO":
+    case "MOTIVO_INVALIDO":
+    case "SANGRIA_EXCEDE_DISPONIVEL":
       return 422;
     default:
       return 400;

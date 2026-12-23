@@ -215,11 +215,18 @@ async function seedBase(client) {
     INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, operador_id, status, saldo_abertura)
     VALUES (1, 1, 1, 'aberta', 0), (2, 2, 2, 'aberta', 0)
   `);
+  // CG-PRODUTO-01 — o item 1 recebe saldo exclusivo no livro fiscal para que
+  // a baixa PDV consuma o estoque fiscal (fiscalParaPdvSnapshot=true); o item
+  // 2 (empresa 2) permanece no livro gerencial.
+  await client.query(`
+    INSERT INTO estoque_saldos
+      (empresa_id, tipo_estoque, contexto, item_id, saldo, saldo_reservado, fonte_classificacao, custo_medio)
+    VALUES (1, 'produto_acabado', 'fiscal', 1, 40.0000, 0, 'explicita', 0)
+  `);
   await client.query(`
     INSERT INTO estoque_gerencial_saldos
       (empresa_id, grupo_catalogo, item_id, saldo, saldo_reservado, custo_medio)
     VALUES
-      (1, 'produto_comercial', 1, 40.0000, 0, 0),
       (2, 'produto_comercial', 2, 40.0000, 0, 0)
   `);
 }
@@ -356,7 +363,6 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
       fiscal_para_pdv: null,
       fiscal_para_pdv_snapshot: null,
     }]);
-    await client.query("UPDATE itens SET fiscal_para_pdv = true");
     await client.query("UPDATE pdv_terminais SET f12_ativo = false");
 
     process.env.DATABASE_URL = connectionString;
@@ -389,7 +395,7 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
     );
 
     const saldoAntes = await client.query(
-      "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
+      "SELECT saldo::text AS saldo FROM estoque_saldos WHERE item_id = 1 AND contexto = 'fiscal'",
     );
     const vendaNova = await finalizarVendaPdv(deps, entrada({ idempotencyKey: "nfce6512a-nova" }));
     assert.equal(vendaNova.idempotente, false);
@@ -422,7 +428,7 @@ test("CG-NFCE-65-12A PostgreSQL isolado: snapshot histórico do emitente e do re
       [vendaNova.resultado.vendaId],
     );
     const saldoDepois = await client.query(
-      "SELECT saldo::text AS saldo FROM estoque_gerencial_saldos WHERE item_id = 1",
+      "SELECT saldo::text AS saldo FROM estoque_saldos WHERE item_id = 1 AND contexto = 'fiscal'",
     );
     assert.equal(pagamentos.rows[0].n, 1);
     assert.equal(caixa.rows[0].n, 1);

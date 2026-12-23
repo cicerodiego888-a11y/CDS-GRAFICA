@@ -79,11 +79,14 @@ test("ERP e PDV consultam configuração independente de caixa e apresentam os e
   assert.match(erp, /Erro na configuração F12/);
 
   assert.match(pdv, /\/api\/pdv\/f12\/estado\?terminalId=\$\{idTerminal\}/);
-  assert.match(pdv, /body:\s*JSON\.stringify\(\{\s*terminalId:\s*idTerminal,\s*ativo\s*\}\)/);
+  // CG-F12-POLITICA-01 — toggle direto F↔G: o corpo leva só o terminal;
+  // o destino (global/terminal) e o novo estado são decididos no servidor.
+  assert.match(pdv, /body:\s*JSON\.stringify\(\{\s*terminalId:\s*idTerminal\s*\}\)/);
+  assert.doesNotMatch(pdv, /body:\s*JSON\.stringify\(\{[^}]*ativo/);
   assert.doesNotMatch(pdv, /api\/pdv\/f12\/estado\?caixaSessaoId=|F12: sem caixa selecionado/);
-  assert.match(pdv, /title="F12 deste terminal"/);
+  assert.match(pdv, /F12 deste terminal/);
   assert.match(pdv, /F12 não configurado/);
-  assert.match(pdv, /Carregando configuração F12/);
+  assert.match(pdv, /Carregando F12/);
   assert.match(pdv, /role="alert"/);
   assert.doesNotMatch(pdv, /F12_MOTOR_FISCAL_PENDENTE/);
 });

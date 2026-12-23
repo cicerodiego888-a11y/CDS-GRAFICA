@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +17,16 @@ import {
   type ContagemCaixa,
   type ResumoFechamentoCaixa,
 } from "@/lib/caixa-fechamento-ui";
+
+type MovimentoSessaoItem = {
+  id: number;
+  tipo: string;
+  valor: number;
+  formaPagamento: string | null;
+  descricao: string;
+  usuarioNome: string | null;
+  criadoEm: string;
+};
 
 const navy = "#0c2340";
 const gold = "#b8956a";
@@ -60,13 +70,20 @@ export function CaixaFechamento({
   const [retiradaInformada, setRetiradaInformada] = useState("");
   const [fechando, setFechando] = useState(false);
   const [erroFechamento, setErroFechamento] = useState("");
+  const [resumoVivo, setResumoVivo] = useState(resumo);
+  const [movimentos, setMovimentos] = useState<MovimentoSessaoItem[]>([]);
+  const [tipoMov, setTipoMov] = useState<"sangria" | "suprimento">("sangria");
+  const [valorMov, setValorMov] = useState("");
+  const [motivoMov, setMotivoMov] = useState("");
+  const [enviandoMov, setEnviandoMov] = useState(false);
+  const [erroMov, setErroMov] = useState("");
 
   const totalContadoCentavos = calcularTotalContadoCentavos(contagem);
   const esperadoCentavos = dinheiroEsperadoCentavos({
-    saldoInicial: resumo.saldoInicial,
-    totalDinheiro: resumo.totalDinheiro,
-    suprimentos: resumo.suprimentos,
-    sangrias: resumo.sangrias,
+    saldoInicial: resumoVivo.saldoInicial,
+    totalDinheiro: resumoVivo.totalDinheiro,
+    suprimentos: resumoVivo.suprimentos,
+    sangrias: resumoVivo.sangrias,
   });
   const diferencaCentavos = conferido
     ? diferencaConferenciaCentavos(totalContadoCentavos, esperadoCentavos)
@@ -77,8 +94,8 @@ export function CaixaFechamento({
     diferencaCentavos,
   });
 
-  const abertura = resumo.abertoEm
-    ? new Date(resumo.abertoEm).toLocaleString("pt-BR")
+  const abertura = resumoVivo.abertoEm
+    ? new Date(resumoVivo.abertoEm).toLocaleString("pt-BR")
     : "Não disponível";
 
   const grupos = useMemo(
@@ -100,7 +117,7 @@ export function CaixaFechamento({
   const saldoAposRetirada = totalContado != null && retirada != null
     ? Math.round((totalContado - retirada) * 100) / 100
     : null;
-  const sessaoAberta = resumo.status === "aberta";
+  const sessaoAberta = resumoVivo.status === "aberta";
   const temDivergencia = conferido && diferencaCentavos != null && diferencaCentavos !== 0;
   const podeConfirmarFechamento = sessaoAberta
     && podeFechar
@@ -173,6 +190,64 @@ export function CaixaFechamento({
     }
   }
 
+  useEffect(() => {
+    let cancelado = false;
+    fetch(`/api/pdv/caixa/sessoes/movimentacoes?terminalId=${resumoVivo.terminalId}`, { cache: "no-store" })
+      .then(async (r) => (r.ok ? r.json() : { dados: [] }))
+      .then((corpo) => {
+        if (!cancelado && Array.isArray(corpo?.dados)) setMovimentos(corpo.dados as MovimentoSessaoItem[]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [resumoVivo.terminalId, sessaoAberta]);
+
+  async function registrarMovimentacao() {
+    setErroMov("");
+    const valorNum = Number(valorMov.replace(",", "."));
+    if (!Number.isFinite(valorNum) || valorNum <= 0) {
+      setErroMov("Informe um valor maior que zero.");
+      return;
+    }
+    if (!motivoMov.trim()) {
+      setErroMov("Informe o motivo da movimentação.");
+      return;
+    }
+    setEnviandoMov(true);
+    try {
+      const resposta = await fetch("/api/pdv/caixa/sessoes/movimentacoes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          terminalId: resumoVivo.terminalId,
+          tipo: tipoMov,
+          valor: valorNum,
+          motivo: motivoMov.trim(),
+        }),
+      });
+      const corpo = await lerJson(resposta);
+      if (!resposta.ok) {
+        setErroMov(String(corpo.erro ?? "Não foi possível registrar a movimentação."));
+        return;
+      }
+      const dados = corpo?.dados as {
+        movimento?: MovimentoSessaoItem & { tipo: "sangria" | "suprimento" };
+        resumo?: ResumoFechamentoCaixa | null;
+      } | undefined;
+      if (dados?.movimento) {
+        setMovimentos((atual) => [dados.movimento as MovimentoSessaoItem, ...atual]);
+      }
+      if (dados?.resumo) setResumoVivo(dados.resumo);
+      setValorMov("");
+      setMotivoMov("");
+    } catch {
+      setErroMov("Falha de comunicação ao registrar a movimentação.");
+    } finally {
+      setEnviandoMov(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <section
@@ -210,14 +285,14 @@ export function CaixaFechamento({
           Resumo financeiro
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <CartaoResumo rotulo="Saldo inicial do caixa" valor={formatarValorCaixa(resumo.saldoInicial)} />
-          <CartaoResumo rotulo="Total de vendas" valor={formatarValorCaixa(resumo.totalVendas)} />
-          <CartaoResumo rotulo="Total recebido em dinheiro" valor={formatarValorCaixa(resumo.totalDinheiro)} />
-          <CartaoResumo rotulo="Total recebido em PIX" valor={formatarValorCaixa(resumo.totalPix)} />
-          <CartaoResumo rotulo="Total recebido em débito" valor={formatarValorCaixa(resumo.totalDebito)} />
-          <CartaoResumo rotulo="Total recebido em crédito" valor={formatarValorCaixa(resumo.totalCredito)} />
-          <CartaoResumo rotulo="Suprimentos" valor={formatarValorCaixa(resumo.suprimentos)} />
-          <CartaoResumo rotulo="Sangrias" valor={formatarValorCaixa(resumo.sangrias)} />
+          <CartaoResumo rotulo="Saldo inicial do caixa" valor={formatarValorCaixa(resumoVivo.saldoInicial)} />
+          <CartaoResumo rotulo="Total de vendas" valor={formatarValorCaixa(resumoVivo.totalVendas)} />
+          <CartaoResumo rotulo="Total recebido em dinheiro" valor={formatarValorCaixa(resumoVivo.totalDinheiro)} />
+          <CartaoResumo rotulo="Total recebido em PIX" valor={formatarValorCaixa(resumoVivo.totalPix)} />
+          <CartaoResumo rotulo="Total recebido em débito" valor={formatarValorCaixa(resumoVivo.totalDebito)} />
+          <CartaoResumo rotulo="Total recebido em crédito" valor={formatarValorCaixa(resumoVivo.totalCredito)} />
+          <CartaoResumo rotulo="Suprimentos" valor={formatarValorCaixa(resumoVivo.suprimentos)} />
+          <CartaoResumo rotulo="Sangrias" valor={formatarValorCaixa(resumoVivo.sangrias)} />
           <CartaoResumo
             rotulo="Total esperado no caixa"
             valor={formatarValorCaixa(esperadoCentavos == null ? null : reaisDeCentavos(esperadoCentavos))}
@@ -226,6 +301,100 @@ export function CaixaFechamento({
         <p className="mt-2 text-xs text-slate-500">
           O total esperado considera apenas a gaveta: saldo inicial + dinheiro + suprimentos − sangrias. PIX, débito e crédito não entram na contagem física. Somente movimentos vinculados a esta sessão entram no resumo.
         </p>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: navy }}>
+          Movimentações do caixa
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Sangrias e suprimentos entram na gaveta desta sessão e atualizam o dinheiro esperado.
+        </p>
+        {sessaoAberta && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-[130px_140px_1fr_auto] sm:items-end">
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-slate-700">Tipo</span>
+              <select
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                value={tipoMov}
+                onChange={(e) => setTipoMov(e.target.value as "sangria" | "suprimento")}
+                disabled={enviandoMov}
+              >
+                <option value="sangria">Sangria</option>
+                <option value="suprimento">Suprimento</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-slate-700">Valor</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-right tabular-nums"
+                inputMode="decimal"
+                placeholder="0,00"
+                value={valorMov}
+                onChange={(e) => setValorMov(e.target.value)}
+                disabled={enviandoMov}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-slate-700">Motivo</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Ex.: retirada para pagamento"
+                value={motivoMov}
+                onChange={(e) => setMotivoMov(e.target.value)}
+                disabled={enviandoMov}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => void registrarMovimentacao()}
+              disabled={enviandoMov}
+              className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+              style={{ background: navy }}
+            >
+              {enviandoMov ? "Registrando…" : "Registrar"}
+            </button>
+          </div>
+        )}
+        {erroMov && (
+          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{erroMov}</p>
+        )}
+        {movimentos.length > 0 && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-3">Quando</th>
+                  <th className="py-2 pr-3">Tipo</th>
+                  <th className="py-2 pr-3">Valor</th>
+                  <th className="py-2 pr-3">Motivo</th>
+                  <th className="py-2">Operador</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movimentos.map((m) => (
+                  <tr key={m.id} className="border-b border-slate-100">
+                    <td className="py-2 pr-3 text-xs text-slate-500">
+                      {new Date(m.criadoEm).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          m.tipo === "sangria" ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
+                        }`}
+                      >
+                        {m.tipo === "sangria" ? "Sangria" : m.tipo === "suprimento" ? "Suprimento" : m.tipo}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 text-right font-semibold tabular-nums">{formatarValorCaixa(m.valor)}</td>
+                    <td className="py-2 pr-3 text-slate-600">{m.descricao}</td>
+                    <td className="py-2 text-slate-500">{m.usuarioNome ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

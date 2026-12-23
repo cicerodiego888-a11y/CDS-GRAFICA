@@ -29,7 +29,8 @@ test("tela reutiliza as APIs existentes de terminais e não cria endpoint duplic
   assert.match(ui, /\/ativo/);
   assert.match(ui, /method: "PATCH"/);
   assert.doesNotMatch(ui, /empresaId/);
-  assert.match(ui, /edição de código ou nome ainda não possui API/);
+  assert.match(ui, /Nome deste PDV/);
+  assert.match(ui, /\/api\/pdv\/terminais/);
   assert.match(db, /pdvCaixaSessoes/);
   assert.match(db, /movimentosCaixa/);
   assert.doesNotMatch(db, /\.insert\(|\.update\(|\.delete\(/);

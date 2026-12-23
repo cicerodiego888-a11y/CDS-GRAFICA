@@ -147,7 +147,9 @@ async function seed(client) {
       (1, 'SRV-1', 'Arte', false, 'servico', 'serv', 100.00, true, true, 0, NULL, NULL, 'servico'),
       (1, 'SEM-NCM', 'Sem NCM', true, 'produto', 'un', 3.00, true, true, 20, NULL, '5102', 'mercadoria')
   `);
-  await client.query("UPDATE itens SET fiscal_para_pdv = true");
+  // CG-PRODUTO-01 — itens.fiscal_para_pdv não é mais lido. A origem do
+  // estoque deriva dos saldos: itens 1 e 4 recebem saldo fiscal para que a
+  // baixa PDV consuma o livro fiscal (fiscalParaPdvSnapshot=true).
   await client.query(`
     INSERT INTO pdv_terminais (empresa_id, codigo, nome, ativo)
     VALUES (1, 'T1', 'Terminal 1', true)
@@ -158,12 +160,17 @@ async function seed(client) {
     VALUES (1, 1, 1, 'aberta', 0)
   `);
   await client.query(`
+    INSERT INTO estoque_saldos
+      (empresa_id, tipo_estoque, contexto, item_id, saldo, saldo_reservado, fonte_classificacao, custo_medio)
+    VALUES
+      (1, 'produto_acabado', 'fiscal', 1, 40.0000, 0, 'explicita', 0),
+      (1, 'produto_acabado', 'fiscal', 4, 20.0000, 0, 'explicita', 0)
+  `);
+  await client.query(`
     INSERT INTO estoque_gerencial_saldos
       (empresa_id, grupo_catalogo, item_id, saldo, saldo_reservado, custo_medio)
     VALUES
-      (1, 'produto_comercial', 1, 40.0000, 0, 0),
-      (1, 'produto_grafico', 2, 5.0000, 0, 0),
-      (1, 'produto_comercial', 4, 20.0000, 0, 0)
+      (1, 'produto_grafico', 2, 5.0000, 0, 0)
   `);
 }
 
@@ -228,12 +235,13 @@ async function inserirVendaFixture(client, { numero, origem, status, chave }) {
     `INSERT INTO venda_itens (
       venda_id, item_id, codigo_snapshot, descricao_snapshot, quantidade_snapshot,
       unidade_comercial_snapshot, preco_unitario_snapshot, desconto_snapshot, total_snapshot,
-      detalhe_calculo_snapshot, ncm_snapshot, cfop_snapshot, natureza_fiscal_snapshot
+      detalhe_calculo_snapshot, ncm_snapshot, cfop_snapshot, natureza_fiscal_snapshot,
+      fiscal_para_pdv_snapshot
     ) VALUES (
       $1, 1, 'PAP-1', 'Caneta histórica', 2,
       'un', 2.50, 0, 5,
       '{"modalidade":"unidade","observacao":"pdv:produto_comercial"}'::jsonb,
-      '96081000', '5102', 'mercadoria'
+      '96081000', '5102', 'mercadoria', true
     )`,
     [vendaId],
   );

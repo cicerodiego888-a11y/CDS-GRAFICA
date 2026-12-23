@@ -49,6 +49,7 @@ export function abrirOuFocarPdv(deps: PdvWindowDeps): AbrirPdvResultado {
   const existente = obterPdvWindow();
   if (existente) {
     if (existente.isMinimized()) existente.restore();
+    if (!existente.isMaximized()) existente.maximize();
     existente.show();
     existente.focus();
     return { ok: true, criada: false, focada: true, message: "Janela PDV já aberta; foco restaurado." };
@@ -65,6 +66,7 @@ export function abrirOuFocarPdv(deps: PdvWindowDeps): AbrirPdvResultado {
 
   pdvWindow = win;
   win.once("ready-to-show", () => {
+    if (!win.isMaximized()) win.maximize();
     win.show();
   });
   win.on("closed", () => {

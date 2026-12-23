@@ -38,7 +38,7 @@ test("F12 do terminal permanece independente do F12 do ERP e persiste por termin
   const ui = await ler("src/components/pdv-operacao.tsx");
   assert.match(erp, /consultarF12Erp|alterarF12Erp/);
   assert.doesNotMatch(erp, /pdvTerminais|terminalId/);
-  assert.match(pdv, /consultarF12Terminal|alterarF12Terminal/);
+  assert.match(pdv, /consultarEstadoF12Pdv|alternarF12Pdv/);
   assert.match(pdv, /terminalId/);
   assert.doesNotMatch(pdv, /f12ErpAtivo|consultarF12Erp/);
   assert.match(repo, /empresas\.f12ErpAtivo/);
@@ -47,19 +47,20 @@ test("F12 do terminal permanece independente do F12 do ERP e persiste por termin
   assert.doesNotMatch(ui, /\/api\/erp\/f12\/estado/);
 });
 
-test("item sem classificação bloqueia finalização e a UI informa o código", async () => {
+test("origem da baixa é o saldo efetivamente utilizado, sem classificação cadastral (CG-PRODUTO-01)", async () => {
   const db = await ler("src/lib/pdv-venda-finalizar-db.ts");
-  assert.match(db, /fiscalParaPdv !== true && fiscal\.fiscalParaPdv !== false/);
-  assert.match(db, /TRATAMENTO_FISCAL_NAO_CONFIGURADO/);
-  const msg = mensagemErroFinalizacaoPdv("TRATAMENTO_FISCAL_NAO_CONFIGURADO", "x");
-  assert.match(msg, /classificação fiscal ou gerencial/);
+  const origem = await ler("src/lib/pdv-estoque-origem.ts");
+  assert.doesNotMatch(db, /fiscalParaPdv !== true && fiscal\.fiscalParaPdv !== false/);
+  assert.doesNotMatch(db, /TRATAMENTO_FISCAL_NAO_CONFIGURADO/);
+  assert.match(db, /livroPrioritario: f12AtivoOficial \? "fiscal" : "gerencial"/);
+  assert.match(origem, /livroPrioritario/);
 });
 
 test("itens gerenciais ficam fora do conjunto fiscal e da composição NFC-e", async () => {
   const db = await ler("src/lib/pdv-venda-finalizar-db.ts");
   const snapshot = await ler("src/lib/nfce-venda-snapshot-core.ts");
   const composicao = await ler("src/lib/nfce-composicao-core.ts");
-  assert.match(db, /fiscalParaPdv === true/);
+  assert.match(db, /fiscalPorLinha\.get\(indice\)/);
   assert.match(snapshot, /if \(!item\.fiscalParaPdvSnapshot\) continue/);
   assert.match(composicao, /fiscalParaPdvSnapshot !== true/);
   assert.match(composicao, /ITEM_NAO_FISCAL_NO_CONJUNTO_FISCAL/);

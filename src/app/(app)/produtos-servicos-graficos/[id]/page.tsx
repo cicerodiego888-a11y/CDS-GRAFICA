@@ -6,6 +6,7 @@ import { exigirPermissao, temPermissao } from "@/lib/auth";
 import { Badge, Card, Field, Flash, PageHeader, Tabela, btn, input } from "@/components/ui";
 import { ehTipoServicoGrafico } from "@/lib/produtos-graficos-cadastro";
 import { fmtMoeda, fmtNum } from "@/lib/utils";
+import { consultarSaldosEstoqueInicialCatalogo } from "@/lib/estoque-inicial-db";
 import { ProdutoGraficoForm } from "../form";
 import { adicionarFichaGraficaAction, removerFichaGraficaAction } from "../actions";
 
@@ -33,6 +34,13 @@ export default async function ProdutoGraficoDetalhePage({
 
   const familia = ehTipoServicoGrafico(item.tipo) ? "Serviço gráfico" : "Produto gráfico";
   const podeEditar = temPermissao(s, "catalogo.editar");
+  const saldosIniciais = familia === "Serviço gráfico"
+    ? undefined
+    : await consultarSaldosEstoqueInicialCatalogo(s.empresa.id, {
+        tipo: "item",
+        itemId: item.id,
+        produtoRevenda: false,
+      });
 
   const [ficha, mats] = await Promise.all([
     db.select({ f: fichaTecnica, m: materiais }).from(fichaTecnica)
@@ -74,13 +82,18 @@ export default async function ProdutoGraficoDetalhePage({
             <div className="flex justify-between gap-3"><dt className="text-slate-500">Unidade</dt><dd>{item.unidadeComercial}</dd></div>
           </dl>
         </Card>
-        <Card titulo="Saldo / fiscal (leitura)">
-          <p className="text-sm text-slate-600">
-            Saldo de estoque não é alterado nesta sprint:{" "}
-            <strong>{fmtNum(Number(item.saldoEstoque ?? 0), 3)} {item.unidadeComercial}</strong>.
-          </p>
+        <Card titulo="Saldos de estoque (leitura)">
+          {saldosIniciais ? (
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Fiscal</dt><dd>{fmtNum(Number(saldosIniciais.fiscal), 4)} {item.unidadeComercial}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Gerencial</dt><dd>{fmtNum(Number(saldosIniciais.gerencial), 4)} {item.unidadeComercial}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Total</dt><dd>{fmtNum(Number(saldosIniciais.fiscal) + Number(saldosIniciais.gerencial), 4)} {item.unidadeComercial}</dd></div>
+            </dl>
+          ) : (
+            <p className="text-sm text-slate-600">Serviço não possui estoque físico.</p>
+          )}
           <p className="mt-2 text-xs text-slate-500">
-            Natureza fiscal: {item.naturezaFiscal === "servico" ? "NFS-e" : "NF-e"} — não define a finalidade operacional.
+            Correções de saldo geram movimentos de ajuste com histórico. Natureza fiscal: {item.naturezaFiscal === "servico" ? "NFS-e" : "NF-e"}.
           </p>
         </Card>
       </div>
@@ -88,7 +101,7 @@ export default async function ProdutoGraficoDetalhePage({
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           {podeEditar ? (
-            <ProdutoGraficoForm item={item} />
+            <ProdutoGraficoForm item={item} saldosIniciais={saldosIniciais} />
           ) : (
             <Card titulo="Edição">
               <p className="text-sm text-slate-600">Você pode visualizar este item, mas não tem permissão para editá-lo.</p>

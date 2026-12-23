@@ -8,7 +8,18 @@ import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErroUnicidadeItem } from "@/lib/catalogo-produtos";
 import {
+  checarPermissaoEstoqueInicial,
+  lerQuantidadeEstoqueInicial,
+  registrarEstoqueInicialCatalogo,
+} from "@/lib/estoque-inicial";
+import {
+  consultarSaldosEstoqueInicialCatalogo,
+  repositorioEstoqueInicialDb,
+} from "@/lib/estoque-inicial-db";
+import {
+  ehTipoServicoGrafico,
   ErroProdutoGrafico,
+  normalizarTipoGrafico,
   salvarProdutoGrafico,
   type RepositorioProdutoGrafico,
 } from "@/lib/produtos-graficos-cadastro";
@@ -128,6 +139,25 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
       throw new ErroProdutoGrafico("ITEM_INVALIDO", "Item gráfico inválido.");
     }
     const s = await exigirPermissao(id ? "catalogo.editar" : "catalogo.criar");
+    // Serviço gráfico não tem estoque; produto gráfico tem os dois saldos.
+    const familiaEscolhida = normalizarTipoGrafico(fd.get("tipoGrafico"));
+    if (familiaEscolhida !== "servico") {
+      const qtdFiscal = lerQuantidadeEstoqueInicial(fd.get("estoqueFiscal"), "Estoque inicial fiscal");
+      const qtdGerencial = lerQuantidadeEstoqueInicial(fd.get("estoqueGerencial"), "Estoque inicial gerencial");
+      const saldosAtuais = id
+        ? await consultarSaldosEstoqueInicialCatalogo(s.empresa.id, { tipo: "item", itemId: id, produtoRevenda: false })
+        : null;
+      checarPermissaoEstoqueInicial(
+        { empresaId: s.empresa.id, usuarioId: s.usuario.id, permissoes: s.usuario.permissoes },
+        {
+          modo: id ? "ajuste" : "inicial",
+          fiscalQtd: qtdFiscal,
+          gerencialQtd: qtdGerencial,
+          saldoAtualFiscal: saldosAtuais?.fiscal,
+          saldoAtualGerencial: saldosAtuais?.gerencial,
+        },
+      );
+    }
     const resultado = await salvarProdutoGrafico(repositorioGrafico(), {
       empresaId: s.empresa.id,
       id,
@@ -155,7 +185,6 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
         cClassTrib: fd.get("cClassTrib"),
         codigoServico: fd.get("codigoServico"),
         naturezaFiscal: fd.get("naturezaFiscal"),
-        fiscalParaPdv: fd.get("fiscalParaPdv"),
         prazoPadraoDias: fd.get("prazoPadraoDias"),
         permiteOrcamento: fd.get("permiteOrcamento") === "on",
         permiteVendaDireta: fd.get("permiteVendaDireta") === "on",
@@ -163,6 +192,22 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
         ativo: fd.get("ativo") === "on",
       },
     });
+    const ehServico = ehTipoServicoGrafico(resultado.dados.tipo ?? "");
+    const estoqueInicial = ehServico
+      ? null
+      : await repositorioEstoqueInicialDb().comTransacao((repo) =>
+          registrarEstoqueInicialCatalogo(repo, {
+            empresaId: s.empresa.id,
+            usuarioId: s.usuario.id,
+            permissoes: s.usuario.permissoes,
+          }, {
+            alvo: { tipo: "item", itemId: resultado.id, produtoRevenda: false },
+            fiscal: fd.get("estoqueFiscal"),
+            gerencial: fd.get("estoqueGerencial"),
+            modo: resultado.criado ? "inicial" : "ajuste",
+            motivo: fd.get("motivoEstoque"),
+          }),
+        );
     await registrarAuditoria({
       empresaId: s.empresa.id,
       usuarioId: s.usuario.id,
@@ -175,7 +220,7 @@ export async function salvarProdutoGraficoAction(fd: FormData) {
         produtoRevenda: false,
         tipo: resultado.dados.tipo,
         naturezaFiscal: resultado.dados.naturezaFiscal,
-        fiscalParaPdv: resultado.dados.fiscalParaPdv,
+        estoqueInicial,
       },
     });
     destino = `/produtos-servicos-graficos/${resultado.id}?msg=${encodeURIComponent(

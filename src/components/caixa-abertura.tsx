@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatarValorCaixa } from "@/lib/caixa-fechamento-ui";
@@ -8,7 +8,7 @@ import { formatarValorCaixa } from "@/lib/caixa-fechamento-ui";
 const navy = "#0c2340";
 const gold = "#b8956a";
 
-type Terminal = { id: number; codigo: string; nome: string; ativo: boolean };
+type TerminalEstacao = { id: number; codigo: string; nome: string };
 
 type SaldoSugerido = {
   valorSugerido: number;
@@ -33,18 +33,17 @@ export function CaixaAbertura({
   operadorNome,
   operadorPerfil,
   empresaNome,
-  terminalIdInicial,
   podeAbrir,
 }: {
   operadorNome: string;
   operadorPerfil: string;
   empresaNome: string;
-  terminalIdInicial: number | null;
   podeAbrir: boolean;
 }) {
   const router = useRouter();
-  const [terminais, setTerminais] = useState<Terminal[]>([]);
-  const [terminalId, setTerminalId] = useState<number | "">(terminalIdInicial ?? "");
+  const [terminalEstacao, setTerminalEstacao] = useState<TerminalEstacao | null>(null);
+  const [situacaoEstacao, setSituacaoEstacao] = useState<"carregando" | "vinculada" | "pendente" | "rejeitada" | "nenhuma" | "indisponivel">("carregando");
+  const [terminalId, setTerminalId] = useState<number | "">("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [sessaoAbertaId, setSessaoAbertaId] = useState<number | null>(null);
@@ -52,10 +51,7 @@ export function CaixaAbertura({
   const [valorAbertura, setValorAbertura] = useState("");
   const [abrindo, setAbrindo] = useState(false);
 
-  const terminal = useMemo(
-    () => terminais.find((item) => item.id === terminalId) ?? null,
-    [terminais, terminalId],
-  );
+  const terminal = terminalEstacao;
 
   useEffect(() => {
     let cancelado = false;
@@ -63,23 +59,27 @@ export function CaixaAbertura({
       setCarregando(true);
       setErro("");
       try {
-        const resposta = await fetch("/api/pdv/terminais?apenasAtivos=1", { cache: "no-store" });
-        const corpo = await lerJson(resposta);
-        if (!resposta.ok) {
-          if (!cancelado) setErro(String(corpo.erro ?? "Não foi possível listar terminais."));
+        const estacao = await window.cdsDesktop?.consultarEstacao?.();
+        if (cancelado) return;
+        if (!estacao?.ok) {
+          setSituacaoEstacao("indisponivel");
           return;
         }
-        const dados = Array.isArray(corpo.dados) ? (corpo.dados as Terminal[]) : [];
-        if (cancelado) return;
-        setTerminais(dados);
-        setTerminalId((atual) => {
-          if (atual !== "" && dados.some((item) => item.id === atual)) return atual;
-          if (terminalIdInicial && dados.some((item) => item.id === terminalIdInicial)) return terminalIdInicial;
-          if (dados.length === 1) return dados[0].id;
-          return "";
-        });
+        const dados = estacao.dados as
+          | { situacao?: string; terminal?: { id?: number; codigo?: string; nome?: string } }
+          | undefined;
+        const situacao = dados?.situacao ?? "nenhuma";
+        setSituacaoEstacao(situacao as typeof situacaoEstacao);
+        const t = dados?.terminal;
+        if (situacao === "vinculada" && typeof t?.id === "number") {
+          setTerminalEstacao({ id: t.id, codigo: t.codigo ?? "", nome: t.nome ?? "" });
+          setTerminalId(t.id);
+        } else {
+          setTerminalEstacao(null);
+          setTerminalId("");
+        }
       } catch {
-        if (!cancelado) setErro("Falha de comunicação ao listar terminais.");
+        if (!cancelado) setSituacaoEstacao("indisponivel");
       } finally {
         if (!cancelado) setCarregando(false);
       }
@@ -87,7 +87,7 @@ export function CaixaAbertura({
     return () => {
       cancelado = true;
     };
-  }, [terminalIdInicial]);
+  }, []);
 
   useEffect(() => {
     if (terminalId === "") {
@@ -134,7 +134,7 @@ export function CaixaAbertura({
       return;
     }
     if (terminalId === "") {
-      setErro("Selecione o terminal antes de abrir o caixa.");
+      setErro("Esta estação precisa de identificação e aprovação pelo ERP antes de abrir o caixa.");
       return;
     }
     if (sessaoAbertaId) {
@@ -182,7 +182,7 @@ export function CaixaAbertura({
           {[
             ["Empresa", empresaNome],
             ["Operador", `${operadorNome} · ${operadorPerfil}`],
-            ["Terminal", terminal ? `${terminal.codigo} — ${terminal.nome}` : "Selecione o terminal"],
+            ["Terminal", terminal ? `${terminal.codigo} — ${terminal.nome}` : situacaoEstacao === "carregando" ? "Identificando estação…" : "Estação não identificada"],
             ["Saldo sugerido", sugestao ? formatarValorCaixa(sugestao.valorSugerido) : "Não disponível"],
           ].map(([k, v]) => (
             <div key={k}>
@@ -194,26 +194,13 @@ export function CaixaAbertura({
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        {carregando && <p className="text-sm text-slate-600">Carregando terminais…</p>}
-        {!carregando && terminais.length === 0 && (
-          <p className="text-sm text-amber-900">Nenhum terminal ativo cadastrado. Cadastre e ative um terminal antes de abrir o caixa.</p>
-        )}
-        {terminais.length > 1 && (
-          <label className="mb-4 block text-sm">
-            <span className="mb-1 block font-semibold text-slate-700">Terminal</span>
-            <select
-              className="w-full rounded-lg border border-slate-300 px-3 py-2"
-              value={terminalId}
-              onChange={(e) => setTerminalId(e.target.value ? Number(e.target.value) : "")}
-            >
-              <option value="">Selecione</option>
-              {terminais.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.codigo} — {item.nome}
-                </option>
-              ))}
-            </select>
-          </label>
+        {carregando && <p className="text-sm text-slate-600">Identificando estação…</p>}
+        {!carregando && situacaoEstacao !== "vinculada" && (
+          <p className="text-sm text-amber-900">
+            {situacaoEstacao === "pendente" || situacaoEstacao === "rejeitada"
+              ? "Esta estação aguarda identificação e aprovação pelo ERP (menu Nome deste PDV). O caixa só pode ser aberto após a aprovação."
+              : "Esta estação precisa de identificação e aprovação pelo ERP (menu Nome deste PDV) para abrir o caixa."}
+          </p>
         )}
 
         {sugestao && (

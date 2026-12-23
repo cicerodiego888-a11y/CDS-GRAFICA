@@ -22,8 +22,9 @@ import {
   estadoF12Confirmado,
   type EstadoF12Ui,
 } from "@/lib/pdv-f12-ui";
+import { PdvNomeEstacao } from "@/components/pdv-nome-estacao";
 
-type Terminal = { id: number; codigo: string; nome: string; ativo: boolean };
+type TerminalVinculado = { id: number; codigo: string; nome: string };
 
 type SessaoCaixaAberta = {
   id: number;
@@ -43,6 +44,8 @@ type ProdutoPdv = {
   precoVenda: number;
   origemCatalogo: "produto_comercial" | "produto_grafico" | "servico_grafico";
   saldoGerencial: number | null;
+  /** Saldo total disponível (fiscal + gerencial), somente para UX do PDV. */
+  disponibilidadeFisica?: number | null;
 };
 
 type LinhaCarrinhoLocal = { produtoId: number; quantidade: string };
@@ -85,13 +88,12 @@ type OverlayId =
   | "pay"
   | "done"
   | "client"
-  | "company"
   | "cancel"
-  | "valor"
   | "qty"
   | "calc"
   | "menu"
-  | "terminal"
+  | "nomePdv"
+  | "estoque"
   | null;
 
 type PagamentoUi = "dinheiro" | "pix" | "cartao";
@@ -140,6 +142,12 @@ function iniciais(nome: string) {
   return partes[0].slice(0, 1).toUpperCase();
 }
 
+/** Quantidade no PDV: até 4 casas, sem zeros à direita desnecessários. */
+function formatarQuantidadeUi(valor: number): string {
+  if (!Number.isFinite(valor)) return "0";
+  return String(Number(valor.toFixed(4)));
+}
+
 export function PdvOperacao({
   operador,
   empresaNome,
@@ -157,7 +165,8 @@ export function PdvOperacao({
 }) {
   const router = useRouter();
   const buscaRef = useRef<HTMLInputElement>(null);
-  const [terminais, setTerminais] = useState<Terminal[]>([]);
+  const [terminalVinculado, setTerminalVinculado] = useState<TerminalVinculado | null>(null);
+  const [situacaoEstacao, setSituacaoEstacao] = useState<"carregando" | "vinculada" | "pendente" | "rejeitada" | "nenhuma" | "indisponivel">("carregando");
   const [terminalId, setTerminalId] = useState<number | "">("");
   const [carregandoTerminais, setCarregandoTerminais] = useState(true);
   const [erroTerminais, setErroTerminais] = useState("");
@@ -213,13 +222,18 @@ export function PdvOperacao({
   const [erroVenda, setErroVenda] = useState("");
   const [resultadoDesconhecido, setResultadoDesconhecido] = useState(false);
   const [vendaConfirmada, setVendaConfirmada] = useState<VendaConfirmadaUi | null>(null);
+  const [pendenteEstoque, setPendenteEstoque] = useState<{
+    produto: ProdutoPdv;
+    solicitada: number;
+    disponivel: number;
+  } | null>(null);
 
   const carrinhoTravado = overlay === "cash" || overlay === "pay" || overlay === "done" || enviandoVenda || resultadoDesconhecido || Boolean(vendaConfirmada);
   const caixaAberto = caixa?.status === "aberta";
   const totaisConfiaveis = Boolean(resultado) && !calculoPendente && !erroCarrinho;
   const bloqueioF12 = bloqueioFinalizacaoPorF12(f12Disponivel === "ok" ? f12Estado : null);
   const modoF12PermiteVenda = bloqueioF12.ok;
-  const terminalSelecionado = terminais.find((t) => t.id === terminalId) ?? null;
+  const terminalSelecionado = terminalVinculado;
   const clienteNome = clienteId == null ? "Consumidor final" : (clientes.find((c) => c.id === clienteId)?.nome ?? "Consumidor final");
   const f12On = f12Estado?.configurado === true && f12Estado.f12Ativo === true;
 
@@ -257,29 +271,42 @@ export function PdvOperacao({
 
   useEffect(() => {
     let cancelado = false;
-    (async () => {
-      setCarregandoTerminais(true);
-      setErroTerminais("");
+    async function consultarEstacaoVinculada() {
       try {
-        const resposta = await fetch("/api/pdv/terminais?apenasAtivos=1", { cache: "no-store" });
-        const corpo = await lerJson(resposta);
-        if (!resposta.ok) {
-          if (!cancelado) setErroTerminais(String(corpo.erro ?? "Não foi possível listar terminais."));
+        const estacao = await window.cdsDesktop?.consultarEstacao?.();
+        if (cancelado) return;
+        if (!estacao?.ok) {
+          setSituacaoEstacao("indisponivel");
+          setErroTerminais("");
           return;
         }
-        const dados = Array.isArray(corpo.dados) ? (corpo.dados as Terminal[]) : [];
-        if (!cancelado) {
-          setTerminais(dados);
-          if (dados.length === 1) setTerminalId(dados[0].id);
+        const dados = estacao.dados as
+          | { situacao?: string; terminal?: { id?: number; codigo?: string; nome?: string } }
+          | undefined;
+        const situacao = dados?.situacao ?? "nenhuma";
+        setSituacaoEstacao(situacao as typeof situacaoEstacao);
+        const terminal = dados?.terminal;
+        if (situacao === "vinculada" && typeof terminal?.id === "number") {
+          setTerminalVinculado({ id: terminal.id, codigo: terminal.codigo ?? "", nome: terminal.nome ?? "" });
+          setTerminalId(terminal.id);
+        } else {
+          setTerminalVinculado(null);
+          setTerminalId("");
         }
+        setErroTerminais("");
       } catch {
-        if (!cancelado) setErroTerminais("Falha de comunicação ao listar terminais.");
+        if (!cancelado) setSituacaoEstacao("indisponivel");
       } finally {
         if (!cancelado) setCarregandoTerminais(false);
       }
-    })();
+    }
+    void consultarEstacaoVinculada();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void consultarEstacaoVinculada();
+    }, 15000);
     return () => {
       cancelado = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -363,59 +390,54 @@ export function PdvOperacao({
     };
   }, [terminalId, consultarF12, f12Alterando]);
 
-  const salvarF12Pdv = useCallback(async (ativo: boolean) => {
+  // CG-F12-POLITICA-01 — toggle direto F↔G: o servidor decide autorização,
+  // destino da escrita (terminal/global) e devolve o estado oficial.
+  const alternarF12Pdv = useCallback(() => {
     if (terminalId === "" || !podeAlterarF12 || f12Disponivel !== "ok" || f12Alterando) return;
+    // CG-F12-POLITICA-01 — o servidor decide: operador respeita a política;
+    // estado NULL só é resolvido por administrador (erro claro se negado).
+    if (f12Estado?.podeAlterar === false) return;
     const idTerminal = terminalId;
     const requestId = ++f12Request.current;
     f12SavingRef.current = true;
     setF12Alterando(true);
     setF12Erro("");
-    try {
-      const resposta = await fetch("/api/pdv/f12/estado", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ terminalId: idTerminal, ativo }),
-      });
-      const corpo = await lerJson(resposta);
-      if (requestId !== f12Request.current) return;
-      if (!resposta.ok || !estadoF12Confirmado(corpo) || corpo.terminalId !== idTerminal || corpo.f12Ativo !== ativo) {
-        const msg = erroDaResposta(corpo, "Não foi possível salvar a configuração F12 deste terminal.");
-        setF12Erro(msg);
-        avisarErro(msg, "F12");
-        return;
-      }
-      setF12Estado(corpo);
-      setF12Disponivel("ok");
-      cdsinhoFalar(ativo ? "F12 deste terminal ligado. A venda comercial pode ser finalizada; nenhum documento fiscal será emitido nesta versão." : "F12 deste terminal desligado.");
-      const ipc = window.cdsDesktop?.notificarF12Alterado;
-      if (ipc) {
-        try {
-          await ipc();
-        } catch {
-          /* outra janela atualiza no intervalo */
+    void (async () => {
+      try {
+        const resposta = await fetch("/api/pdv/f12/estado", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ terminalId: idTerminal }),
+        });
+        const corpo = await lerJson(resposta);
+        if (requestId !== f12Request.current) return;
+        if (!resposta.ok || !estadoF12Confirmado(corpo) || corpo.terminalId !== idTerminal) {
+          const msg = erroDaResposta(corpo, "Não foi possível alternar o F12.");
+          setF12Erro(msg);
+          avisarErro(msg, "F12");
+          return;
         }
+        setF12Estado(corpo);
+        setF12Disponivel("ok");
+        cdsinhoFalar(corpo.f12Ativo === true ? "Modo F (Fiscal) ativado." : "Modo G (Gerencial) ativado.");
+        const ipc = window.cdsDesktop?.notificarF12Alterado;
+        if (ipc) {
+          try {
+            await ipc();
+          } catch {
+            /* outra janela atualiza no intervalo */
+          }
+        }
+      } catch {
+        if (requestId === f12Request.current) {
+          setF12Erro("Falha de comunicação ao alternar o F12.");
+        }
+      } finally {
+        f12SavingRef.current = false;
+        setF12Alterando(false);
       }
-    } catch {
-      if (requestId === f12Request.current) {
-        setF12Erro("Falha de comunicação ao salvar a configuração F12 deste terminal.");
-      }
-    } finally {
-      f12SavingRef.current = false;
-      setF12Alterando(false);
-    }
-  }, [terminalId, podeAlterarF12, f12Disponivel, f12Alterando, avisarErro]);
-
-  const alternarF12Pdv = useCallback(() => {
-    if (!podeAlterarF12) {
-      avisarErro("Alternar F12 exige permissão caixa.abrir.", "F12");
-      return;
-    }
-    if (f12Estado?.configurado && f12Estado.f12Ativo !== null) {
-      void salvarF12Pdv(!f12Estado.f12Ativo);
-      return;
-    }
-    avisarErro("F12 deste terminal ainda não está configurado.", "F12");
-  }, [podeAlterarF12, f12Estado, salvarF12Pdv, avisarErro]);
+    })();
+  }, [terminalId, podeAlterarF12, f12Disponivel, f12Alterando, f12Estado, avisarErro]);
 
   const carregarProdutos = useCallback(async (q: string, destino: "busca" | "promo") => {
     if (destino === "busca") {
@@ -521,6 +543,7 @@ export function PdvOperacao({
           precoVenda: Number(item.precoUnitario),
           origemCatalogo: item.origemCatalogo,
           saldoGerencial: item.saldoGerencial == null ? null : Number(item.saldoGerencial),
+          disponibilidadeFisica: map.get(item.produtoId)?.disponibilidadeFisica ?? null,
         });
       }
     }
@@ -529,8 +552,12 @@ export function PdvOperacao({
 
   function exigirCaixa() {
     if (terminalId === "") {
-      avisarErro(terminais.length === 0 ? "Nenhum terminal ativo cadastrado." : "Selecione o terminal do PDV.", "Terminal");
-      if (terminais.length > 1) setOverlay("terminal");
+      avisarErro(
+        situacaoEstacao === "vinculada"
+          ? "Terminal da estação indisponível. Atualize a tela do PDV."
+          : "Esta estação precisa de identificação e aprovação pelo ERP antes de operar o PDV.",
+        "Estação",
+      );
       return false;
     }
     if (caixaAberto) return true;
@@ -547,8 +574,49 @@ export function PdvOperacao({
     });
   }
 
+  // CG-F12-POLITICA-01 — verificação de estoque insuficiente na inclusão.
+  // Regra: somente quando a configuração avançada está DESLIGADA e o saldo
+  // total disponível é conhecido. O operador vê apenas o total — nunca a
+  // divisão fiscal/gerencial. O backend continua sendo a autoridade final.
+  function verificarEstoqueAntesDeInserir(produto: ProdutoPdv, quantidadeAdicionar: number): boolean {
+    if (produto.origemCatalogo === "servico_grafico") return true;
+    if (f12Estado?.estoqueNegativo === true) return true;
+    const disponivel = produto.disponibilidadeFisica;
+    if (disponivel == null || !Number.isFinite(disponivel)) return true;
+    const jaNoCarrinho = Number(linhas.find((l) => l.produtoId === produto.id)?.quantidade) || 0;
+    const solicitada = jaNoCarrinho + quantidadeAdicionar;
+    if (solicitada <= disponivel + 1e-9) return true;
+    if (disponivel <= 0) {
+      avisarErro(`Estoque insuficiente para ${produto.descricao}.`, "Estoque");
+      return false;
+    }
+    setPendenteEstoque({ produto, solicitada, disponivel });
+    setOverlay("estoque");
+    return false;
+  }
+
+  function inserirQuantidadeDisponivel(p: { produto: ProdutoPdv; disponivel: number }) {
+    const quantidade = Number(p.disponivel.toFixed(4));
+    if (!Number.isFinite(quantidade) || quantidade <= 0) return;
+    setRefsProdutos((atual) => ({ ...atual, [p.produto.id]: p.produto }));
+    atualizarLinhas((atual) => {
+      const idx = atual.findIndex((l) => l.produtoId === p.produto.id);
+      const texto = formatarQuantidadeUi(quantidade);
+      if (idx >= 0) {
+        const copia = [...atual];
+        copia[idx] = { ...copia[idx], quantidade: texto };
+        setSelecionado(idx);
+        return copia;
+      }
+      setSelecionado(atual.length);
+      return [...atual, { produtoId: p.produto.id, quantidade: texto }];
+    });
+    cdsinhoFalar(`${p.produto.descricao} lançado.`);
+  }
+
   function adicionarProduto(produto: ProdutoPdv, quantidade = 1) {
     if (!exigirCaixa() || carrinhoTravado) return false;
+    if (!verificarEstoqueAntesDeInserir(produto, quantidade)) return false;
     setRefsProdutos((atual) => ({ ...atual, [produto.id]: produto }));
     atualizarLinhas((atual) => {
       const idx = atual.findIndex((l) => l.produtoId === produto.id);
@@ -823,15 +891,19 @@ export function PdvOperacao({
       return;
     }
     if (terminalId === "") {
-      avisarErro(terminais.length === 0 ? "Nenhum terminal ativo cadastrado." : "Selecione o terminal do PDV.", "Terminal");
-      if (terminais.length > 1) setOverlay("terminal");
+      avisarErro(
+        situacaoEstacao === "vinculada"
+          ? "Terminal da estação indisponível. Atualize a tela do PDV."
+          : "Esta estação precisa de identificação e aprovação pelo ERP antes de abrir o caixa.",
+        "Estação",
+      );
       return;
     }
     if (!podeAbrirCaixa) {
       avisarErro("Sem permissão caixa.abrir. Peça a um responsável para abrir o caixa.", "Caixa fechado");
       return;
     }
-    router.push(`/pdv/abertura?terminalId=${terminalId}`);
+    router.push("/pdv/abertura");
   }
 
   function limparVenda() {
@@ -876,6 +948,7 @@ export function PdvOperacao({
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        if (overlay === "estoque") setPendenteEstoque(null);
         if (overlay) setOverlay(null);
         else pedirCancelar();
         return;
@@ -884,9 +957,6 @@ export function PdvOperacao({
         e.preventDefault();
         buscaRef.current?.focus();
         buscaRef.current?.select();
-      } else if (e.key === "F2") {
-        e.preventDefault();
-        if (exigirCaixa()) setOverlay("valor");
       } else if (e.key === "F4") {
         e.preventDefault();
         if (!linhas.length) {
@@ -1006,11 +1076,10 @@ export function PdvOperacao({
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
               <span id="caixaBtnText">{caixaAberto ? "Fechar Caixa" : "Abrir Caixa"}</span>
             </button>
-            <button type="button" className="pill company" id="companyPill" title="Empresa da venda" onClick={() => setOverlay(terminais.length > 1 ? "terminal" : "company")}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M2 21h20M9 7h2m-2 4h2m-2 4h2m4-8h.01M15 11h.01M15 15h.01" /></svg>
-              <span id="companyText">{empresaNome}{terminalSelecionado ? ` · ${terminalSelecionado.codigo}` : ""}</span>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
+            <span className="pill company" id="companyPill" title="Terminal vinculado a esta estação">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+              <span id="companyText">{terminalSelecionado ? `${terminalSelecionado.codigo} — ${terminalSelecionado.nome}` : situacaoEstacao === "carregando" ? "Identificando estação…" : "Estação não identificada"}</span>
+            </span>
             <span className="operator">
               <span className="avatar" aria-hidden="true">{iniciais(operador.nome)}</span>
               <span><span className="op-name">{operador.nome.toUpperCase()}</span><span className="op-role">Operador · {operador.perfil}</span></span>
@@ -1079,32 +1148,25 @@ export function PdvOperacao({
                   Itens da Venda
                 </h2>
                 <span className="spacer" />
-                <button type="button" className="btn-outline-blue" id="valorBtnTop" onClick={() => { if (exigirCaixa()) setOverlay("valor"); }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2H2v10l9.3 9.3a1.7 1.7 0 0 0 2.4 0l7.6-7.6a1.7 1.7 0 0 0 0-2.4z" /><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none" /></svg>
-                  Venda por Valor
-                </button>
                 <button type="button" className="btn-gray" id="clearBtn" onClick={() => { if (!linhas.length) { avisarErro("Não tem nada pra limpar.", "Carrinho vazio"); return; } limparVenda(); }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7" /></svg>
                   Limpar
                 </button>
               </div>
               <div className="empresa-strip" id="empresaStrip">
-                {linhas.length === 0
-                  ? "Empresa da venda: carrinho vazio."
-                  : `Empresa da venda: ${empresaNome}${terminalSelecionado ? ` · Terminal ${terminalSelecionado.codigo}` : ""}`}
-              </div>
-              <div className="origem-strip">
-                <span className="o-left">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10v10h16V10M3 6l1.5-3h15L21 6c0 1.7-1.3 3-3 3-1.2 0-2.2-.6-2.7-1.5C14.8 8.4 13.5 9 12 9s-2.8-.6-3.3-1.5C8.2 8.4 7.2 9 6 9 4.3 9 3 7.7 3 6zM9.5 20v-5h5v5" /></svg>
-                  Origem da Venda: 01 — LOJA FÍSICA
-                </span>
-                <small>(automática — loja física)</small>
+                {terminalSelecionado
+                  ? `Terminal: ${terminalSelecionado.codigo}${terminalSelecionado.nome ? ` — ${terminalSelecionado.nome}` : ""}`
+                  : "Esta estação ainda não foi identificada no ERP."}
               </div>
               {(erroTerminais || erroCaixa || erroCarrinho || f12Erro) && (
                 <p className="search-hint" role="alert">{erroTerminais || erroCaixa || erroCarrinho || f12Erro}</p>
               )}
-              {!carregandoTerminais && terminais.length === 0 && (
-                <p className="search-hint">Nenhum terminal ativo cadastrado. Cadastre e ative um terminal antes de usar o PDV.</p>
+              {!carregandoTerminais && situacaoEstacao !== "vinculada" && situacaoEstacao !== "carregando" && (
+                <p className="search-hint">
+                  {situacaoEstacao === "pendente" || situacaoEstacao === "rejeitada"
+                    ? "Esta estação aguarda identificação e aprovação pelo ERP (menu Nome deste PDV)."
+                    : "Esta estação precisa de identificação e aprovação pelo ERP para operar o caixa."}
+                </p>
               )}
               <div className="items-scroll">
                 <table className="items" aria-label="Itens da venda">
@@ -1284,10 +1346,6 @@ export function PdvOperacao({
               </div>
 
               <div className="big-actions">
-                <button type="button" className="big-btn blue" id="valorBtn" onClick={() => { if (exigirCaixa()) setOverlay("valor"); }}>
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01" /></svg>
-                  <span><span className="bb-main">VENDA POR VALOR</span><span className="bb-sub">Digite o valor + qtd de itens (F2)</span></span>
-                </button>
                 <button type="button" className="big-btn green" id="finishBtn" onClick={abrirPagamento}>
                   <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9.2" /><path d="m8.2 12.4 2.6 2.6 5-5.6" /></svg>
                   <span><span className="bb-main">FINALIZAR VENDA</span><span className="bb-sub">(F10)</span></span>
@@ -1309,10 +1367,6 @@ export function PdvOperacao({
           <button type="button" className="sc active" data-act="buscar" onClick={() => { buscaRef.current?.focus(); buscaRef.current?.select(); }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg>
             <b>F1</b> Buscar
-          </button>
-          <button type="button" className="sc" data-act="valor" onClick={() => { if (exigirCaixa()) setOverlay("valor"); }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2H2v10l9.3 9.3a1.7 1.7 0 0 0 2.4 0l7.6-7.6a1.7 1.7 0 0 0 0-2.4z" /><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none" /></svg>
-            <b>F2</b> Venda por Valor
           </button>
           <button type="button" className="sc" data-act="qtd" onClick={() => { if (!linhas.length) { avisarErro("Lança um item primeiro.", "Carrinho vazio"); return; } setQtyValor(linhas[selecionado]?.quantidade ?? "1"); setOverlay("qty"); }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></svg>
@@ -1357,11 +1411,11 @@ export function PdvOperacao({
             <span id="statusCompany">Empresa: {empresaNome}</span>
           </span>
           <span className="status-sep" aria-hidden="true" />
-          <span className="status-item" title="F12 deste terminal">
+          <span className="status-item" title="Modo F/G deste terminal (tecla F12 alterna)">
             {f12Disponivel === "carregando"
-              ? "Carregando configuração F12"
+              ? "Carregando F12…"
               : f12Disponivel === "ok" && f12Estado?.configurado
-                ? `F12 ${f12On ? "ON" : "OFF"}`
+                ? `F12 ${f12Estado.modo ?? (f12On ? "F" : "G")} · ${f12On ? "Fiscal" : "Gerencial"}`
                 : f12Disponivel === "ok"
                   ? "F12 não configurado"
                   : "F12 —"}
@@ -1500,32 +1554,6 @@ export function PdvOperacao({
         </div>
       </div>
 
-      <div className={`overlay${overlay === "company" ? " open" : ""}`} id="companyOverlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
-        <div className="modal">
-          <h3 id="companyTitle">Empresa da venda</h3>
-          <p className="sub">Empresa única da sessão autenticada.</p>
-          <div className="opt-list" id="companyList">
-            <button type="button" className="opt sel"><span>{empresaNome}<small>Empresa da sessão</small></span></button>
-          </div>
-          <div className="row-btns"><button type="button" className="btn" id="companyClose" onClick={() => setOverlay(null)}>Voltar</button></div>
-        </div>
-      </div>
-
-      <div className={`overlay${overlay === "terminal" ? " open" : ""}`} role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
-        <div className="modal">
-          <h3>Terminal do PDV</h3>
-          <p className="sub">O F12 e o caixa são independentes por terminal.</p>
-          <div className="opt-list">
-            {terminais.map((t) => (
-              <button key={t.id} type="button" className={`opt${terminalId === t.id ? " sel" : ""}`} onClick={() => { setTerminalId(t.id); setOverlay(null); }}>
-                <span>{t.codigo} — {t.nome}<small>Terminal ativo</small></span>
-              </button>
-            ))}
-          </div>
-          <div className="row-btns"><button type="button" className="btn" onClick={() => setOverlay(null)}>Voltar</button></div>
-        </div>
-      </div>
-
       <div className={`overlay${overlay === "cancel" ? " open" : ""}`} id="cancelOverlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
         <div className="modal">
           <h3 id="cancelTitle">Cancelar esta venda?</h3>
@@ -1537,13 +1565,27 @@ export function PdvOperacao({
         </div>
       </div>
 
-      <div className={`overlay${overlay === "valor" ? " open" : ""}`} id="valorOverlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
-        <div className="modal">
-          <h3 id="valorTitle">Venda por valor</h3>
-          <p className="sub">O CDS Gráfica só lança itens do catálogo. Não há item avulso com preço livre nesta versão.</p>
+      <div className={`overlay${overlay === "estoque" && pendenteEstoque ? " open" : ""}`} role="dialog" aria-modal="true" aria-labelledby="estoqueTitle" onClick={(e) => { if (e.target === e.currentTarget) { setOverlay(null); setPendenteEstoque(null); } }}>
+        <div className="modal" style={{ maxWidth: 380 }}>
+          <h3 id="estoqueTitle" style={{ fontSize: 15, fontWeight: 600 }}>Estoque insuficiente</h3>
+          <div className="sub" style={{ fontSize: 13, lineHeight: 1.5 }}>
+            <p>Quantidade solicitada: {pendenteEstoque ? formatarQuantidadeUi(pendenteEstoque.solicitada) : ""} {pendenteEstoque?.produto.unidade ?? ""}</p>
+            <p>Saldo disponível: {pendenteEstoque ? formatarQuantidadeUi(pendenteEstoque.disponivel) : ""} {pendenteEstoque?.produto.unidade ?? ""}</p>
+            <p style={{ marginTop: 6 }}>Deseja inserir {pendenteEstoque ? formatarQuantidadeUi(pendenteEstoque.disponivel) : ""} {pendenteEstoque?.produto.unidade ?? ""} disponíveis?</p>
+          </div>
           <div className="row-btns">
-            <button type="button" className="btn" id="valorCancel" onClick={() => setOverlay(null)}>Voltar</button>
-            <button type="button" className="btn primary" id="valorConfirm" onClick={() => { setOverlay(null); buscaRef.current?.focus(); }}>Buscar no catálogo</button>
+            <button type="button" className="btn" onClick={() => { setOverlay(null); setPendenteEstoque(null); }}>Não</button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                if (pendenteEstoque) inserirQuantidadeDisponivel(pendenteEstoque);
+                setOverlay(null);
+                setPendenteEstoque(null);
+              }}
+            >
+              Sim, inserir {pendenteEstoque ? formatarQuantidadeUi(pendenteEstoque.disponivel) : ""} {pendenteEstoque?.produto.unidade ?? ""}
+            </button>
           </div>
         </div>
       </div>
@@ -1557,7 +1599,14 @@ export function PdvOperacao({
             <button type="button" className="btn" id="qtyCancel" onClick={() => setOverlay(null)}>Voltar</button>
             <button type="button" className="btn primary" id="qtyConfirm" onClick={() => {
               const linha = linhas[selecionado];
-              if (linha) alterarQuantidade(linha.produtoId, qtyValor.replace(",", "."));
+              if (!linha) { setOverlay(null); return; }
+              const produto = catalogoPorId.get(linha.produtoId);
+              const atualQ = Number(linha.quantidade) || 0;
+              const novaQ = Number(String(qtyValor).replace(",", ".")) || 0;
+              if (produto && novaQ > atualQ && !verificarEstoqueAntesDeInserir(produto, novaQ - atualQ)) {
+                return;
+              }
+              alterarQuantidade(linha.produtoId, qtyValor.replace(",", "."));
               setOverlay(null);
             }}>Aplicar</button>
           </div>
@@ -1589,10 +1638,16 @@ export function PdvOperacao({
                 <span className="m-name">{m.nome}</span><span className="m-desc">{m.desc}</span>
               </button>
             ))}
+            <button type="button" className="menu-item" id="nomeDestePdvBtn" onClick={() => setOverlay("nomePdv")}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="2" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" /></svg>
+              <span className="m-name">Nome deste PDV</span><span className="m-desc">Identificação desta estação</span>
+            </button>
           </div>
           <div className="row-btns"><button type="button" className="btn primary" id="menuBack" onClick={() => setOverlay(null)}>Voltar ao PDV</button></div>
         </div>
       </div>
+
+      <PdvNomeEstacao aberto={overlay === "nomePdv"} onFechar={() => setOverlay(null)} podeGerenciar={operador.perfil === "super_admin"} />
 
       <div id="toast" role="status" aria-live="polite" className={toast ? "show" : ""}>{toast}</div>
     </div>

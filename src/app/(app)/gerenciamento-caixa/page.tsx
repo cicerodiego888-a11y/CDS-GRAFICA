@@ -1,4 +1,6 @@
 import { exigirPermissao, temPermissao } from "@/lib/auth";
+import { ehSuperAdmin } from "@/lib/implantacao-empresa";
+import { GerenciamentoCaixaSolicitacoes } from "@/components/gerenciamento-caixa-solicitacoes";
 import { GerenciamentoCaixaTerminais } from "@/components/gerenciamento-caixa-terminais";
 import { Badge, Card, PageHeader, Tabela } from "@/components/ui";
 import {
@@ -32,6 +34,10 @@ export default async function GerenciamentoCaixaPage() {
         empresaNome={empresaNome}
         podeGerenciar={temPermissao(sessao, "caixa.abrir")}
       />
+
+      <div className="mt-6">
+        <GerenciamentoCaixaSolicitacoes visivel={ehSuperAdmin(sessao.usuario.perfil)} />
+      </div>
 
       <div className="mt-6 space-y-6">
         <Card titulo="Sessões abertas">

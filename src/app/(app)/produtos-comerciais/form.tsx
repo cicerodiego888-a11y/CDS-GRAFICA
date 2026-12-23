@@ -1,19 +1,26 @@
 import type { itens } from "@/db/schema";
 import { Card, Field, btn, input } from "@/components/ui";
+import { EstoqueInicialFields } from "@/components/estoque-inicial-fields";
 import { UNIDADES } from "@/lib/pricing";
 import { salvarProdutoComercialAction } from "./actions";
 
 type Item = typeof itens.$inferSelect;
 
-export function ProdutoComercialForm({ item }: { item?: Item }) {
+export function ProdutoComercialForm({
+  item,
+  saldosIniciais,
+}: {
+  item?: Item;
+  saldosIniciais?: { fiscal: string; gerencial: string };
+}) {
   const i = item;
   return (
     <form action={salvarProdutoComercialAction} className="space-y-6">
       {i && <input type="hidden" name="id" value={i.id} />}
       <Card titulo="Identificação do produto comercial">
         <p className="mb-4 text-sm text-slate-600">
-          Cadastro exclusivo em itens com finalidade de revenda (produtoRevenda = true). Não grava em materiais,
-          não cria produto gráfico e não movimenta estoque nesta sprint.
+          Cadastro exclusivo em itens com finalidade de revenda (produtoRevenda = true). Não grava em materiais
+          nem cria produto gráfico. O estoque inicial gera movimentos nos estoques fiscal e gerencial.
         </p>
         <div className="grid gap-4 md:grid-cols-4">
           <Field rotulo="Código interno">
@@ -59,17 +66,6 @@ export function ProdutoComercialForm({ item }: { item?: Item }) {
           A finalidade comercial desta tela é sempre revenda. Natureza fiscal apenas classifica o documento (NF-e / NFS-e).
         </p>
         <div className="grid gap-4 md:grid-cols-4">
-          <Field rotulo="Tratamento no PDV">
-            <select
-              name="fiscalParaPdv"
-              defaultValue={i?.fiscalParaPdv == null ? "" : i.fiscalParaPdv ? "true" : "false"}
-              className={input}
-            >
-              <option value="">Não configurado</option>
-              <option value="true">Fiscal</option>
-              <option value="false">Comercial gerencial</option>
-            </select>
-          </Field>
           <Field rotulo="Natureza fiscal">
             <select name="naturezaFiscal" defaultValue={i?.naturezaFiscal ?? "mercadoria"} className={input}>
               <option value="mercadoria">Mercadoria (NF-e)</option>
@@ -92,6 +88,13 @@ export function ProdutoComercialForm({ item }: { item?: Item }) {
           </Field>
         </div>
       </Card>
+
+      <EstoqueInicialFields
+        unidade={i?.unidadeComercial ?? "un"}
+        fiscalInicial={saldosIniciais?.fiscal ?? "0"}
+        gerencialInicial={saldosIniciais?.gerencial ?? "0"}
+        edicao={Boolean(i)}
+      />
 
       <div className="flex justify-end gap-2">
         <a href="/produtos-comerciais" className={btn.secondary}>Cancelar</a>

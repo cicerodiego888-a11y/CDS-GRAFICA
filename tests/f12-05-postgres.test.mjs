@@ -15,7 +15,8 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const schemaAnterior = `
   CREATE TABLE empresas (
     id serial PRIMARY KEY,
-    razao_social text NOT NULL
+    razao_social text NOT NULL,
+    config jsonb
   );
   CREATE TABLE pdv_terminais (
     id serial PRIMARY KEY,
@@ -117,7 +118,20 @@ test("CG-F12-05 APIs: persistencia, isolamento e auditoria em PostgreSQL descart
         terminalId: 11,
         configurado: false,
         f12Ativo: null,
+        modo: "G",
+        origem: "terminal",
+        podeAlterar: false,
+        estoqueNegativo: false,
       });
+      // CG-F12-POLITICA-01 — estado NULL não pode ser resolvido por toggle
+      // silencioso do operador; exige administrador.
+      setF12TestSession(sessaoTeste(1, ["caixa.abrir"]));
+      const toggleNulo = await pdvApi.PUT(
+        requestJson("http://local/api/pdv/f12/estado", { terminalId: 11 }),
+      );
+      assert.equal(toggleNulo.status, 409);
+      assert.equal((await toggleNulo.json()).codigo, "F12_NAO_CONFIGURADO");
+      setF12TestSession(sessaoTeste(1, ["pdv.visualizar"]));
       await assert.rejects(
         () => repo.consultarF12Erp(999),
         (error) => error.codigo === "EMPRESA_AUSENTE",
@@ -144,6 +158,13 @@ test("CG-F12-05 APIs: persistencia, isolamento e auditoria em PostgreSQL descart
         403,
       );
       setF12TestSession(sessaoTeste(1, ["caixa.abrir"]));
+      // CG-F12-POLITICA-01 — operador não define estado explícito; somente toggle.
+      assert.equal(
+        (await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11, ativo: true }))).status,
+        403,
+      );
+      // Administrador inicializa o estado (NULL → definido, sem toggle silencioso).
+      setF12TestSession(sessaoTeste(1, ["caixa.abrir", "configuracoes.alterar"]));
       const terminalAResponse = await pdvApi.PUT(
         requestJson("http://local/api/pdv/f12/estado", {
           empresaId: 2,
@@ -152,13 +173,22 @@ test("CG-F12-05 APIs: persistencia, isolamento e auditoria em PostgreSQL descart
         }),
       );
       assert.equal(terminalAResponse.status, 200);
-      assert.deepEqual(await terminalAResponse.json(), {
-        terminalId: 11,
-        configurado: true,
-        f12Ativo: true,
-      });
+      const corpoTerminalA = await terminalAResponse.json();
+      assert.equal(corpoTerminalA.terminalId, 11);
+      assert.equal(corpoTerminalA.configurado, true);
+      assert.equal(corpoTerminalA.f12Ativo, true);
+      assert.equal(corpoTerminalA.modo, "F");
+      assert.equal(corpoTerminalA.origem, "terminal");
+      assert.equal(corpoTerminalA.podeAlterar, true);
+      assert.equal(corpoTerminalA.estoqueNegativo, false);
       await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 12, ativo: false }));
-      setF12TestSession(sessaoTeste(2, ["caixa.abrir"]));
+      // Operador alterna F↔G diretamente, sem corpo de configuração.
+      setF12TestSession(sessaoTeste(1, ["caixa.abrir"]));
+      const toggleA = await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11 }));
+      assert.equal(toggleA.status, 200);
+      assert.equal((await toggleA.json()).f12Ativo, false);
+      await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11 }));
+      setF12TestSession(sessaoTeste(2, ["caixa.abrir", "configuracoes.alterar"]));
       await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 21, ativo: false }));
       await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 22, ativo: true }));
 
@@ -198,17 +228,26 @@ test("CG-F12-05 APIs: persistencia, isolamento e auditoria em PostgreSQL descart
         new Request("http://local/api/pdv/f12/estado?terminalId=21"),
       );
       assert.equal(empresaB.status, 200);
-      assert.deepEqual(await empresaB.json(), { terminalId: 21, configurado: true, f12Ativo: false });
+      assert.deepEqual(await empresaB.json(), {
+        terminalId: 21,
+        configurado: true,
+        f12Ativo: false,
+        modo: "G",
+        origem: "terminal",
+        podeAlterar: false,
+        estoqueNegativo: false,
+      });
     });
 
     await t.test("auditoria e independente de caixa e snapshots", async () => {
       const antes = await client.query("SELECT count(*)::int AS total FROM auditoria");
-      assert.equal(antes.rows[0].total, 6);
 
       setF12TestSession(sessaoTeste(1, ["caixa.abrir"]));
-      await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11, ativo: true }));
+      await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11 }));
       const depois = await client.query("SELECT count(*)::int AS total FROM auditoria");
-      assert.equal(depois.rows[0].total, 6);
+      assert.equal(depois.rows[0].total, antes.rows[0].total + 1);
+      // Restaura o estado para as verificações de independência abaixo.
+      await pdvApi.PUT(requestJson("http://local/api/pdv/f12/estado", { terminalId: 11 }));
 
       await client.query(`
         INSERT INTO pdv_caixa_sessoes (empresa_id, terminal_id, status)
@@ -225,7 +264,10 @@ test("CG-F12-05 APIs: persistencia, isolamento e auditoria em PostgreSQL descart
         "SELECT entidade, acao FROM auditoria ORDER BY id",
       );
       assert.equal(audit.rows.filter((row) => row.entidade === "empresa" && row.acao === "alterar_f12_erp").length, 2);
-      assert.equal(audit.rows.filter((row) => row.entidade === "pdv_terminal" && row.acao === "alterar_f12_terminal").length, 4);
+      assert.equal(
+        audit.rows.filter((row) => row.entidade === "pdv_terminal" && row.acao === "alternar_f12_terminal").length,
+        8,
+      );
     });
 
     await pool.end();

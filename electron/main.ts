@@ -6,6 +6,12 @@ import { canLoadApplication, probeServerAvailability, type ServerAvailability } 
 import { loadElectronConfig, type ElectronShellConfig } from "./config";
 import { registerDesktopIpc } from "./ipc";
 import {
+  diretorioIdentidadeEstacao,
+  inicializarIdentidadeEstacao,
+  inspecionarIdentidadeEstacao,
+} from "./estacao-identidade";
+import { executarOperacaoEstacao, statusEstacaoLocal } from "./estacao-http";
+import {
   abrirOuFocarPdv,
   notificarF12Alterado,
   obterPdvWindow,
@@ -270,6 +276,7 @@ function createMainWindow(): BrowserWindow {
 
   win.once("ready-to-show", () => {
     logDesktopStart("browser_window", "ready_to_show", "completed");
+    if (!win.isMaximized()) win.maximize();
     win.show();
   });
 
@@ -552,6 +559,20 @@ async function bootstrap(): Promise<void> {
 
   config = loadShellConfig();
 
+  const diretorioEstacao = diretorioIdentidadeEstacao(app.getPath("userData"));
+  try {
+    inicializarIdentidadeEstacao(diretorioEstacao);
+  } catch {
+    inspecionarIdentidadeEstacao(diretorioEstacao);
+  }
+
+  const janelasEstacao = () => [mainWindow, obterPdvWindow()];
+  const recusarEstacao = () => ({
+    ok: false as const,
+    codigo: "IPC_NAO_AUTORIZADO",
+    message: "Remetente IPC não autorizado.",
+  });
+
   registerDesktopIpc({
     getConnection: () => ({
       mode: config.mode,
@@ -576,6 +597,81 @@ async function bootstrap(): Promise<void> {
       if (payload !== undefined && payload !== null) return { ok: false };
       notificarF12Alterado();
       return { ok: true };
+    },
+    statusEstacao: (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) {
+        return { estado: "indisponivel", estacaoId: null };
+      }
+      return statusEstacaoLocal(diretorioEstacao);
+    },
+    autenticarEstacao: async (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "autenticar",
+      });
+    },
+    vincularEstacao: async (event, terminalId) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      const id = typeof terminalId === "number" ? terminalId : Number(terminalId);
+      if (!Number.isInteger(id) || id <= 0) {
+        return { ok: false, codigo: "TERMINAL_INVALIDO", message: "Identificador de terminal inválido." };
+      }
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "vincular",
+        terminalId: id,
+      });
+    },
+    revogarEstacao: async (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "revogar",
+      });
+    },
+    renovarEstacao: async (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "renovar",
+      });
+    },
+    nomearEstacao: async (event, nome) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      if (typeof nome !== "string") {
+        return { ok: false, codigo: "NOME_OBRIGATORIO", message: "Informe um nome para identificar este PDV." };
+      }
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "nomear",
+        nome,
+      });
+    },
+    solicitarEstacao: async (event, nome) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      if (typeof nome !== "string") {
+        return { ok: false, codigo: "NOME_OBRIGATORIO", message: "Informe um nome para identificar este PDV." };
+      }
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "solicitar",
+        nome,
+      });
+    },
+    consultarEstacao: async (event) => {
+      if (!remetenteConfiavel(event, config.serverOrigin, janelasEstacao())) return recusarEstacao();
+      return executarOperacaoEstacao({
+        diretorio: diretorioEstacao,
+        origin: config.serverOrigin,
+        operacao: "consultar",
+      });
     },
   });
 

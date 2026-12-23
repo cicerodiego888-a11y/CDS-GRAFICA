@@ -138,7 +138,7 @@ export function GerenciamentoCaixaTerminais({
           Código, nome e situação vêm de `GET /api/pdv/terminais`. A empresa é a da sessão autenticada.
         </p>
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          A edição de código ou nome ainda não possui API nem função de domínio. Esta tela não altera esses campos.
+          O nome do terminal é atualizado no PDV, em Nome deste PDV, pelo SUPER_ADMIN. Esta tela lista o cadastro atual.
         </p>
         {carregando ? (
           <p className="py-8 text-center text-sm text-slate-400">Carregando terminais…</p>

@@ -206,7 +206,6 @@ test("finalização usa F12 do terminal e registra processamento fiscal pendente
   assert.match(db, /Motor fiscal não integrado ao PDV/);
   assert.match(db, /f12AtivoSnapshot: f12AtivoOficial/);
   assert.match(db, /\.for\("update"\)/);
-  assert.match(db, /TRATAMENTO_FISCAL_NAO_CONFIGURADO/);
   assert.doesNotMatch(db, /F12_MOTOR_FISCAL_PENDENTE/);
   assert.equal(dominio.includes("fiscal-distribuicao-fxnf"), false);
 });

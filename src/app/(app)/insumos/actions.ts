@@ -13,6 +13,15 @@ import {
   type RepositorioInsumosCadastro,
 } from "@/lib/insumos-cadastro";
 import { mensagemErro, str } from "@/lib/utils";
+import {
+  checarPermissaoEstoqueInicial,
+  lerQuantidadeEstoqueInicial,
+  registrarEstoqueInicialCatalogo,
+} from "@/lib/estoque-inicial";
+import {
+  consultarSaldosEstoqueInicialCatalogo,
+  repositorioEstoqueInicialDb,
+} from "@/lib/estoque-inicial-db";
 
 function repositorioInsumos(): RepositorioInsumosCadastro {
   return {
@@ -98,6 +107,21 @@ export async function salvarInsumoAction(fd: FormData) {
       throw new ErroInsumoCadastro("INSUMO_INVALIDO", "Insumo inválido.");
     }
     const s = await exigirPermissao("estoque.ajustar");
+    const qtdFiscal = lerQuantidadeEstoqueInicial(fd.get("estoqueFiscal"), "Estoque inicial fiscal");
+    const qtdGerencial = lerQuantidadeEstoqueInicial(fd.get("estoqueGerencial"), "Estoque inicial gerencial");
+    const saldosAtuais = id
+      ? await consultarSaldosEstoqueInicialCatalogo(s.empresa.id, { tipo: "material", materialId: id })
+      : null;
+    checarPermissaoEstoqueInicial(
+      { empresaId: s.empresa.id, usuarioId: s.usuario.id, permissoes: s.usuario.permissoes },
+      {
+        modo: id ? "ajuste" : "inicial",
+        fiscalQtd: qtdFiscal,
+        gerencialQtd: qtdGerencial,
+        saldoAtualFiscal: saldosAtuais?.fiscal,
+        saldoAtualGerencial: saldosAtuais?.gerencial,
+      },
+    );
     const resultado = await salvarInsumoCadastro(repositorioInsumos(), {
       empresaId: s.empresa.id,
       id,
@@ -121,6 +145,19 @@ export async function salvarInsumoAction(fd: FormData) {
         ativo: fd.get("ativo") === "on",
       },
     });
+    const estoqueInicial = await repositorioEstoqueInicialDb().comTransacao((repo) =>
+      registrarEstoqueInicialCatalogo(repo, {
+        empresaId: s.empresa.id,
+        usuarioId: s.usuario.id,
+        permissoes: s.usuario.permissoes,
+      }, {
+        alvo: { tipo: "material", materialId: resultado.id },
+        fiscal: fd.get("estoqueFiscal"),
+        gerencial: fd.get("estoqueGerencial"),
+        modo: resultado.criado ? "inicial" : "ajuste",
+        motivo: fd.get("motivoEstoque"),
+      }),
+    );
     await registrarAuditoria({
       empresaId: s.empresa.id,
       usuarioId: s.usuario.id,
@@ -128,7 +165,7 @@ export async function salvarInsumoAction(fd: FormData) {
       entidadeId: resultado.id,
       acao: resultado.criado ? "criar" : "editar",
       descricao: `Insumo ${resultado.dados.nome} ${resultado.criado ? "cadastrado" : "atualizado"}`,
-      dados: { origem: "insumos", codigo: resultado.dados.codigo },
+      dados: { origem: "insumos", codigo: resultado.dados.codigo, estoqueInicial },
     });
     destino = `/insumos/${resultado.id}?msg=${encodeURIComponent(resultado.criado ? "Insumo cadastrado." : "Insumo atualizado.")}`;
   } catch (e) {

@@ -132,6 +132,8 @@ const requiredColumns = [
   col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "status_novo", "text", false, null),
   col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "usuario_id", "integer", false, null),
   col("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos", "criado_em", "timestamp", false, "now()"),
+  col("0028_cg_erp_caixa_04_estacao_terminal.sql", "pdv_terminais", "estacao_id", "text", true, null),
+  col("0028_cg_erp_caixa_04_estacao_terminal.sql", "pdv_terminais", "estacao_segredo_hash", "text", true, null),
 ];
 
 const requiredConstraints = [
@@ -180,6 +182,7 @@ const requiredIndexes = [
   index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_empresa_venda_movimento_uidx"),
   index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_empresa_status_criado_idx"),
   index("0025_cg_estoque_10_requisicoes_reposicao.sql", "requisicoes_reposicao_eventos_requisicao_idx"),
+  index("0028_cg_erp_caixa_04_estacao_terminal.sql", "pdv_terminais_empresa_estacao_uidx"),
 ];
 
 const requiredFunctions = [

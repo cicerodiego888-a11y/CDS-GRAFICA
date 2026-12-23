@@ -5,6 +5,7 @@ import { itens } from "@/db/schema";
 import { exigirPermissao, temPermissao } from "@/lib/auth";
 import { Badge, Card, Flash, PageHeader } from "@/components/ui";
 import { fmtMoeda, fmtNum } from "@/lib/utils";
+import { consultarSaldosEstoqueInicialCatalogo } from "@/lib/estoque-inicial-db";
 import { ProdutoComercialForm } from "../form";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,11 @@ export default async function ProdutoComercialDetalhePage({
   if (!item) notFound();
 
   const podeEditar = temPermissao(s, "catalogo.editar");
+  const saldosIniciais = await consultarSaldosEstoqueInicialCatalogo(s.empresa.id, {
+    tipo: "item",
+    itemId: item.id,
+    produtoRevenda: true,
+  });
 
   return (
     <>
@@ -59,19 +65,20 @@ export default async function ProdutoComercialDetalhePage({
             <div className="flex justify-between gap-3"><dt className="text-slate-500">Unidade</dt><dd>{item.unidadeComercial}</dd></div>
           </dl>
         </Card>
-        <Card titulo="Saldo (somente leitura)">
-          <p className="text-sm text-slate-600">
-            Esta sprint não altera saldo. Valor atual em itens.saldo_estoque:{" "}
-            <strong>{fmtNum(Number(item.saldoEstoque ?? 0), 3)} {item.unidadeComercial}</strong>.
-          </p>
+        <Card titulo="Saldos de estoque (leitura)">
+          <dl className="space-y-2 text-sm">
+            <div className="flex justify-between gap-3"><dt className="text-slate-500">Fiscal</dt><dd>{fmtNum(Number(saldosIniciais.fiscal), 4)} {item.unidadeComercial}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-slate-500">Gerencial</dt><dd>{fmtNum(Number(saldosIniciais.gerencial), 4)} {item.unidadeComercial}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-slate-500">Total</dt><dd>{fmtNum(Number(saldosIniciais.fiscal) + Number(saldosIniciais.gerencial), 4)} {item.unidadeComercial}</dd></div>
+          </dl>
           <p className="mt-2 text-xs text-slate-500">
-            Natureza fiscal atual: {item.naturezaFiscal === "servico" ? "NFS-e" : "NF-e"} — não define a finalidade comercial.
+            Correções de saldo geram movimentos de ajuste com histórico. Saldo legado itens.saldo_estoque não é usado pelo PDV.
           </p>
         </Card>
       </div>
 
       {podeEditar ? (
-        <ProdutoComercialForm item={item} />
+        <ProdutoComercialForm item={item} saldosIniciais={saldosIniciais} />
       ) : (
         <Card titulo="Edição">
           <p className="text-sm text-slate-600">Você pode visualizar este produto, mas não tem permissão para editá-lo.</p>

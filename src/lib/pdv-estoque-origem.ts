@@ -21,6 +21,22 @@ export type LinhaEstoquePdv = {
   quantidade: string;
   codigo: string;
   livroObrigatorio?: LivroOrigemPdv;
+  /**
+   * CG-F12-POLITICA-01 — livro prioritário da divisão automática:
+   * "fiscal" no modo F (F12 ON), "gerencial" no modo G (F12 OFF).
+   * O livro prioritário cobre até o disponível; o restante sai do outro.
+   */
+  livroPrioritario?: LivroOrigemPdv;
+};
+
+export type OpcoesPlanejamentoEstoquePdv = {
+  /**
+   * CG-F12-POLITICA-01 — configuração avançada "Permitir venda com estoque
+   * negativo". Quando true, a baixa cobre somente o disponível dos livros e
+   * a quantidade não coberta fica sem movimento (registrada nas parcelas).
+   * Quando false (padrão), saldo insuficiente bloqueia a finalização.
+   */
+  permitirSemCobertura?: boolean;
 };
 
 export type PlanoBaixaPdv = {
@@ -132,15 +148,19 @@ async function lerGerencial(
 }
 
 /**
- * Define a origem física da baixa de venda com F12 OFF ou a origem fiscal
- * definida pelo tratamento do item quando F12 ON.
- * Quando os dois livros têm saldo disponível, a origem é ambígua e a venda é bloqueada.
- * Não há prioridade, FIFO nem rateio.
+ * Define a origem física da baixa de venda (CG-F12-POLITICA-01).
+ * - livroObrigatorio: força um único livro (legado/testes).
+ * - livroPrioritario: divisão automática — o livro prioritário (F→fiscal,
+ *   G→gerencial) cobre até o disponível e o restante sai do outro livro.
+ * - permitirSemCobertura: com estoque negativo autorizado, a baixa cobre só
+ *   o disponível; a diferença fica sem movimento (não coberta por estoque).
+ * Não há FIFO nem rateio além da prioridade do modo F/G.
  */
 export async function planejarBaixasPorOrigem(
   tx: Tx,
   empresaId: number,
   linhas: LinhaEstoquePdv[],
+  opcoes: OpcoesPlanejamentoEstoquePdv = {},
 ): Promise<PlanoBaixaPdv[]> {
   const agregadas = new Map<
     number,
@@ -150,6 +170,7 @@ export async function planejarBaixasPorOrigem(
       quantidade: bigint;
       codigo: string;
       livroObrigatorio?: LivroOrigemPdv;
+      livroPrioritario?: LivroOrigemPdv;
     }
   >();
 
@@ -167,6 +188,12 @@ export async function planejarBaixasPorOrigem(
           `Tratamento fiscal inconsistente para ${linha.codigo}.`,
         );
       }
+      if (atual.livroPrioritario !== linha.livroPrioritario) {
+        throw new ErroPdvFinalizacao(
+          "CLASSIFICACAO_FISCAL_DIVERGENTE",
+          `Tratamento fiscal inconsistente para ${linha.codigo}.`,
+        );
+      }
       atual.quantidade += quantidade;
     } else {
       agregadas.set(linha.produtoId, {
@@ -175,6 +202,7 @@ export async function planejarBaixasPorOrigem(
         quantidade,
         codigo: linha.codigo,
         livroObrigatorio: linha.livroObrigatorio,
+        livroPrioritario: linha.livroPrioritario,
       });
     }
   }
@@ -196,40 +224,54 @@ export async function planejarBaixasPorOrigem(
 
     const disponivelFiscal = disponivel(fiscal);
     const disponivelGerencial = disponivel(gerencial);
+    const permitirSemCobertura = opcoes.permitirSemCobertura === true;
 
-    if (
-      produto.livroObrigatorio == null
-      && disponivelFiscal > BigInt(0)
-      && disponivelGerencial > BigInt(0)
-    ) {
-      throw new ErroPdvFinalizacao(
-        "ORIGEM_ESTOQUE_AMBIGUA",
-        `Origem do estoque ambígua para ${produto.codigo}. Há saldo disponível no Estoque Fiscal e no Estoque Gerencial.`,
-      );
+    // CG-F12-POLITICA-01 — divisão automática por livro prioritário:
+    // modo F prioriza o fiscal; modo G prioriza o gerencial. O restante
+    // sai do outro livro. Nunca há terceiro estoque nem escolha manual.
+    const prioridade = produto.livroPrioritario ?? "fiscal";
+    const primeiro = prioridade === "fiscal" ? "fiscal" : "gerencial";
+    const segundo = primeiro === "fiscal" ? "gerencial" : "fiscal";
+    const dispPrimeiro = primeiro === "fiscal" ? disponivelFiscal : disponivelGerencial;
+    const dispSegundo = segundo === "fiscal" ? disponivelFiscal : disponivelGerencial;
+
+    if (produto.livroObrigatorio == null) {
+      const partePrimeiro = produto.quantidade < dispPrimeiro ? produto.quantidade : dispPrimeiro;
+      const restante = produto.quantidade - partePrimeiro;
+      const cobertaSegundo = restante < dispSegundo ? restante : dispSegundo;
+      if (restante > dispSegundo && !permitirSemCobertura) {
+        throw new ErroPdvFinalizacao(
+          "SALDO_INSUFICIENTE",
+          `Saldo físico insuficiente para ${produto.codigo} (fiscal + gerencial).`,
+        );
+      }
+      if (partePrimeiro > BigInt(0)) {
+        planos.push({
+          produtoId: produto.produtoId,
+          origemCatalogo: produto.origemCatalogo,
+          quantidade: partePrimeiro,
+          livro: primeiro,
+          fiscal,
+          gerencial,
+        });
+      }
+      if (cobertaSegundo > BigInt(0)) {
+        planos.push({
+          produtoId: produto.produtoId,
+          origemCatalogo: produto.origemCatalogo,
+          quantidade: cobertaSegundo,
+          livro: segundo,
+          fiscal,
+          gerencial,
+        });
+      }
+      continue;
     }
 
-    let livro: LivroOrigemPdv;
-    let disponivelOrigem: bigint;
-    if (produto.livroObrigatorio === "fiscal") {
-      livro = "fiscal";
-      disponivelOrigem = disponivelFiscal;
-    } else if (produto.livroObrigatorio === "gerencial") {
-      livro = "gerencial";
-      disponivelOrigem = disponivelGerencial;
-    } else if (disponivelFiscal > BigInt(0)) {
-      livro = "fiscal";
-      disponivelOrigem = disponivelFiscal;
-    } else if (disponivelGerencial > BigInt(0)) {
-      livro = "gerencial";
-      disponivelOrigem = disponivelGerencial;
-    } else {
-      throw new ErroPdvFinalizacao(
-        "SALDO_INSUFICIENTE",
-        `Saldo físico insuficiente para ${produto.codigo}.`,
-      );
-    }
-
-    if (produto.quantidade > disponivelOrigem) {
+    // livroObrigatorio (legado/testes): livro único forçado.
+    const livro = produto.livroObrigatorio;
+    const disponivelOrigem = livro === "fiscal" ? disponivelFiscal : disponivelGerencial;
+    if (produto.quantidade > disponivelOrigem && !permitirSemCobertura) {
       throw new ErroPdvFinalizacao(
         "SALDO_INSUFICIENTE",
         livro === "fiscal"
@@ -237,15 +279,17 @@ export async function planejarBaixasPorOrigem(
           : `Saldo gerencial insuficiente para ${produto.codigo}.`,
       );
     }
-
-    planos.push({
-      produtoId: produto.produtoId,
-      origemCatalogo: produto.origemCatalogo,
-      quantidade: produto.quantidade,
-      livro,
-      fiscal,
-      gerencial,
-    });
+    const quantidadeBaixa = produto.quantidade < disponivelOrigem ? produto.quantidade : disponivelOrigem;
+    if (quantidadeBaixa > BigInt(0)) {
+      planos.push({
+        produtoId: produto.produtoId,
+        origemCatalogo: produto.origemCatalogo,
+        quantidade: quantidadeBaixa,
+        livro,
+        fiscal,
+        gerencial,
+      });
+    }
   }
 
   return planos;

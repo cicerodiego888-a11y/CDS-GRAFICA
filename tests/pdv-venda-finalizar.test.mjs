@@ -545,7 +545,8 @@ test("adapter usa db.transaction e estoque gerencial", async () => {
     "utf8",
   );
   assert.match(origem, /pdv-venda:/);
-  assert.match(origem, /ORIGEM_ESTOQUE_AMBIGUA/);
+  assert.match(origem, /livroPrioritario/);
+  assert.match(origem, /SALDO_INSUFICIENTE/);
   assert.match(origem, /for\("update"\)/);
   assert.equal(origem.includes("saldo_estoque"), false);
 });

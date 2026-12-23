@@ -89,16 +89,25 @@ function comporItem(item: NfcePdvSnapshotItem): NfceComposicaoItem {
   if (String(item.naturezaFiscal) !== "mercadoria") recusarItem(item);
   if (item.codigoServico) recusarItem(item);
 
+  // CG-PRODUTO-01 — o documento fiscal recebe somente a parcela fiscal:
+  // quantidade e valor efetivamente consumidos do Estoque Fiscal.
+  // Itens legados (sem parcela persistida) chegam com parcela = linha integral.
+  const quantidadeFiscal = item.parcelaPersistida ? item.quantidadeFiscal : item.quantidade;
+  const valorFiscal = item.parcelaPersistida ? item.valorFiscal : item.total;
+  const precoUnitarioFiscal = quantidadeFiscal > 0
+    ? Number((valorFiscal / quantidadeFiscal).toFixed(6))
+    : item.precoUnitario;
+
   return Object.freeze({
     vendaItemId: item.vendaItemId,
     itemIdSnapshot: item.itemIdSnapshot,
     codigo: item.codigo,
     descricao: item.descricao,
-    quantidade: item.quantidade,
+    quantidade: quantidadeFiscal,
     unidadeComercial: item.unidadeComercial,
-    precoUnitario: item.precoUnitario,
+    precoUnitario: precoUnitarioFiscal,
     desconto: item.desconto,
-    total: item.total,
+    total: valorFiscal,
     ncm: textoObrigatorio(item.ncm, "ncm", item.vendaItemId),
     cfop: textoObrigatorio(item.cfop, "cfop", item.vendaItemId),
     naturezaFiscal: "mercadoria" as const,

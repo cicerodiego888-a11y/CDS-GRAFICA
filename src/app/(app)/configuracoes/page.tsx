@@ -6,6 +6,7 @@ import { exigirPermissao, temPermissao } from "@/lib/auth";
 import { Card, Field, Flash, PageHeader, btn, input } from "@/components/ui";
 import { ETAPAS_PRODUCAO_PADRAO, FORMAS_PAGAMENTO_PADRAO, SETORES_PADRAO } from "@/lib/utils";
 import { salvarOperacionalAction } from "./actions";
+import { F12PoliticaCard } from "@/components/f12-politica-card";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
             {!ro && <div className="md:col-span-3 flex justify-end"><button className={btn.primary}>Salvar operacionais</button></div>}
           </form>
         </Card>
+
+        <F12PoliticaCard podeAlterar={!ro} />
 
         <Card titulo="Operação em rede local, backup e atualização">
           <div className="grid gap-4 text-sm md:grid-cols-3">

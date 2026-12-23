@@ -261,7 +261,7 @@ test("CG-NFCE-65-12C PostgreSQL isolado: pagamentos, troco e ordem", async (t) =
       client,
       migrations.filter((nome) => nome >= "0025_cg_estoque_10_requisicoes_reposicao.sql"),
     );
-    await client.query("UPDATE itens SET fiscal_para_pdv = true");
+    // CG-PRODUTO-01 — itens.fiscal_para_pdv não é mais lido na finalização.
     await client.query("UPDATE pdv_terminais SET f12_ativo = false");
 
     const antiga = await pagamentosDaVenda(client, vendaAntigaId);

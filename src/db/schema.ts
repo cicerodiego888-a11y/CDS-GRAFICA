@@ -71,6 +71,14 @@ export type EmpresaConfig = {
     aliquotaIss?: number;
     codigoServicoPadrao?: string;
   };
+  /** CG-F12-POLITICA-01 — política F/G do F12 e estado global. */
+  f12?: {
+    controle?: "OPERADOR" | "ADMINISTRADOR";
+    escopo?: "TODOS" | "INDIVIDUAL" | null;
+    globalAtivo?: boolean | null;
+  };
+  /** CG-F12-POLITICA-01 — venda com estoque negativo (configuração avançada, somente administrador). */
+  estoqueNegativo?: boolean;
 };
 
 export type FiscalCscStatus =
@@ -521,6 +529,18 @@ export type DetalheCalculo = {
   faixaAplicada?: FaixaPreco;
   precoMinimoAplicado?: boolean;
   observacao?: string;
+  /**
+   * CG-PRODUTO-01 — parcela fiscal/gerencial da linha vendida no PDV.
+   * Persistida em jsonb até a migration das colunas relacionais.
+   * quantidadeFiscal + quantidadeNaoFiscal = quantidade vendida;
+   * valorFiscal + valorNaoFiscal = total da linha.
+   */
+  parcelaVenda?: {
+    quantidadeFiscal: string;
+    quantidadeNaoFiscal: string;
+    valorFiscal: string;
+    valorNaoFiscal: string;
+  };
 };
 
 export const orcamentos = pgTable("orcamentos", {
@@ -645,10 +665,30 @@ export const pdvTerminais = pgTable("pdv_terminais", {
   nome: text("nome").notNull(),
   ativo: boolean("ativo").notNull().default(true),
   f12Ativo: boolean("f12_ativo"),
+  estacaoId: text("estacao_id"),
+  estacaoSegredoHash: text("estacao_segredo_hash"),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 }, (t) => [
   uniqueIndex("pdv_terminais_empresa_codigo_idx").on(t.empresaId, t.codigo),
   index("pdv_terminais_empresa_idx").on(t.empresaId),
+  uniqueIndex("pdv_terminais_empresa_estacao_uidx").on(t.empresaId, t.estacaoId).where(sql`${t.estacaoId} IS NOT NULL`),
+]);
+
+export const pdvEstacaoSolicitacoes = pgTable("pdv_estacao_solicitacoes", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  estacaoId: text("estacao_id").notNull(),
+  nomeSolicitado: text("nome_solicitado").notNull(),
+  status: text("status").notNull().default("pendente"),
+  estacaoSegredoHash: text("estacao_segredo_hash").notNull(),
+  terminalId: integer("terminal_id").references(() => pdvTerminais.id),
+  decididoPor: integer("decidido_por").references(() => usuarios.id),
+  decididoEm: timestamp("decidido_em"),
+  motivo: text("motivo"),
+  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("pdv_estacao_solicitacoes_pendente_uidx").on(t.empresaId, t.estacaoId).where(sql`${t.status} = 'pendente'`),
+  index("pdv_estacao_solicitacoes_empresa_idx").on(t.empresaId, t.status),
 ]);
 
 export const pdvCaixaSessoes = pgTable("pdv_caixa_sessoes", {

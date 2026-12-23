@@ -28,7 +28,7 @@ export default async function PdvPage() {
       empresaNome={sessao.empresa.nomeFantasia || sessao.empresa.razaoSocial}
       clientes={listaClientes}
       podeVender={temPermissao(sessao, "pdv.vender")}
-      podeAlterarF12={temPermissao(sessao, "caixa.abrir")}
+      podeAlterarF12={temPermissao(sessao, "caixa.abrir") || temPermissao(sessao, "configuracoes.alterar")}
       podeAbrirCaixa={temPermissao(sessao, "caixa.abrir")}
     />
   );

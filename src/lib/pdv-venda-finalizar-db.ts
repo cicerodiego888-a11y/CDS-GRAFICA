@@ -16,7 +16,20 @@ import {
   vendas,
 } from "@/db/schema";
 import { ErroEstoqueGerencial } from "@/lib/estoque-gerencial";
-import { aplicarBaixasPorOrigem, planejarBaixasPorOrigem, type PlanoBaixaPdv } from "@/lib/pdv-estoque-origem";
+import { aplicarBaixasPorOrigem, formatarDecimal4, planejarBaixasPorOrigem, type PlanoBaixaPdv } from "@/lib/pdv-estoque-origem";
+import {
+  alocarQuantidadeFiscalPorLinha,
+  calcularParcelaItemVenda,
+  quantidade4BigInt,
+  ratearValorSemEstoque,
+  somarValorFiscalParcelas,
+  type ParcelaVendaItem,
+} from "@/lib/pdv-parcelas";
+import {
+  lerGlobalAtivoF12,
+  lerPoliticaF12,
+  resolverEstadoEfetivoF12,
+} from "@/lib/f12-politica";
 import { centavosDeDecimal, formatarCentavos } from "@/lib/pagamentos/core";
 import {
   calcularCarrinhoPdv,
@@ -215,6 +228,7 @@ async function persistirFinalizacao(
       uf: empresas.uf,
       codigoMunicipioIbge: empresas.codigoMunicipioIbge,
       regimeTributario: empresas.regimeTributario,
+      config: empresas.config,
     })
     .from(empresas)
     .where(eq(empresas.id, dados.empresaId));
@@ -273,13 +287,24 @@ async function persistirFinalizacao(
     );
   }
 
-  const f12AtivoOficial = terminal.f12Ativo;
+  // CG-F12-POLITICA-01 — o estado oficial F/G vem da política resolvida no
+  // servidor (controle OPERADOR/ADMINISTRADOR + escopo + estado global),
+  // nunca de escolha do operador nem de cache local.
+  const configF12 = empresa.config?.f12 ?? {};
+  const estadoF12 = resolverEstadoEfetivoF12({
+    politica: lerPoliticaF12(configF12),
+    globalAtivo: lerGlobalAtivoF12(configF12),
+    terminalAtivo: terminal.f12Ativo,
+  });
+  const f12AtivoOficial = estadoF12.ativo;
   if (f12AtivoOficial !== true && f12AtivoOficial !== false) {
     throw new ErroPdvFinalizacao(
       "F12_NAO_CONFIGURADO",
-      "Configure o F12 deste terminal antes de finalizar a venda.",
+      "F12 não configurado. Um administrador deve definir o modo F/G antes de finalizar a venda.",
     );
   }
+  // Configuração avançada — independente da política F12.
+  const permitirEstoqueNegativo = empresa.config?.estoqueNegativo === true;
 
   let clienteId = dados.clienteId;
   if (clienteId == null) {
@@ -337,7 +362,6 @@ async function persistirFinalizacao(
       cClassTrib: itens.cClassTrib,
       codigoServico: itens.codigoServico,
       naturezaFiscal: itens.naturezaFiscal,
-      fiscalParaPdv: itens.fiscalParaPdv,
       ativo: itens.ativo,
       permiteVendaDireta: itens.permiteVendaDireta,
     })
@@ -351,16 +375,115 @@ async function persistirFinalizacao(
     if (!fiscal || !fiscal.ativo || !fiscal.permiteVendaDireta) {
       throw new ErroPdvFinalizacao("PRODUTO_INDISPONIVEL", `Produto ${linha.codigo} indisponível.`);
     }
-    if (fiscal.fiscalParaPdv !== true && fiscal.fiscalParaPdv !== false) {
-      throw new ErroPdvFinalizacao(
-        "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
-        `Configure o tratamento fiscal no cadastro do item ${linha.codigo} antes de finalizar a venda.`,
-      );
-    }
   }
 
+  // CG-F12-POLITICA-01 — divisão automática por livro prioritário do modo:
+  // F prioriza o estoque fiscal; G prioriza o gerencial. O restante sai do
+  // outro livro. Com estoque negativo autorizado, a baixa cobre só o
+  // disponível e a diferença fica sem cobertura de estoque.
+  const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(
+    tx,
+    dados.empresaId,
+    carrinho.itens.map((linha) => ({
+      ...linha,
+      livroPrioritario: f12AtivoOficial ? "fiscal" : "gerencial",
+    })),
+    { permitirSemCobertura: permitirEstoqueNegativo },
+  );
+  // Quantidade vendida e quantidade efetivamente baixada por produto —
+  // a diferença é a parte sem cobertura de estoque (somente quando a
+  // configuração avançada está ligada).
+  const quantidadePorProduto = new Map<number, bigint>();
+  for (const linha of carrinho.itens) {
+    if (linha.origemCatalogo === "servico_grafico") continue;
+    const atual = quantidadePorProduto.get(linha.produtoId) ?? BigInt(0);
+    quantidadePorProduto.set(linha.produtoId, atual + quantidade4BigInt(linha.quantidade, "Quantidade vendida"));
+  }
+  const cobertaPorProduto = new Map<number, bigint>();
+  const fiscalCobertaPorProduto = new Map<number, bigint>();
+  const gerencialCobertaPorProduto = new Map<number, bigint>();
+  for (const plano of planosEstoque) {
+    cobertaPorProduto.set(
+      plano.produtoId,
+      (cobertaPorProduto.get(plano.produtoId) ?? BigInt(0)) + plano.quantidade,
+    );
+    const destino = plano.livro === "fiscal" ? fiscalCobertaPorProduto : gerencialCobertaPorProduto;
+    destino.set(plano.produtoId, (destino.get(plano.produtoId) ?? BigInt(0)) + plano.quantidade);
+  }
+  const naoCobertaPorProduto = new Map<number, bigint>();
+  for (const [produtoId, quantidade] of quantidadePorProduto) {
+    const naoCoberta = quantidade - (cobertaPorProduto.get(produtoId) ?? BigInt(0));
+    if (naoCoberta > BigInt(0)) naoCobertaPorProduto.set(produtoId, naoCoberta);
+  }
+
+  // CG-PRODUTO-01 / CG-F12-POLITICA-01 — parcela fiscal/gerencial por linha.
+  // A parcela fiscal cobre o estoque fiscal efetivamente consumido MAIS a
+  // quantidade sem cobertura (a venda existe e tem natureza fiscal; a
+  // divergência com os movimentos bloqueia a composição NFC-e — nunca omite).
+  // A parcela gerencial é somente o que saiu do livro gerencial.
+  const fiscalPorProduto = new Map<number, bigint>();
+  for (const [produtoId, qtd] of fiscalCobertaPorProduto) {
+    fiscalPorProduto.set(produtoId, qtd);
+  }
+  for (const [produtoId, qtd] of naoCobertaPorProduto) {
+    fiscalPorProduto.set(produtoId, (fiscalPorProduto.get(produtoId) ?? BigInt(0)) + qtd);
+  }
+  const fiscalPorLinha = alocarQuantidadeFiscalPorLinha(
+    carrinho.itens.map((linha) => ({ produtoId: linha.produtoId, quantidade: linha.quantidade })),
+    fiscalPorProduto,
+  );
+  const semEstoquePorLinha = alocarQuantidadeFiscalPorLinha(
+    carrinho.itens.map((linha) => ({ produtoId: linha.produtoId, quantidade: linha.quantidade })),
+    naoCobertaPorProduto,
+  );
+  const parcelasPorLinha: (ParcelaVendaItem & {
+    quantidadeSemEstoque?: string;
+    valorSemEstoque?: string;
+  })[] = carrinho.itens.map((linha, indice) => {
+    const parcela = calcularParcelaItemVenda(
+      linha.quantidade,
+      fiscalPorLinha.get(indice) ?? "0.0000",
+      linha.subtotal,
+    );
+    const qtdSem = semEstoquePorLinha.get(indice);
+    if (!qtdSem) return parcela;
+    return {
+      ...parcela,
+      quantidadeSemEstoque: qtdSem,
+      valorSemEstoque: ratearValorSemEstoque(linha.subtotal, linha.quantidade, qtdSem),
+    };
+  });
+  const valorFiscalTotalCent = somarValorFiscalParcelas(parcelasPorLinha);
+  const valorTotalCent = centavosDeDecimal(carrinho.total);
+  const parcelasCabecalho = {
+    valorFiscal: formatarCentavos(valorFiscalTotalCent),
+    valorNaoFiscal: formatarCentavos(valorTotalCent - valorFiscalTotalCent),
+  };
+  // CG-F12-POLITICA-01 — total sem cobertura de estoque (configuração
+  // avançada). Registrado no evento para auditoria; a parcela fiscal do
+  // item já inclui essa quantidade.
+  let semEstoqueQtdTotal = BigInt(0);
+  let semEstoqueValorTotalCent = BigInt(0);
+  for (const parcela of parcelasPorLinha) {
+    if (parcela.quantidadeSemEstoque) {
+      semEstoqueQtdTotal += quantidade4BigInt(parcela.quantidadeSemEstoque, "Quantidade sem estoque");
+      semEstoqueValorTotalCent += centavosDeDecimal(parcela.valorSemEstoque ?? "0.00");
+    }
+  }
+  const semEstoqueCabecalho = {
+    quantidade: formatarDecimal4(semEstoqueQtdTotal),
+    valor: formatarCentavos(semEstoqueValorTotalCent),
+  };
+
+  // Conjunto fiscal = itens com parcela fiscal > 0 (inclui a parte sem
+  // cobertura de estoque) + serviços gráficos (rejeitados explicitamente
+  // na preparação fiscal). Item 100% gerencial fica fora.
   const itensFiscais = f12AtivoOficial
-    ? carrinho.itens.filter((linha) => fiscalPorId.get(linha.produtoId)?.fiscalParaPdv === true)
+    ? carrinho.itens.filter(
+        (linha, indice) =>
+          (fiscalPorLinha.get(indice) ?? "0.0000") !== "0.0000"
+          || linha.origemCatalogo === "servico_grafico",
+      )
     : [];
   const fiscalStatus: VendaPdvFinalizada["fiscalStatus"] = !f12AtivoOficial
     ? "nao_emitido"
@@ -389,19 +512,6 @@ async function persistirFinalizacao(
       }
     }
   }
-
-  const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(
-    tx,
-    dados.empresaId,
-    carrinho.itens.map((linha) => ({
-      ...linha,
-      livroObrigatorio: f12AtivoOficial && linha.origemCatalogo !== "servico_grafico"
-        ? fiscalPorId.get(linha.produtoId)?.fiscalParaPdv === true
-          ? "fiscal"
-          : "gerencial"
-        : undefined,
-    })),
-  );
 
   const numRes = await tx.execute(
     sql`select coalesce(max(numero), 0) + 1 as n from vendas where empresa_id = ${dados.empresaId}`,
@@ -448,8 +558,9 @@ async function persistirFinalizacao(
     .returning({ id: vendas.id });
 
   await tx.insert(vendaItens).values(
-    carrinho.itens.map((linha) => {
+    carrinho.itens.map((linha, indice) => {
       const fiscal = fiscalPorId.get(linha.produtoId)!;
+      const parcela = parcelasPorLinha[indice];
       return {
         vendaId: venda.id,
         pedidoItemId: null,
@@ -467,6 +578,7 @@ async function persistirFinalizacao(
         detalheCalculoSnapshot: {
           modalidade: "unidade" as const,
           observacao: `pdv:${linha.origemCatalogo}`,
+          parcelaVenda: parcela,
         },
         ncmSnapshot: fiscal.ncm,
         cfopSnapshot: fiscal.cfop,
@@ -481,7 +593,14 @@ async function persistirFinalizacao(
         cClassTribSnapshot: fiscal.cClassTrib,
         codigoServicoSnapshot: fiscal.codigoServico,
         naturezaFiscalSnapshot: fiscal.naturezaFiscal,
-        fiscalParaPdvSnapshot: fiscal.fiscalParaPdv,
+        // CG-PRODUTO-01 / CG-F12-POLITICA-01 — snapshot registra se o item
+        // tem parcela fiscal nesta venda (estoque fiscal consumido ou parte
+        // sem cobertura), não uma classificação cadastral. Serviço gráfico
+        // entra marcado para que a preparação fiscal o rejeite
+        // explicitamente (SERVICO_GRAFICO), nunca o omita em silêncio.
+        fiscalParaPdvSnapshot:
+          (fiscalPorLinha.get(indice) ?? "0.0000") !== "0.0000"
+          || linha.origemCatalogo === "servico_grafico",
       };
     }),
   );
@@ -585,6 +704,8 @@ async function persistirFinalizacao(
       fiscalStatus,
       f12AtivoSnapshot: f12AtivoOficial,
       fiscalPendencias,
+      parcelas: parcelasCabecalho,
+      semEstoque: semEstoqueCabecalho,
     },
   });
 
@@ -608,6 +729,7 @@ async function persistirFinalizacao(
       quantidade,
       livroOrigem,
     })),
+    parcelas: parcelasCabecalho,
     troco: trocoFormatado,
   };
 

@@ -15,7 +15,7 @@ export default async function NovoProdutoComercialPage({
     <>
       <PageHeader
         titulo="Novo produto comercial"
-        subtitulo="Revenda pronta — finalidade comercial explícita, sem saldo inicial nesta sprint"
+        subtitulo="Revenda pronta — finalidade comercial explícita, com estoque inicial fiscal/gerencial"
       />
       <Flash erro={erro} />
       <ProdutoComercialForm />

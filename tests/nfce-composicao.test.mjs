@@ -71,15 +71,21 @@ function snapshotDe(leitura = criarLeitura()) {
 
 function evidenciaFiscal(snapshot, overrides = {}) {
   const quantidadeFiscalPorItem = {};
+  const consumoGerencialPorItem = {};
   for (const item of snapshot.itens) {
-    quantidadeFiscalPorItem[item.itemIdSnapshot] =
-      (quantidadeFiscalPorItem[item.itemIdSnapshot] ?? 0) + Number(item.quantidade);
+    const itemId = item.itemIdSnapshot;
+    quantidadeFiscalPorItem[itemId] =
+      (quantidadeFiscalPorItem[itemId] ?? 0) + Number(item.quantidadeFiscal ?? item.quantidade);
+    if (Number(item.quantidadeNaoFiscal ?? 0) > 0) {
+      consumoGerencialPorItem[itemId] =
+        (consumoGerencialPorItem[itemId] ?? 0) + Number(item.quantidadeNaoFiscal);
+    }
   }
   return {
     f12AtivoSnapshot: true,
     emitirFiscal: true,
     fiscalStatus: snapshot.fiscalStatus,
-    consumoGerencial: false,
+    consumoGerencialPorItem,
     quantidadeFiscalPorItem,
     ...overrides,
   };

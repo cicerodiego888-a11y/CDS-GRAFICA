@@ -171,7 +171,9 @@ async function seed(client) {
        NULL, '5102', 'mercadoria', '00', '102', '0', NULL,
        NULL, NULL, NULL, NULL, NULL)
   `);
-  await client.query("UPDATE itens SET fiscal_para_pdv = true");
+  // CG-PRODUTO-01 — itens.fiscal_para_pdv não é mais lido. Os itens vendidos
+  // recebem saldo exclusivo no livro fiscal para que a baixa PDV consuma o
+  // estoque fiscal (fiscalParaPdvSnapshot=true) com F12 OFF.
   await client.query(`
     INSERT INTO materiais (empresa_id, codigo, nome, unidade, ncm, cfop, ativo)
     VALUES (1, 'MAT-1', 'Insumo gerencial', 'un', '48025610', '5102', true)
@@ -186,12 +188,12 @@ async function seed(client) {
     VALUES (1, 1, 1, 'aberta', 0)
   `);
   await client.query(`
-    INSERT INTO estoque_gerencial_saldos
-      (empresa_id, grupo_catalogo, item_id, saldo, saldo_reservado, custo_medio)
+    INSERT INTO estoque_saldos
+      (empresa_id, tipo_estoque, contexto, item_id, saldo, saldo_reservado, custo_medio, fonte_classificacao)
     VALUES
-      (1, 'produto_comercial', 1, 40.0000, 0, 0),
-      (1, 'produto_grafico', 2, 5.0000, 0, 0),
-      (1, 'produto_comercial', 4, 20.0000, 0, 0)
+      (1, 'produto_acabado', 'fiscal', 1, 40.0000, 0, 0, 'explicita'),
+      (1, 'produto_acabado', 'fiscal', 2, 5.0000, 0, 0, 'explicita'),
+      (1, 'produto_acabado', 'fiscal', 4, 20.0000, 0, 0, 'explicita')
   `);
 }
 
@@ -280,31 +282,9 @@ test("CG-NFCE-65-09 PostgreSQL isolado: composição fiscal dos itens da NFC-e",
        WHERE id = $1`,
       [elegivel.resultado.vendaId],
     );
-    await client.query(
-      `DELETE FROM estoque_gerencial_movimentos
-       WHERE empresa_id = 1
-         AND (
-           (origem_tipo = 'pdv_venda' AND origem_id = $1)
-           OR chave_idempotencia LIKE $2
-         )`,
-      [elegivel.resultado.vendaId, `empresa:1:pdv-venda:${elegivel.resultado.vendaId}:item:%`],
-    );
-    await client.query(
-      `INSERT INTO estoque_movimentos (
-         empresa_id, tipo_estoque, contexto, item_id, tipo_movimento, quantidade,
-         saldo_anterior, saldo_apos, saldo_reservado_anterior, saldo_reservado_apos,
-         venda_id, chave_idempotencia, payload_canonico, fonte_autorizacao, usuario_id
-       ) VALUES
-         (1, 'produto_acabado', 'fiscal', 1, 'saida', 2,
-          2, 0, 0, 0, $1, $2, '{}', 'explicita', 1),
-         (1, 'produto_acabado', 'fiscal', 2, 'saida', 1,
-          1, 0, 0, 0, $1, $3, '{}', 'explicita', 1)`,
-      [
-        elegivel.resultado.vendaId,
-        `nfce6509:fiscal:${elegivel.resultado.vendaId}:1`,
-        `nfce6509:fiscal:${elegivel.resultado.vendaId}:2`,
-      ],
-    );
+    // CG-PRODUTO-01 — a baixa PDV já gravou os movimentos fiscais reais
+    // (estoque_movimentos com venda_id); a evidência de elegibilidade os
+    // compara com a parcela fiscal persistida no snapshot do item.
 
     const antes = await estadoComercial(client, elegivel.resultado.vendaId);
     const composicao = await comporVendaPdvParaNfce({

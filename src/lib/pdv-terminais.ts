@@ -14,6 +14,8 @@ export type PdvTerminal = {
   codigo: string;
   nome: string;
   ativo: boolean;
+  /** CG-F12-POLITICA-01 — estado F/G persistido do terminal (null = não configurado). */
+  f12Ativo: boolean | null;
   criadoEm: Date;
 };
 

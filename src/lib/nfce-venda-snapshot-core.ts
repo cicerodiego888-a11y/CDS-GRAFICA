@@ -456,7 +456,15 @@ export type NfcePdvSnapshotItemLinha = {
   aliquotaCofinsSnapshot?: number | null;
   cstIbsCbsSnapshot?: string | null;
   cClassTribSnapshot?: string | null;
-  detalheCalculoSnapshot: { observacao?: string } | null;
+  detalheCalculoSnapshot: {
+    observacao?: string;
+    parcelaVenda?: {
+      quantidadeFiscal?: unknown;
+      quantidadeNaoFiscal?: unknown;
+      valorFiscal?: unknown;
+      valorNaoFiscal?: unknown;
+    } | null;
+  } | null;
 };
 
 export type NfcePdvSnapshotLeitura = {
@@ -510,6 +518,13 @@ export type NfcePdvSnapshotItem = Readonly<{
   codigoServico: string | null;
   naturezaFiscal: "mercadoria";
   fiscalParaPdvSnapshot: true;
+  /** CG-PRODUTO-01 — parcela que compõe o documento fiscal (pode ser parcial). */
+  quantidadeFiscal: number;
+  quantidadeNaoFiscal: number;
+  valorFiscal: number;
+  valorNaoFiscal: number;
+  /** true quando a parcela veio de detalhe_calculo_snapshot.parcelaVenda. */
+  parcelaPersistida: boolean;
   cst: string | null;
   csosn: string | null;
   origemMercadoria: string | null;
@@ -567,6 +582,41 @@ function origemCatalogoHistorica(detalhe: { observacao?: string } | null): strin
   const observacao = detalhe?.observacao;
   if (typeof observacao !== "string" || !observacao.startsWith("pdv:")) return null;
   return observacao.slice(4);
+}
+
+// CG-PRODUTO-01 — parcela fiscal/gerencial persistida em detalhe_calculo_snapshot.
+type ParcelaVendaSnapshot = {
+  quantidadeFiscal: string;
+  quantidadeNaoFiscal: string;
+  valorFiscal: string;
+  valorNaoFiscal: string;
+};
+
+function lerParcelaVenda(detalhe: NfcePdvSnapshotItemLinha["detalheCalculoSnapshot"]): ParcelaVendaSnapshot | null {
+  const bruta = detalhe?.parcelaVenda;
+  if (!bruta || typeof bruta !== "object") return null;
+  const campos = ["quantidadeFiscal", "quantidadeNaoFiscal", "valorFiscal", "valorNaoFiscal"] as const;
+  const saida: Record<string, string> = {};
+  for (const campo of campos) {
+    const valor = bruta[campo];
+    if (typeof valor !== "string" && typeof valor !== "number") return null;
+    saida[campo] = String(valor);
+  }
+  return saida as unknown as ParcelaVendaSnapshot;
+}
+
+function decimal4Snapshot(valor: string): bigint | null {
+  const texto = String(valor).trim();
+  if (!/^\d+(?:\.\d{1,4})?$/.test(texto)) return null;
+  const [inteiro, frac = ""] = texto.split(".");
+  return BigInt(inteiro) * BigInt(10000) + BigInt((frac + "0000").slice(0, 4));
+}
+
+function centavosSnapshot(valor: string): bigint | null {
+  const texto = String(valor).trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(texto)) return null;
+  const [inteiro, frac = ""] = texto.split(".");
+  return BigInt(inteiro) * BigInt(100) + BigInt((frac + "00").slice(0, 2));
 }
 
 function textoHistoricoOpcional(valor: string | null | undefined): string | null {
@@ -631,6 +681,9 @@ export function montarSnapshotFiscalVendaPdv(
       continue;
     }
     if (!item.fiscalParaPdvSnapshot) continue;
+
+    // Serviço e não mercadoria são rejeitados antes da parcela: mesmo com
+    // parcela fiscal zerada o item não pode ser omitido em silêncio.
     if (origemHistorica === "servico_grafico" || item.naturezaFiscalSnapshot === "servico") {
       pendencias.push(`item ${item.id}: serviço gráfico não é elegível para NFC-e`);
       continue;
@@ -641,6 +694,43 @@ export function montarSnapshotFiscalVendaPdv(
       );
       continue;
     }
+
+    // CG-PRODUTO-01 — quando a parcela foi persistida, ela é a autoridade:
+    // o documento fiscal recebe somente quantidade/valor fiscais da linha.
+    // Vendas antigas (sem parcelaVenda) mantêm a semântica integral do flag.
+    const parcela = lerParcelaVenda(item.detalheCalculoSnapshot);
+    const parcelaPersistida = parcela != null;
+    let quantidadeFiscal = 0;
+    let quantidadeNaoFiscal = 0;
+    let valorFiscal = 0;
+    let valorNaoFiscal = 0;
+    if (parcela) {
+      const qtdVendida = decimal4Snapshot(String(item.quantidadeSnapshot));
+      const qf = decimal4Snapshot(parcela.quantidadeFiscal);
+      const qnf = decimal4Snapshot(parcela.quantidadeNaoFiscal);
+      const vf = centavosSnapshot(parcela.valorFiscal);
+      const vnf = centavosSnapshot(parcela.valorNaoFiscal);
+      const totalCent = BigInt(Math.round(exigirNumero(item.totalSnapshot, `itens[${item.id}].total`) * 100));
+      const divergente =
+        qtdVendida == null || qf == null || qnf == null || vf == null || vnf == null
+        || qf + qnf !== qtdVendida
+        || qf < BigInt(0) || qnf < BigInt(0)
+        || vf + vnf !== totalCent
+        || vf < BigInt(0) || vnf < BigInt(0);
+      if (divergente) {
+        pendencias.push(`item ${item.id}: parcela fiscal/gerencial diverge do total vendido`);
+        continue;
+      }
+      quantidadeFiscal = Number(parcela.quantidadeFiscal);
+      quantidadeNaoFiscal = Number(parcela.quantidadeNaoFiscal);
+      valorFiscal = Number(parcela.valorFiscal);
+      valorNaoFiscal = Number(parcela.valorNaoFiscal);
+      if (qf === BigInt(0)) continue; // linha 100% gerencial: fora do documento fiscal
+    } else {
+      quantidadeFiscal = item.quantidadeSnapshot;
+      valorFiscal = item.totalSnapshot;
+    }
+
     if (item.ncmSnapshot == null || item.ncmSnapshot.trim() === "") {
       pendencias.push(`item ${item.id}: ncm ausente`);
       continue;
@@ -666,6 +756,11 @@ export function montarSnapshotFiscalVendaPdv(
       codigoServico: item.codigoServicoSnapshot,
       naturezaFiscal: "mercadoria" as const,
       fiscalParaPdvSnapshot: true as const,
+      quantidadeFiscal,
+      quantidadeNaoFiscal,
+      valorFiscal,
+      valorNaoFiscal,
+      parcelaPersistida,
       cst: textoHistoricoOpcional(item.cstSnapshot),
       csosn: textoHistoricoOpcional(item.csosnSnapshot),
       origemMercadoria: textoHistoricoOpcional(item.origemMercadoriaSnapshot),

@@ -49,7 +49,7 @@ test("contratos de API usam empresa autenticada e fontes novas sem fallback de c
   assert.match(pdv, /sessao\.empresa\.id/);
   assert.match(pdv, /pdv\.visualizar/);
   assert.match(pdv, /caixa\.abrir/);
-  assert.match(pdv, /consultarF12Terminal|alterarF12Terminal/);
+  assert.match(pdv, /consultarEstadoF12Pdv|alternarF12Pdv/);
   assert.doesNotMatch(pdv, /caixaSessaoId|pdvCaixaSessoes|body\.empresaId/);
 
   assert.match(sessoes, /410/);

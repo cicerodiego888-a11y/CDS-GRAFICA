@@ -8,6 +8,15 @@ import { exigirPermissao } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/audit";
 import { mensagemErroUnicidadeItem } from "@/lib/catalogo-produtos";
 import {
+  checarPermissaoEstoqueInicial,
+  lerQuantidadeEstoqueInicial,
+  registrarEstoqueInicialCatalogo,
+} from "@/lib/estoque-inicial";
+import {
+  consultarSaldosEstoqueInicialCatalogo,
+  repositorioEstoqueInicialDb,
+} from "@/lib/estoque-inicial-db";
+import {
   ErroProdutoComercial,
   salvarProdutoComercial,
   type RepositorioProdutoComercial,
@@ -134,6 +143,22 @@ export async function salvarProdutoComercialAction(fd: FormData) {
       throw new ErroProdutoComercial("PRODUTO_INVALIDO", "Produto comercial inválido.");
     }
     const s = await exigirPermissao(id ? "catalogo.editar" : "catalogo.criar");
+    // Pré-validação do estoque inicial antes de tocar o cadastro.
+    const qtdFiscal = lerQuantidadeEstoqueInicial(fd.get("estoqueFiscal"), "Estoque inicial fiscal");
+    const qtdGerencial = lerQuantidadeEstoqueInicial(fd.get("estoqueGerencial"), "Estoque inicial gerencial");
+    const saldosAtuais = id
+      ? await consultarSaldosEstoqueInicialCatalogo(s.empresa.id, { tipo: "item", itemId: id, produtoRevenda: true })
+      : null;
+    checarPermissaoEstoqueInicial(
+      { empresaId: s.empresa.id, usuarioId: s.usuario.id, permissoes: s.usuario.permissoes },
+      {
+        modo: id ? "ajuste" : "inicial",
+        fiscalQtd: qtdFiscal,
+        gerencialQtd: qtdGerencial,
+        saldoAtualFiscal: saldosAtuais?.fiscal,
+        saldoAtualGerencial: saldosAtuais?.gerencial,
+      },
+    );
     const resultado = await salvarProdutoComercial(repositorioProdutosComerciais(), {
       empresaId: s.empresa.id,
       id,
@@ -159,11 +184,23 @@ export async function salvarProdutoComercialAction(fd: FormData) {
         cstIbsCbs: fd.get("cstIbsCbs"),
         cClassTrib: fd.get("cClassTrib"),
         naturezaFiscal: fd.get("naturezaFiscal"),
-        fiscalParaPdv: fd.get("fiscalParaPdv"),
         observacoes: fd.get("observacoes"),
         ativo: fd.get("ativo") === "on",
       },
     });
+    const estoqueInicial = await repositorioEstoqueInicialDb().comTransacao((repo) =>
+      registrarEstoqueInicialCatalogo(repo, {
+        empresaId: s.empresa.id,
+        usuarioId: s.usuario.id,
+        permissoes: s.usuario.permissoes,
+      }, {
+        alvo: { tipo: "item", itemId: resultado.id, produtoRevenda: true },
+        fiscal: fd.get("estoqueFiscal"),
+        gerencial: fd.get("estoqueGerencial"),
+        modo: resultado.criado ? "inicial" : "ajuste",
+        motivo: fd.get("motivoEstoque"),
+      }),
+    );
     await registrarAuditoria({
       empresaId: s.empresa.id,
       usuarioId: s.usuario.id,
@@ -175,7 +212,7 @@ export async function salvarProdutoComercialAction(fd: FormData) {
         origem: "produtos-comerciais",
         produtoRevenda: true,
         codigo: resultado.dados.codigo,
-        fiscalParaPdv: resultado.dados.fiscalParaPdv,
+        estoqueInicial,
       },
     });
     destino = `/produtos-comerciais/${resultado.id}?msg=${encodeURIComponent(

@@ -30,7 +30,7 @@ test("UI preserva o modelo aprovado e consulta APIs reais", async () => {
   assert.match(codigo, /Itens da Venda/);
   assert.match(codigo, /Promoções do dia/);
   assert.match(codigo, /FINALIZAR VENDA/);
-  assert.match(codigo, /\/api\/pdv\/terminais\?apenasAtivos=1/);
+  assert.match(codigo, /consultarEstacao/);
   assert.match(codigo, /\/api\/pdv\/caixa\/sessoes\/aberta\?terminalId=/);
   assert.match(codigo, /\/api\/pdv\/produtos\?/);
   assert.match(codigo, /\/api\/pdv\/carrinho\/calcular/);

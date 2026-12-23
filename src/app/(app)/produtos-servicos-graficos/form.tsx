@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { itens } from "@/db/schema";
 import { Card, Field, btn, input } from "@/components/ui";
 import { MODALIDADES, UNIDADES } from "@/lib/pricing";
+import { EstoqueInicialFields } from "@/components/estoque-inicial-fields";
 import { salvarProdutoGraficoAction } from "./actions";
 
 type Item = typeof itens.$inferSelect;
@@ -14,7 +15,13 @@ function tipoInicial(item?: Item): "produto_grafico" | "servico" {
   return "produto_grafico";
 }
 
-export function ProdutoGraficoForm({ item }: { item?: Item }) {
+export function ProdutoGraficoForm({
+  item,
+  saldosIniciais,
+}: {
+  item?: Item;
+  saldosIniciais?: { fiscal: string; gerencial: string };
+}) {
   const i = item;
   const [tipo, setTipo] = useState<"produto_grafico" | "servico">(tipoInicial(i));
   const ehServico = tipo === "servico";
@@ -113,17 +120,6 @@ export function ProdutoGraficoForm({ item }: { item?: Item }) {
           A finalidade desta tela é sempre catálogo gráfico (não comercial). Natureza fiscal só classifica NF-e / NFS-e.
         </p>
         <div className="grid gap-4 md:grid-cols-4">
-          <Field rotulo="Tratamento no PDV">
-            <select
-              name="fiscalParaPdv"
-              defaultValue={i?.fiscalParaPdv == null ? "" : i.fiscalParaPdv ? "true" : "false"}
-              className={input}
-            >
-              <option value="">Não configurado</option>
-              <option value="true">Fiscal</option>
-              <option value="false">Comercial gerencial</option>
-            </select>
-          </Field>
           <Field rotulo="Natureza fiscal">
             <select
               name="naturezaFiscal"
@@ -160,6 +156,15 @@ export function ProdutoGraficoForm({ item }: { item?: Item }) {
           </Field>
         </div>
       </Card>
+
+      {!ehServico && (
+        <EstoqueInicialFields
+          unidade={i?.unidadeComercial ?? "un"}
+          fiscalInicial={saldosIniciais?.fiscal ?? "0"}
+          gerencialInicial={saldosIniciais?.gerencial ?? "0"}
+          edicao={Boolean(i)}
+        />
+      )}
 
       <div className="flex justify-end gap-2">
         <a href="/produtos-servicos-graficos" className={btn.secondary}>Cancelar</a>

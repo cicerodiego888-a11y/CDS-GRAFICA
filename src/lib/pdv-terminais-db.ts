@@ -10,6 +10,7 @@ function mapRow(row: typeof pdvTerminais.$inferSelect): PdvTerminal {
     codigo: row.codigo,
     nome: row.nome,
     ativo: row.ativo,
+    f12Ativo: row.f12Ativo,
     criadoEm: row.criadoEm,
   };
 }

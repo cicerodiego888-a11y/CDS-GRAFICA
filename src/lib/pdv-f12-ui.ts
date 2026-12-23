@@ -2,6 +2,12 @@ export type EstadoF12Ui = {
   terminalId: number;
   configurado: boolean;
   f12Ativo: boolean | null;
+  /** CG-F12-POLITICA-01 — modo visual oficial: F (Fiscal) ou G (Gerencial). */
+  modo?: "F" | "G";
+  origem?: "global" | "terminal";
+  podeAlterar?: boolean;
+  /** Configuração avançada: venda com estoque negativo (somente leitura no PDV). */
+  estoqueNegativo?: boolean;
 };
 
 export function estadoF12Confirmado(valor: unknown): valor is EstadoF12Ui {

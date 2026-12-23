@@ -74,7 +74,7 @@ test("naturezaFiscal não define a família operacional", () => {
   assert.equal(produto.produtoRevenda, false);
 });
 
-test("produto e serviço mantêm tratamento fiscal PDV explícito e independente", () => {
+test("produto e serviço não carregam classificação fiscal/gerencial no cadastro (CG-PRODUTO-01)", () => {
   const produtoFiscal = montarDadosProdutoGrafico({
     tipoGrafico: "produto_grafico",
     nome: "Panfleto",
@@ -88,9 +88,9 @@ test("produto e serviço mantêm tratamento fiscal PDV explícito e independente
     fiscalParaPdv: false,
   });
   assert.equal(produtoFiscal.naturezaFiscal, "servico");
-  assert.equal(produtoFiscal.fiscalParaPdv, true);
   assert.equal(servicoGerencial.naturezaFiscal, "mercadoria");
-  assert.equal(servicoGerencial.fiscalParaPdv, false);
+  assert.equal("fiscalParaPdv" in produtoFiscal, false);
+  assert.equal("fiscalParaPdv" in servicoGerencial, false);
 });
 
 test("bloqueia edição de produto comercial", async () => {

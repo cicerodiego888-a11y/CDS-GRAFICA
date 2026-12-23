@@ -163,7 +163,8 @@ async function seed(client) {
       (1, 'OFF-1', NULL, 'Inativo', true, 'produto', 'un', 1.00, false, true, 10),
       (1, 'NV-1', NULL, 'Nao vendavel', true, 'produto', 'un', 1.00, true, false, 10)
   `);
-  await client.query("UPDATE itens SET fiscal_para_pdv = false");
+  // CG-PRODUTO-01 — itens.fiscal_para_pdv não é mais lido; a origem do
+  // estoque deriva dos saldos reais (somente gerencial seedado abaixo).
   await client.query(`
     INSERT INTO materiais (empresa_id, codigo, nome, unidade, saldo, ativo)
     VALUES (1, 'INS-1', 'Papel sulfite', 'fl', 50, true)

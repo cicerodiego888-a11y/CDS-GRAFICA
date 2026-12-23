@@ -75,17 +75,6 @@ export function ItemForm({ item }: { item?: Item }) {
 
       <Card titulo="Tributação aplicável">
         <div className="grid gap-4 md:grid-cols-4">
-          <Field rotulo="Tratamento no PDV">
-            <select
-              name="fiscalParaPdv"
-              defaultValue={i?.fiscalParaPdv == null ? "" : i.fiscalParaPdv ? "true" : "false"}
-              className={input}
-            >
-              <option value="">Não configurado</option>
-              <option value="true">Fiscal</option>
-              <option value="false">Comercial gerencial</option>
-            </select>
-          </Field>
           <Field rotulo="Natureza fiscal">
             <select name="naturezaFiscal" defaultValue={i?.naturezaFiscal ?? "mercadoria"} className={input}>
               <option value="mercadoria">Mercadoria (NF-e)</option>

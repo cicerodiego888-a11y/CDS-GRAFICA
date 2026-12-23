@@ -371,23 +371,50 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       resultados.push("2 passou");
     });
 
-    await t.test("3. F12 OFF com saldo nos dois livros bloqueia origem ambígua", async () => {
-      const vendasAntes = await contar("SELECT count(*)::int AS n FROM vendas");
-      await rejeita(
-        venda({ idempotencyKey: "cgest09-ambigua", itens: [{ produtoId: 3, quantidade: "1" }] }),
-        "ORIGEM_ESTOQUE_AMBIGUA",
+    await t.test("3. F12 OFF prioriza gerencial e completa no fiscal", async () => {
+      // CG-F12-POLITICA-01: modo G — gerencial primeiro; a venda de 1 unidade
+      // é coberta integralmente pelo livro gerencial sem tocar no fiscal.
+      const resultado = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-dual", itens: [{ produtoId: 3, quantidade: "1" }] }),
       );
+      assert.equal(resultado.resultado.fiscalStatus, "nao_emitido");
+      assert.equal(resultado.resultado.baixasEstoque.length, 1);
+      assert.equal(resultado.resultado.baixasEstoque[0].livroOrigem, "gerencial");
+      assert.equal(resultado.resultado.baixasEstoque[0].quantidade, "1.0000");
       assert.equal((await fiscal(3)).saldo, "4.0000");
-      assert.equal((await gerencial(3)).saldo, "6.0000");
-      assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntes);
+      assert.equal((await gerencial(3)).saldo, "5.0000");
+      const mov = await client.query(
+        `SELECT origem_id AS venda_id, tipo_movimento, quantidade::text AS quantidade, referencia, payload_canonico
+         FROM estoque_gerencial_movimentos WHERE item_id = 3`,
+      );
+      assert.equal(mov.rows.length, 1);
+      assert.equal(mov.rows[0].venda_id, resultado.resultado.vendaId);
+      assert.equal(mov.rows[0].tipo_movimento, "saida");
+      assert.equal(mov.rows[0].quantidade, "1.0000");
+      assert.equal(mov.rows[0].referencia, `pdv-venda:${resultado.resultado.vendaId}:origem:gerencial`);
+      assert.match(mov.rows[0].payload_canonico, /"livro":"gerencial"/);
       assert.equal(
         await contar("SELECT count(*)::int AS n FROM estoque_movimentos WHERE item_id = 3"),
         0,
       );
-      assert.equal(
-        await contar("SELECT count(*)::int AS n FROM estoque_gerencial_movimentos WHERE item_id = 3"),
-        0,
+
+      // Complemento fiscal: venda de 7 unidades — 5 gerenciais restantes + 2 fiscais.
+      const complemento = await finalizarVendaPdv(
+        deps,
+        venda({ idempotencyKey: "cgest09-dual-complemento", itens: [{ produtoId: 3, quantidade: "7" }] }),
       );
+      assert.deepEqual(
+        complemento.resultado.baixasEstoque
+          .map((b) => [b.livroOrigem, b.quantidade])
+          .sort(),
+        [
+          ["fiscal", "2.0000"],
+          ["gerencial", "5.0000"],
+        ],
+      );
+      assert.equal((await fiscal(3)).saldo, "2.0000");
+      assert.equal((await gerencial(3)).saldo, "0.0000");
       resultados.push("3 passou");
     });
 
@@ -602,8 +629,9 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
         )::int AS n
       `);
       assert.equal(transferencias, 0);
-      assert.equal((await fiscal(3)).saldo, "4.0000");
-      assert.equal((await gerencial(3)).saldo, "6.0000");
+      // Produto 3 consumido no teste 3: 2 fiscais + 6 gerenciais baixados em vendas reais.
+      assert.equal((await fiscal(3)).saldo, "2.0000");
+      assert.equal((await gerencial(3)).saldo, "0.0000");
       assert.equal(await gerencial(1), null);
       assert.equal(await fiscal(2), null);
 
@@ -698,10 +726,11 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
         "F12_NAO_CONFIGURADO",
       );
       await client.query("UPDATE pdv_terminais SET f12_ativo = false WHERE id = 1");
-      await client.query("UPDATE itens SET fiscal_para_pdv = NULL WHERE id = 4");
+      // CG-PRODUTO-01: não existe mais classificação cadastral; SEM-1 não tem
+      // saldo em nenhum livro, então a venda é bloqueada por saldo insuficiente.
       await rejeita(
-        venda({ idempotencyKey: "cgest09-classe-null", itens: [{ produtoId: 4, quantidade: "1" }] }),
-        "TRATAMENTO_FISCAL_NAO_CONFIGURADO",
+        venda({ idempotencyKey: "cgest09-sem-saldo", itens: [{ produtoId: 4, quantidade: "1" }] }),
+        "SALDO_INSUFICIENTE",
       );
       assert.equal(await contar("SELECT count(*)::int AS n FROM vendas"), vendasAntesNaoConfigurado);
 
@@ -932,10 +961,19 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
            WHERE id = $1`,
           [duasOrigens.resultado.vendaId],
         );
-        await recusaComposicao(
-          duasOrigens.resultado.vendaId,
-          "Indicadores fiscais ativos, mas consumo das duas origens",
+        // CG-PRODUTO-01 — com parcelas persistidas, a venda que consumiu os
+        // dois livros compõe somente a parcela fiscal; o item 100% gerencial
+        // permanece fora do documento fiscal.
+        const composicaoDuasOrigens = await comporVendaPdvParaNfce({
+          empresaId: 1,
+          vendaId: duasOrigens.resultado.vendaId,
+        });
+        assert.deepEqual(
+          composicaoDuasOrigens.itens.map((item) => item.itemIdSnapshot),
+          [9],
         );
+        assert.equal(composicaoDuasOrigens.itens[0].quantidade, 1);
+        assert.equal(composicaoDuasOrigens.itens[0].total, 10);
       } finally {
         await client.query(
           `UPDATE vendas
@@ -988,10 +1026,12 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       assert.equal(gerencialSomente.disponibilidadeFisica, 4);
 
       const ambos = porCodigo.get("AMB-1");
-      assert.equal(ambos.saldoGerencial, 6);
-      assert.equal(ambos.saldoFiscalDisponivel, 4);
-      assert.equal(ambos.saldoGerencialDisponivel, 6);
-      assert.equal(ambos.disponibilidadeFisica, 10);
+      // CG-F12-POLITICA-01: o teste 3 consumiu 2 fiscais + 6 gerenciais em
+      // vendas reais (modo G: gerencial primeiro, complemento fiscal).
+      assert.equal(ambos.saldoGerencial, 0);
+      assert.equal(ambos.saldoFiscalDisponivel, 2);
+      assert.equal(ambos.saldoGerencialDisponivel, 0);
+      assert.equal(ambos.disponibilidadeFisica, 2);
 
       const reservaFiscal = porCodigo.get("RFI-1");
       assert.equal(reservaFiscal.saldoFiscalDisponivel, 0);

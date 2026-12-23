@@ -2,6 +2,7 @@ import type { materiais } from "@/db/schema";
 import { Card, Field, btn, input } from "@/components/ui";
 import { CATEGORIAS_INSUMO } from "@/lib/insumos-cadastro";
 import { UNIDADES } from "@/lib/pricing";
+import { EstoqueInicialFields } from "@/components/estoque-inicial-fields";
 import { salvarInsumoAction } from "./actions";
 
 type Material = typeof materiais.$inferSelect;
@@ -12,9 +13,11 @@ const UNIDADES_BASE = Array.from(new Set([...UNIDADES, "rolo", "resma", "lata", 
 export function InsumoForm({
   material,
   fornecedores,
+  saldosIniciais,
 }: {
   material?: Material;
   fornecedores: FornecedorOpcao[];
+  saldosIniciais?: { fiscal: string; gerencial: string };
 }) {
   const m = material;
   const unidades = m?.unidade && !UNIDADES_BASE.includes(m.unidade)
@@ -28,7 +31,8 @@ export function InsumoForm({
       {m && <input type="hidden" name="id" value={m.id} />}
       <Card titulo="Identificação do insumo">
         <p className="mb-4 text-sm text-slate-600">
-          Cadastro exclusivo em materiais. Este formulário não altera saldo, não grava em itens e não movimenta estoque fiscal ou gerencial.
+          Cadastro exclusivo em materiais (insumo de produção). Não é vendável no PDV.
+          O estoque inicial gera movimentos nos estoques fiscal e gerencial.
         </p>
         <div className="grid gap-4 md:grid-cols-4">
           <Field rotulo="Código">
@@ -74,6 +78,12 @@ export function InsumoForm({
           </div>
         </div>
       </Card>
+      <EstoqueInicialFields
+        unidade={m?.unidade ?? "un"}
+        fiscalInicial={saldosIniciais?.fiscal ?? "0"}
+        gerencialInicial={saldosIniciais?.gerencial ?? "0"}
+        edicao={Boolean(m)}
+      />
       <Card titulo="Tributação">
         <p className="mb-4 text-sm text-slate-600">
           Classificação fiscal própria do insumo. Campos opcionais devem permanecer vazios até haver informação fiscal aprovada.
