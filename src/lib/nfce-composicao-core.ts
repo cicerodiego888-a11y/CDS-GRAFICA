@@ -153,6 +153,8 @@ export function comporItensNfceDoSnapshot(
     );
   }
 
+  const valores = montarValoresFiscais(snapshot, itens);
+
   return Object.freeze({
     modelo: "65" as const,
     vendaId: snapshot.vendaId,
@@ -164,7 +166,54 @@ export function comporItensNfceDoSnapshot(
     clienteId: snapshot.clienteId,
     clienteNome: snapshot.clienteNome,
     clienteDocumento: snapshot.clienteDocumento,
-    valores: snapshot.valores,
+    valores,
     itens: Object.freeze(itens),
+  });
+}
+
+function centavosDeNumero(valor: number, campo: string): number {
+  if (!Number.isFinite(valor)) {
+    throw new NfceVendaSnapshotError(
+      "VENDA_NAO_ELEGIVEL",
+      `Composição fiscal recusada. ${campo} inválido.`,
+    );
+  }
+  return Math.round(valor * 100);
+}
+
+/**
+ * CG-F12-POLITICA-02 — o cabeçalho da composição contém somente valores fiscais.
+ * Desconto/acréscimo comercial misto não é rateado: divergência recusa a composição.
+ */
+function montarValoresFiscais(
+  snapshot: NfcePdvSnapshotFiscal,
+  itens: readonly NfceComposicaoItem[],
+): NfcePdvSnapshotFiscal["valores"] {
+  if (snapshot.valores.desconto !== 0 || snapshot.valores.acrescimo !== 0) {
+    throw new NfceVendaSnapshotError(
+      "VENDA_NAO_ELEGIVEL",
+      "Composição fiscal recusada. Desconto ou acréscimo comercial não pode entrar no documento fiscal sem regra aprovada de rateio.",
+    );
+  }
+
+  let somaCentavos = 0;
+  for (const item of itens) {
+    somaCentavos += centavosDeNumero(item.total, `item ${item.vendaItemId}.total`);
+  }
+  const totalFiscal = somaCentavos / 100;
+  const totalComercialCentavos = centavosDeNumero(snapshot.valores.total, "total comercial");
+  if (somaCentavos > totalComercialCentavos) {
+    throw new NfceVendaSnapshotError(
+      "VENDA_NAO_ELEGIVEL",
+      "Composição fiscal recusada. A soma fiscal dos itens supera o total comercial da venda.",
+    );
+  }
+
+  return Object.freeze({
+    subtotal: totalFiscal,
+    desconto: 0,
+    acrescimo: 0,
+    total: totalFiscal,
+    totalPago: totalFiscal,
   });
 }

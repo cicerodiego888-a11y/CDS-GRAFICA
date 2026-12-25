@@ -89,7 +89,7 @@ if (!process.env.CDS_SERVER_ENV_FILE?.trim() && envFileContemChaveFiscal(path.jo
 }
 logStartup("server_env_validation", "passed");
 
-loadEnv({ path: serverEnvFile, quiet: true });
+loadEnv({ path: serverEnvFile, override: true, quiet: true });
 logStartup("server_env_load", "completed");
 
 const childEnv = { ...process.env };
@@ -124,7 +124,7 @@ const host = argValor("--hostname") || process.env.CDS_SERVER_HOST || (modo === 
 const port = argValor("--port") || process.env.CDS_SERVER_PORT || process.env.PORT || "3000";
 const args = modo === "start"
   ? [nextCli, "start", "--hostname", host, "--port", port]
-  : [nextCli, "dev", "--hostname", host, "--port", port];
+  : [nextCli, "dev", "--webpack", "--hostname", host, "--port", port];
 
 logStartup("next_spawn", "started", { mode: modo, hostname: host, port });
 let child;

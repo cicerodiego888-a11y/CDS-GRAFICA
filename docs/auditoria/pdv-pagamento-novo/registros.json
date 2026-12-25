@@ -1,0 +1,606 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "vendas": [
+    {
+      "id": 17,
+      "numero": 17,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 18,
+      "numero": 18,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 19,
+      "numero": 19,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 20,
+      "numero": 20,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 21,
+      "numero": 21,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 22,
+      "numero": 22,
+      "total": "10.00",
+      "total_pago": "0.00",
+      "saldo_pendente": "10.00",
+      "status": "confirmada",
+      "cliente_id": 2,
+      "cliente_nome_snapshot": "Cliente Prazo PDV",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 23,
+      "numero": 23,
+      "total": "10.00",
+      "total_pago": "10.00",
+      "saldo_pendente": "0.00",
+      "status": "confirmada",
+      "cliente_id": 1,
+      "cliente_nome_snapshot": "Consumidor",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "pendente",
+      "emitir_fiscal": true
+    }
+  ],
+  "pagamentos": [
+    {
+      "numero": 17,
+      "id": 31,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "10.00",
+      "valor_recebido": "20.00",
+      "troco": "10.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 18,
+      "id": 32,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 18,
+      "id": 33,
+      "ordem": 2,
+      "forma_pagamento": "PIX",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 19,
+      "id": 34,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 19,
+      "id": 35,
+      "ordem": 2,
+      "forma_pagamento": "Cartão de débito",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 20,
+      "id": 36,
+      "ordem": 1,
+      "forma_pagamento": "PIX",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 20,
+      "id": 37,
+      "ordem": 2,
+      "forma_pagamento": "Cartão de crédito",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 21,
+      "id": 38,
+      "ordem": 1,
+      "forma_pagamento": "Cartão de crédito",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 21,
+      "id": 39,
+      "ordem": 2,
+      "forma_pagamento": "PIX",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 22,
+      "id": 40,
+      "ordem": 1,
+      "forma_pagamento": "A Prazo",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 23,
+      "id": 41,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    }
+  ],
+  "contasReceber": [
+    {
+      "id": 1,
+      "cliente_id": 2,
+      "pedido_id": null,
+      "descricao": "Venda PDV #22 a prazo",
+      "valor": "10.00",
+      "valor_recebido": "0.00",
+      "status": "aberto",
+      "forma_pagamento": "A Prazo",
+      "vencimento": "2027-01-23"
+    }
+  ],
+  "eventos": [
+    {
+      "numero": 17,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "10.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "54542ce1acbefa680960566d9d91cf13fb1c45a6d74136a490c836d6e4c61459",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": true,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 18,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "ad5502bfa4009341673a0ef47837fe828861a215cb579e95e816c9ec103faefb",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 19,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "212588a0f37c612dae4ac8ccc07bf95dfd08c2a10413e4ede1a4f50ec092247c",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 20,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c667383ea1be951753130383505df0c78edcbb12b9d8ab286c225944fc143593",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 21,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c667383ea1be951753130383505df0c78edcbb12b9d8ab286c225944fc143593",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 22,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c8b53e7f3d444920385c50aea02eea692f9ef86d1841e19c1af3431e791d2442",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 23,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "0.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "83ee60ae629dd80302eb85b5615538c7ec659dfb5ac9a07e29365b4080375af4",
+        "emitirFiscal": true,
+        "fiscalStatus": "pendente",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [
+          "Motor fiscal não integrado ao PDV; nenhum documento fiscal foi emitido ou autorizado."
+        ],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": true
+      }
+    }
+  ],
+  "itens": [
+    {
+      "numero": 17,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 18,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 19,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 20,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 21,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 22,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": false
+    },
+    {
+      "numero": 23,
+      "codigo_snapshot": "G234-PAR",
+      "quantidade_snapshot": "1.0000",
+      "total_snapshot": "10.00",
+      "fiscal_para_pdv_snapshot": true
+    }
+  ],
+  "movimentosFiscais": [
+    {
+      "numero": 23,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "5.0000",
+      "saldo_apos": "4.0000"
+    }
+  ],
+  "movimentosGerenciais": [
+    {
+      "numero": 17,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "20.0000",
+      "saldo_apos": "19.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 17
+    },
+    {
+      "numero": 18,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "19.0000",
+      "saldo_apos": "18.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 18
+    },
+    {
+      "numero": 19,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "18.0000",
+      "saldo_apos": "17.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 19
+    },
+    {
+      "numero": 20,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "17.0000",
+      "saldo_apos": "16.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 20
+    },
+    {
+      "numero": 21,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "16.0000",
+      "saldo_apos": "15.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 21
+    },
+    {
+      "numero": 22,
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "15.0000",
+      "saldo_apos": "14.0000",
+      "origem_tipo": "pdv_venda",
+      "origem_id": 22
+    }
+  ],
+  "caixa": [
+    {
+      "numero": 17,
+      "id": 33,
+      "tipo": "entrada",
+      "valor": "10.00",
+      "forma_pagamento": "Dinheiro",
+      "recebimento_id": 31
+    },
+    {
+      "numero": 18,
+      "id": 34,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "Dinheiro",
+      "recebimento_id": 32
+    },
+    {
+      "numero": 18,
+      "id": 35,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "PIX",
+      "recebimento_id": 33
+    },
+    {
+      "numero": 19,
+      "id": 36,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "Dinheiro",
+      "recebimento_id": 34
+    },
+    {
+      "numero": 19,
+      "id": 37,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "Cartão de débito",
+      "recebimento_id": 35
+    },
+    {
+      "numero": 20,
+      "id": 38,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "PIX",
+      "recebimento_id": 36
+    },
+    {
+      "numero": 20,
+      "id": 39,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "Cartão de crédito",
+      "recebimento_id": 37
+    },
+    {
+      "numero": 21,
+      "id": 40,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "Cartão de crédito",
+      "recebimento_id": 38
+    },
+    {
+      "numero": 21,
+      "id": 41,
+      "tipo": "entrada",
+      "valor": "5.00",
+      "forma_pagamento": "PIX",
+      "recebimento_id": 39
+    },
+    {
+      "numero": 23,
+      "id": 42,
+      "tipo": "entrada",
+      "valor": "10.00",
+      "forma_pagamento": "Dinheiro",
+      "recebimento_id": 41
+    }
+  ],
+  "estoque": [
+    {
+      "livro": "fiscal",
+      "saldo": "4.0000"
+    },
+    {
+      "livro": "gerencial",
+      "saldo": "14.0000"
+    }
+  ]
+}

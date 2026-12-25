@@ -1,0 +1,103 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "vendas": [
+    {
+      "id": 28,
+      "numero": 27,
+      "total": "10.00",
+      "total_pago": "0.00",
+      "saldo_pendente": "10.00",
+      "status": "confirmada",
+      "cliente_id": 2,
+      "cliente_nome_snapshot": "Cliente Prazo PDV",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "pendente",
+      "emitir_fiscal": true
+    },
+    {
+      "id": 30,
+      "numero": 28,
+      "total": "10.00",
+      "total_pago": "0.00",
+      "saldo_pendente": "10.00",
+      "status": "confirmada",
+      "cliente_id": 2,
+      "cliente_nome_snapshot": "Cliente Prazo PDV",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "pendente",
+      "emitir_fiscal": true
+    }
+  ],
+  "pagamentos": [
+    {
+      "numero": 27,
+      "id": 46,
+      "ordem": 1,
+      "forma_pagamento": "A Prazo",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 28,
+      "id": 47,
+      "ordem": 1,
+      "forma_pagamento": "A Prazo",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    }
+  ],
+  "contasReceber": [
+    {
+      "id": 1,
+      "cliente_id": 2,
+      "descricao": "Venda PDV #22 a prazo",
+      "valor": "10.00",
+      "valor_recebido": "0.00",
+      "status": "aberto",
+      "forma_pagamento": "A Prazo"
+    },
+    {
+      "id": 2,
+      "cliente_id": 2,
+      "descricao": "Venda PDV #26 a prazo",
+      "valor": "10.00",
+      "valor_recebido": "0.00",
+      "status": "aberto",
+      "forma_pagamento": "A Prazo"
+    },
+    {
+      "id": 3,
+      "cliente_id": 2,
+      "descricao": "Venda PDV #27 a prazo",
+      "valor": "10.00",
+      "valor_recebido": "0.00",
+      "status": "aberto",
+      "forma_pagamento": "A Prazo"
+    },
+    {
+      "id": 4,
+      "cliente_id": 2,
+      "descricao": "Venda PDV #28 a prazo",
+      "valor": "10.00",
+      "valor_recebido": "0.00",
+      "status": "aberto",
+      "forma_pagamento": "A Prazo"
+    }
+  ],
+  "estoque": [
+    {
+      "livro": "fiscal",
+      "saldo": "0.0000"
+    },
+    {
+      "livro": "gerencial",
+      "saldo": "13.0000"
+    }
+  ]
+}

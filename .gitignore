@@ -3,6 +3,7 @@ node_modules/
 
 # Next.js generated output
 .next/
+.next-pdvpag/
 out/
 build/
 dist/

@@ -18,6 +18,7 @@ import { Badge, Card, Dl, Field, Flash, btn, input } from "@/components/ui";
 import { codigoUfSefaz, PROVEDORES_NFSE } from "@/lib/fiscal";
 import { carregarAcessoAvancado } from "@/lib/configuracoes-avancadas-servidor";
 import type { ConfiguracaoFiscalPublica } from "@/lib/configuracao-fiscal-publica";
+import { CRT_NFCE65_ROTULOS, rotuloCrtNfce65 } from "@/lib/nfce65/crt";
 import { modoInstalacao, type DadosEmpresa, type ModoInstalacao } from "@/lib/implantacao-empresa";
 import type {
   CertificadoPublicStatus,
@@ -209,7 +210,16 @@ function FormularioFiscal({
           <div className="grid gap-3 md:grid-cols-2">
             <Field rotulo="Série NFC-e"><input name="serieNfce" required inputMode="numeric" defaultValue={fiscal.serieNfce ?? "1"} className={input} /></Field>
             <Field rotulo="Próximo número NFC-e"><input name="proximoNumeroNfce" type="number" min={1} max={999999999} required defaultValue={fiscal.proximoNumeroNfce ?? 1} className={input} /></Field>
+            <Field rotulo="CRT informado pelo contador">
+              <select name="crt" defaultValue={fiscal.crt ?? ""} className={input}>
+                <option value="">Não determinado</option>
+                {Object.entries(CRT_NFCE65_ROTULOS).map(([codigo, rotulo]) => (
+                  <option key={codigo} value={codigo}>{rotulo}</option>
+                ))}
+              </select>
+            </Field>
           </div>
+          <p className="mt-3 text-xs text-slate-500">O CRT só é gravado quando informado explicitamente. O regime tributário não preenche este campo.</p>
         </CartaoBusca>
 
         <CartaoBusca titulo="NFS-e" busca="nfse rps provedor série próximo número iss alíquota serviço municipal">
@@ -253,7 +263,14 @@ function FormularioFiscal({
       <CartaoBusca titulo="Regime e identificadores fiscais" busca="crt regime tributário inscrição estadual inscrição municipal cnae csosn">
         <div className="grid gap-3 md:grid-cols-2">
           <CartaoEstado rotulo="Regime cadastrado" valor={REGIME_ROTULO[empresa.regimeTributario]} detalhe="Fonte oficial: cadastro da empresa." tom="ok" />
-          <CartaoEstado rotulo="CRT" valor="Não determinado" detalhe="O modelo atual não persiste CRT nem distingue as condições necessárias para derivá-lo com segurança." />
+          <CartaoEstado
+            rotulo="CRT"
+            valor={rotuloCrtNfce65(fiscal.crt)}
+            detalhe={fiscal.crt
+              ? "CRT persistido a partir de informação explícita. O regime cadastrado não define este código."
+              : "CRT ainda não informado. O regime cadastrado não autoriza inferir o código. A emissão permanece bloqueada até o contador informar o CRT."}
+            tom={fiscal.crt ? "ok" : "warn"}
+          />
         </div>
       </CartaoBusca>
 

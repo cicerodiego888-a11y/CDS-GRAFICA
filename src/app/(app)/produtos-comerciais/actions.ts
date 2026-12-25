@@ -215,7 +215,7 @@ export async function salvarProdutoComercialAction(fd: FormData) {
         estoqueInicial,
       },
     });
-    destino = `/produtos-comerciais/${resultado.id}?msg=${encodeURIComponent(
+    destino = `/produtos-comerciais?msg=${encodeURIComponent(
       resultado.criado ? "Produto comercial cadastrado." : "Produto comercial atualizado.",
     )}`;
   } catch (e) {

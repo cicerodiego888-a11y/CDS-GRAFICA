@@ -156,6 +156,9 @@ export async function importarPedidoParaVendaTx(
           naturezaFiscal: it.naturezaFiscal,
         })),
     obterProximoNumero: async (empresaId) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('cg-f12-venda-numero'), ${empresaId})`,
+      );
       const r = await tx.execute(sql`select coalesce(max(numero), 0) + 1 as n from vendas where empresa_id = ${empresaId}`);
       return Number((r.rows[0] as { n: string | number }).n);
     },

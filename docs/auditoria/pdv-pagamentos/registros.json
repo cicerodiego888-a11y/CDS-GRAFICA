@@ -1,0 +1,275 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "vendas": [
+    {
+      "id": 11,
+      "numero": 11,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 12,
+      "numero": 12,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 13,
+      "numero": 13,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 14,
+      "numero": 14,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    },
+    {
+      "id": 15,
+      "numero": 15,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    }
+  ],
+  "pagamentos": [
+    {
+      "numero": 11,
+      "venda_id": 11,
+      "id": 21,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 12,
+      "venda_id": 12,
+      "id": 22,
+      "ordem": 1,
+      "forma_pagamento": "PIX",
+      "valor": "10.00",
+      "valor_recebido": "10.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 13,
+      "venda_id": 13,
+      "id": 23,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "4.00",
+      "valor_recebido": "4.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 13,
+      "venda_id": 13,
+      "id": 24,
+      "ordem": 2,
+      "forma_pagamento": "PIX",
+      "valor": "6.00",
+      "valor_recebido": "6.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 14,
+      "venda_id": 14,
+      "id": 25,
+      "ordem": 1,
+      "forma_pagamento": "Cartão de débito",
+      "valor": "4.00",
+      "valor_recebido": "4.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 14,
+      "venda_id": 14,
+      "id": 26,
+      "ordem": 2,
+      "forma_pagamento": "Dinheiro",
+      "valor": "6.00",
+      "valor_recebido": "6.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 15,
+      "venda_id": 15,
+      "id": 27,
+      "ordem": 1,
+      "forma_pagamento": "Cartão de crédito",
+      "valor": "4.00",
+      "valor_recebido": "4.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 15,
+      "venda_id": 15,
+      "id": 28,
+      "ordem": 2,
+      "forma_pagamento": "PIX",
+      "valor": "6.00",
+      "valor_recebido": "6.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    }
+  ],
+  "eventos": [
+    {
+      "numero": 11,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "1edaec6f4543c2b7fdd3e3a44023e689a3b396391227a1a5cfc69ea098229461",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": true,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 12,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "5bf7da7e623adae6930b8d95aab3138fa4e3e6dcd0d43a479dc3ee686ef7042d",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 13,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "93a96b5cfc41eb3f65ee996f7465ea475eea16247d572908d479ee102cceb996",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 14,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "61839a0d1ea62a4a8232010e129db3cbde7d5d287adfe4deabf88d8eac53726c",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 15,
+      "tipo": "finalizacao_comercial",
+      "payload": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "91474f556006cb917963045bde23e7371716c58c39c0ebc46b2e266dd4680ce0",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    }
+  ],
+  "estoque": [
+    {
+      "livro": "fiscal",
+      "saldo": "0.0000"
+    },
+    {
+      "livro": "gerencial",
+      "saldo": "15.0000"
+    }
+  ]
+}

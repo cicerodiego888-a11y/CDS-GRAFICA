@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFCE_SIMULADA versao="1.0">
+  <Ambiente>SIMULACAO_LOCAL</Ambiente>
+  <NaoTransmitida>true</NaoTransmitida>
+  <Aviso>DOCUMENTO NÃO FISCAL — NÃO AUTORIZADO — NÃO TRANSMITIDO À SEFAZ</Aviso>
+  <ide><nNF>1</nNF><natOp>Venda simulada</natOp></ide>
+  <emit><CNPJ>11222333000181</CNPJ><xNome>X</xNome><UF>CE</UF></emit>
+  <dest><xNome>C</xNome><doc></doc></dest>
+    <det nItem="1">
+      <prod>
+        <xProd>I</xProd>
+        <NCM>49111090</NCM>
+        <CFOP>5102</CFOP>
+        <qCom>1</qCom>
+        <vUnCom>1.00</vUnCom>
+        <vProd>1.00</vProd>
+      </prod>
+    </det>
+  <total><vNF>1.00</vNF></total>
+  <AssinaturaSimulada>
+    <DigestValue>y0IoNalHnhJ/IECdXSk/ODIHDdQrNPSgC8D8L9X+eeU=</DigestValue>
+    <Aviso>ASSINATURA APENAS PARA INSPEÇÃO LOCAL — NÃO AUTORIZA DOCUMENTO FISCAL</Aviso>
+  </AssinaturaSimulada>
+</NFCE_SIMULADA>

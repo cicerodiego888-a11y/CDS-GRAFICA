@@ -6,7 +6,7 @@
   "author": "CDS Sistemas",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
     "cds:start": "node scripts/cds-start.mjs",
@@ -66,6 +66,19 @@
     "test:fiscal012": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-01.2-hardening.test.mjs",
     "test:fiscal02": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-02-certificado-a1.test.mjs",
     "test:fiscal03": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-03-comunicacao.test.mjs",
+    "test:nfce65a": "node --experimental-strip-types --test tests/nfce65-etapa-a.test.mjs tests/nfce65-etapa-a-arquitetura.test.mjs",
+    "test:nfce65b": "node --experimental-strip-types --test tests/nfce65-etapa-b.test.mjs tests/nfce65-etapa-b-arquitetura.test.mjs",
+    "test:nfce65c": "node --experimental-strip-types --test tests/nfce65-etapa-c.test.mjs tests/nfce65-etapa-c-arquitetura.test.mjs",
+    "test:nfce65d": "node --experimental-strip-types --test tests/nfce65-etapa-d.test.mjs tests/nfce65-etapa-d-arquitetura.test.mjs",
+    "test:nfce65e": "node --experimental-strip-types --test tests/nfce65-etapa-e.test.mjs tests/nfce65-etapa-e-arquitetura.test.mjs",
+    "test:nfce65f": "node --experimental-strip-types --test tests/nfce65-etapa-f.test.mjs tests/nfce65-etapa-f-arquitetura.test.mjs",
+    "test:nfce65g": "node --experimental-strip-types --test tests/nfce65-etapa-g.test.mjs tests/nfce65-etapa-g-arquitetura.test.mjs",
+    "test:nfce65g2": "node --experimental-strip-types --test tests/nfce65-g2-politica.test.mjs tests/nfce65-g2-arquitetura.test.mjs tests/nfce65-g2.test.mjs",
+    "test:nfce65g21": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/nfce65-g21-politica.test.mjs tests/nfce65-g21-arquitetura.test.mjs tests/nfce65-g21.test.mjs",
+    "test:nfce65g22": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/nfce65-g22-politica.test.mjs tests/nfce65-g22-arquitetura.test.mjs tests/nfce65-g22.test.mjs",
+    "test:nfce65g23": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/nfce65-g23-politica.test.mjs tests/nfce65-g23-arquitetura.test.mjs tests/nfce65-g23.test.mjs",
+    "test:nfce65g232": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/nfce65-g232-politica.test.mjs tests/nfce65-g232-arquitetura.test.mjs tests/nfce65-g232.test.mjs",
+    "test:nfce65g233": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/nfce65-g233-politica.test.mjs tests/nfce65-g233-arquitetura.test.mjs tests/nfce65-g233.test.mjs",
     "test:fiscal05b1": "node --experimental-strip-types --import ./tests/stubs/register-server-only.mjs --test tests/fiscal-05b1-provisionador.test.mjs",
     "test:fiscal05b2": "node --test tests/fiscal-05b2-homologacao.mjs",
     "test:implantacao:postgres": "node --experimental-strip-types --test tests/implantacao-empresa-postgres.test.mjs",
@@ -77,7 +90,8 @@
     "test:pdv08": "node --experimental-strip-types --test tests/pdv-carrinho.test.mjs",
     "test:pdv09": "node --test tests/pdv-ui.test.mjs",
     "test:pdv10": "node --experimental-strip-types --import ./tests/stubs/register-pdv10-alias.mjs --test tests/pdv-venda-finalizar.test.mjs tests/pdv-venda-finalizar-postgres.test.mjs",
-    "test:pdv11": "node --experimental-strip-types --test tests/pdv-ui-finalizacao.test.mjs && node --experimental-strip-types --import ./tests/stubs/register-pdv11.mjs --test tests/pdv-ui-finalizacao-http.test.mjs"
+    "test:pdv11": "node --experimental-strip-types --test tests/pdv-ui-finalizacao.test.mjs && node --experimental-strip-types --import ./tests/stubs/register-pdv11.mjs --test tests/pdv-ui-finalizacao-http.test.mjs",
+    "test:pdvpag": "node --experimental-strip-types --test tests/pdv-pagamentos-fluxo.test.mjs"
   },
   "dependencies": {
     "dotenv": "17.3.1",

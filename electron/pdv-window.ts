@@ -60,8 +60,12 @@ export function abrirOuFocarPdv(deps: PdvWindowDeps): AbrirPdvResultado {
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    title: "CDS Gráfica — PDV",
+    title: "CDS-PDV",
     webPreferences: createSecureWebPreferences(deps.preloadPath()),
+  });
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+    win.setTitle("CDS-PDV");
   });
 
   pdvWindow = win;

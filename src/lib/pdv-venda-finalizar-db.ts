@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   clientes,
+  contasReceber,
   empresas,
   itens,
   movimentosCaixa,
@@ -39,12 +40,16 @@ import {
 import {
   ErroPdvFinalizacao,
   dadosHistoricosPagamentoPdv,
+  respostaOperadorFinalizacaoPdv,
   validarPagamentosPdv,
   type DadosPersistirFinalizacaoPdv,
   type RepositorioFinalizacaoPdv,
   type VendaPdvFinalizada,
 } from "@/lib/pdv-venda-finalizar";
 import { capturarSnapshotEmitente } from "@/lib/pdv-snapshot-emitente";
+import { vendaDinheiroPadraoGerencialPdv } from "@/lib/pdv-classificacao-fiscal";
+import { decidirFluxoRecebimentosAB, validarSequenciaRecebimentosAB } from "@/lib/pdv-fluxo-pagamento";
+import { dividirPagamentosPdv, expandirCobrancasDivididasPdv } from "@/lib/pdv-pagamento-divisao";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -212,6 +217,9 @@ async function persistirFinalizacao(
     throw Object.assign(new Error("unique_idempotency"), { code: "23505" });
   }
 
+  // CG-F12-POLITICA-02 — ordem única de locks: empresa → terminal → caixa → itens.
+  // FOR SHARE serializa a leitura de config.f12 / estoqueNegativo com o toggle
+  // e com a administração (FOR UPDATE), sem impedir vendas simultâneas.
   const [empresa] = await tx
     .select({
       id: empresas.id,
@@ -231,7 +239,8 @@ async function persistirFinalizacao(
       config: empresas.config,
     })
     .from(empresas)
-    .where(eq(empresas.id, dados.empresaId));
+    .where(eq(empresas.id, dados.empresaId))
+    .for("share");
   if (!empresa) {
     throw new ErroPdvFinalizacao("EMPRESA_AUSENTE", "Empresa da venda não encontrada nesta instalação.");
   }
@@ -306,28 +315,33 @@ async function persistirFinalizacao(
   // Configuração avançada — independente da política F12.
   const permitirEstoqueNegativo = empresa.config?.estoqueNegativo === true;
 
-  let clienteId = dados.clienteId;
-  if (clienteId == null) {
-    const [padrao] = await tx
-      .select({ id: clientes.id, nome: clientes.nome, documento: clientes.documento })
+  let cliente: {
+    id: number;
+    nome: string;
+    documento: string | null;
+    ehConsumidorPadrao: boolean;
+    bloqueado: boolean;
+    limiteCredito: string | number | null;
+    exigirLimiteCredito: boolean;
+  } | null = null;
+  if (dados.clienteId != null) {
+    const [encontrado] = await tx
+      .select({
+        id: clientes.id,
+        nome: clientes.nome,
+        documento: clientes.documento,
+        ehConsumidorPadrao: clientes.ehConsumidorPadrao,
+        bloqueado: clientes.bloqueado,
+        limiteCredito: clientes.limiteCredito,
+        exigirLimiteCredito: clientes.exigirLimiteCredito,
+      })
       .from(clientes)
-      .where(and(eq(clientes.empresaId, dados.empresaId), eq(clientes.ehConsumidorPadrao, true)))
+      .where(and(eq(clientes.id, dados.clienteId), eq(clientes.empresaId, dados.empresaId)))
       .limit(1);
-    if (!padrao) {
-      throw new ErroPdvFinalizacao(
-        "CLIENTE_AUSENTE",
-        "Informe clienteId ou cadastre o consumidor padrão da instalação.",
-      );
+    if (!encontrado) {
+      throw new ErroPdvFinalizacao("CLIENTE_AUSENTE", "Cliente não encontrado nesta instalação.");
     }
-    clienteId = padrao.id;
-  }
-  const [cliente] = await tx
-    .select({ id: clientes.id, nome: clientes.nome, documento: clientes.documento })
-    .from(clientes)
-    .where(and(eq(clientes.id, clienteId), eq(clientes.empresaId, dados.empresaId)))
-    .limit(1);
-  if (!cliente) {
-    throw new ErroPdvFinalizacao("CLIENTE_AUSENTE", "Cliente não encontrado nesta instalação.");
+    cliente = encontrado;
   }
 
   let carrinho;
@@ -344,6 +358,46 @@ async function persistirFinalizacao(
     dados.pagamentosRaw,
     centavosDeDecimal(carrinho.total),
   );
+  const prazoCentavos = pagamentos
+    .filter((pagamento) => pagamento.formaPagamento === "A Prazo")
+    .reduce((acc, pagamento) => acc + centavosDeDecimal(pagamento.valor), BigInt(0));
+  if (prazoCentavos > BigInt(0)) {
+    if (cliente == null || cliente.ehConsumidorPadrao) {
+      throw new ErroPdvFinalizacao(
+        "CLIENTE_PRAZO_OBRIGATORIO",
+        "Venda a prazo exige cliente cadastrado.",
+      );
+    }
+    if (cliente.bloqueado) {
+      throw new ErroPdvFinalizacao(
+        "CLIENTE_BLOQUEADO",
+        "Cliente com bloqueio comercial. A venda a prazo não pode ser finalizada.",
+      );
+    }
+    if (cliente.exigirLimiteCredito) {
+      const contasAbertas = await tx
+        .select({
+          valor: contasReceber.valor,
+          valorRecebido: contasReceber.valorRecebido,
+          status: contasReceber.status,
+        })
+        .from(contasReceber)
+        .where(and(eq(contasReceber.clienteId, cliente.id), eq(contasReceber.empresaId, dados.empresaId)));
+      const emAbertoCentavos = contasAbertas
+        .filter((conta) => conta.status === "aberto" || conta.status === "parcial")
+        .reduce(
+          (acc, conta) => acc + centavosDeDecimal(decimalString(conta.valor)) - centavosDeDecimal(decimalString(conta.valorRecebido)),
+          BigInt(0),
+        );
+      const limiteCentavos = centavosDeDecimal(decimalString(cliente.limiteCredito ?? 0));
+      if (emAbertoCentavos + prazoCentavos > limiteCentavos) {
+        throw new ErroPdvFinalizacao(
+          "LIMITE_CREDITO",
+          "O valor a prazo ultrapassa o limite de crédito do cliente.",
+        );
+      }
+    }
+  }
 
   const itemIds = [...new Set(carrinho.itens.map((i) => i.produtoId))].sort((a, b) => a - b);
   const rowsItens = await tx
@@ -381,12 +435,20 @@ async function persistirFinalizacao(
   // F prioriza o estoque fiscal; G prioriza o gerencial. O restante sai do
   // outro livro. Com estoque negativo autorizado, a baixa cobre só o
   // disponível e a diferença fica sem cobertura de estoque.
+  // G2.2 — 100% dinheiro desmarcado com F12 ON é gerencial em toda a cadeia:
+  // baixa somente o livro gerencial, sem completar no fiscal.
+  const vendaGerencialDinheiro = vendaDinheiroPadraoGerencialPdv({
+    f12Ativo: f12AtivoOficial,
+    pagamentos,
+    classificarVendaComoFiscal: dados.classificarVendaComoFiscal === true,
+  });
   const planosEstoque: PlanoBaixaPdv[] = await planejarBaixasPorOrigem(
     tx,
     dados.empresaId,
     carrinho.itens.map((linha) => ({
       ...linha,
       livroPrioritario: f12AtivoOficial ? "fiscal" : "gerencial",
+      livroObrigatorio: vendaGerencialDinheiro ? "gerencial" : undefined,
     })),
     { permitirSemCobertura: permitirEstoqueNegativo },
   );
@@ -425,8 +487,12 @@ async function persistirFinalizacao(
   for (const [produtoId, qtd] of fiscalCobertaPorProduto) {
     fiscalPorProduto.set(produtoId, qtd);
   }
-  for (const [produtoId, qtd] of naoCobertaPorProduto) {
-    fiscalPorProduto.set(produtoId, (fiscalPorProduto.get(produtoId) ?? BigInt(0)) + qtd);
+  // Sem cobertura entra na parcela fiscal só quando a venda admite natureza fiscal.
+  // Dinheiro 100% desmarcado permanece gerencial, inclusive a quantidade sem estoque.
+  if (!vendaGerencialDinheiro) {
+    for (const [produtoId, qtd] of naoCobertaPorProduto) {
+      fiscalPorProduto.set(produtoId, (fiscalPorProduto.get(produtoId) ?? BigInt(0)) + qtd);
+    }
   }
   const fiscalPorLinha = alocarQuantidadeFiscalPorLinha(
     carrinho.itens.map((linha) => ({ produtoId: linha.produtoId, quantidade: linha.quantidade })),
@@ -487,7 +553,7 @@ async function persistirFinalizacao(
     : [];
   const fiscalStatus: VendaPdvFinalizada["fiscalStatus"] = !f12AtivoOficial
     ? "nao_emitido"
-    : itensFiscais.length > 0
+    : !vendaGerencialDinheiro && itensFiscais.length > 0
       ? "pendente"
       : "nao_aplicavel";
   const fiscalPendencias: string[] = [];
@@ -513,12 +579,19 @@ async function persistirFinalizacao(
     }
   }
 
+  // Duas finalizações em FOR SHARE não se bloqueiam; o número da venda precisa
+  // de exclusão própria para não colidir no índice único (empresa_id, numero).
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext('cg-f12-venda-numero'), ${dados.empresaId})`,
+  );
   const numRes = await tx.execute(
     sql`select coalesce(max(numero), 0) + 1 as n from vendas where empresa_id = ${dados.empresaId}`,
   );
   const numero = Number((numRes.rows[0] as { n: string | number }).n);
 
   const totalNum = moneyNumber(carrinho.total);
+  const prazoNum = Number(formatarCentavos(prazoCentavos));
+  const totalPagoNum = Number((totalNum - prazoNum).toFixed(2));
   const trocoTotal = pagamentos.reduce((acc, p) => acc + centavosTroco(p.troco), BigInt(0));
   const trocoFormatado = formatarCentavos(trocoTotal);
 
@@ -528,30 +601,30 @@ async function persistirFinalizacao(
       empresaId: dados.empresaId,
       pedidoId: null,
       numero,
-      clienteId: cliente.id,
+      clienteId: cliente?.id ?? null,
       usuarioId: dados.operadorId,
       origem: "pdv",
       status: "confirmada",
       pedidoNumeroSnapshot: 0,
       pedidoOrigemSnapshot: "pdv",
       pedidoStatusSnapshot: "n/a",
-      clienteNomeSnapshot: cliente.nome,
-      clienteDocumentoSnapshot: cliente.documento,
+      clienteNomeSnapshot: cliente?.nome ?? "Consumidor final",
+      clienteDocumentoSnapshot: cliente?.documento ?? null,
       pedidoPrazoEntregaSnapshot: null,
       pedidoObservacoesSnapshot: null,
       subtotalSnapshot: totalNum,
       descontoSnapshot: 0,
       acrescimoSnapshot: 0,
       totalSnapshot: totalNum,
-      totalPagoSnapshot: totalNum,
-      saldoPendenteSnapshot: 0,
+      totalPagoSnapshot: totalPagoNum,
+      saldoPendenteSnapshot: prazoNum,
       chaveImportacao: dados.chaveImportacao,
       caixaSessaoId: dados.caixaSessaoId,
       terminalId: dados.terminalId,
       idempotencyKey: dados.idempotencyKey,
       idempotencyFingerprint: dados.fingerprint,
       fiscalStatus,
-      emitirFiscal: itensFiscais.length > 0,
+      emitirFiscal: !vendaGerencialDinheiro && itensFiscais.length > 0,
       f12AtivoSnapshot: f12AtivoOficial,
       ...snapshotEmitente,
     })
@@ -607,9 +680,36 @@ async function persistirFinalizacao(
 
   const recebimentosOut: VendaPdvFinalizada["recebimentos"] = [];
   const movimentosOut: VendaPdvFinalizada["movimentosCaixa"] = [];
+  const fluxoRecebimentos = decidirFluxoRecebimentosAB(
+    parcelasCabecalho.valorFiscal,
+    parcelasCabecalho.valorNaoFiscal,
+    {
+      fluxoVendaFiscal: f12AtivoOficial && !vendaGerencialDinheiro && valorFiscalTotalCent > BigInt(0),
+      totalComercial: carrinho.total,
+    },
+  );
+  const sequencia = validarSequenciaRecebimentosAB(
+    pagamentos,
+    fluxoRecebimentos.valorA,
+    fluxoRecebimentos.valorB,
+  );
+  if (!sequencia.ok) {
+    throw new ErroPdvFinalizacao("PAGAMENTOS_DIVERGENTES", sequencia.erro);
+  }
+  const pagamentosDivididos = dividirPagamentosPdv(
+    pagamentos.map((pagamento) => ({
+      formaPagamento: pagamento.formaPagamento,
+      valor: pagamento.valor,
+    })),
+    fluxoRecebimentos.abrirA ? fluxoRecebimentos.valorA : "0.00",
+    dados.classificarVendaComoFiscal === true,
+  );
+  const cobrancas = expandirCobrancasDivididasPdv(pagamentosDivididos);
 
-  for (let i = 0; i < pagamentos.length; i += 1) {
-    const pag = pagamentos[i];
+  for (let i = 0; i < cobrancas.length; i += 1) {
+    const cobranca = cobrancas[i];
+    const pag = pagamentos[cobranca.pagamentoIndice];
+    const ultimaDoPagamento = cobrancas[i + 1]?.pagamentoIndice !== cobranca.pagamentoIndice;
     const historico = dadosHistoricosPagamentoPdv(pag, i + 1);
     const chaveRec = `${dados.chaveImportacao}:pag:${i + 1}`;
     const [rec] = await tx
@@ -618,10 +718,12 @@ async function persistirFinalizacao(
         empresaId: dados.empresaId,
         pedidoId: null,
         vendaId: venda.id,
-        valor: pag.valor,
-        formaPagamento: pag.formaPagamento,
-        valorRecebido: historico.valorRecebido,
-        troco: historico.troco,
+        valor: cobranca.valor,
+        formaPagamento: cobranca.formaPagamento,
+        valorRecebido: ultimaDoPagamento ? historico.valorRecebido : cobranca.valor,
+        troco: ultimaDoPagamento ? historico.troco : "0.00",
+        valorFiscal: cobranca.valorFiscal,
+        valorNaoFiscal: cobranca.valorNaoFiscal,
         ordem: historico.ordem,
         status: "CONFIRMADO",
         chaveIdempotencia: chaveRec,
@@ -631,16 +733,23 @@ async function persistirFinalizacao(
       })
       .returning({ id: pagamentosRecebimentos.id });
 
-    recebimentosOut.push({ id: rec.id, formaPagamento: pag.formaPagamento, valor: pag.valor });
+    recebimentosOut.push({
+      id: rec.id,
+      formaPagamento: cobranca.formaPagamento,
+      valor: cobranca.valor,
+      parcela: cobranca.parcela,
+    });
+
+    if (pag.formaPagamento === "A Prazo") continue;
 
     const [mov] = await tx
       .insert(movimentosCaixa)
       .values({
         empresaId: dados.empresaId,
         tipo: "entrada",
-        valor: moneyNumber(pag.valor),
-        formaPagamento: pag.formaPagamento,
-        descricao: `PDV venda #${numero} — ${pag.formaPagamento}`,
+        valor: moneyNumber(cobranca.valor),
+        formaPagamento: cobranca.formaPagamento,
+        descricao: `PDV venda #${numero} — ${cobranca.formaPagamento} ${cobranca.parcela}`,
         recebimentoId: rec.id,
         usuarioId: dados.operadorId,
         caixaSessaoId: dados.caixaSessaoId,
@@ -652,6 +761,27 @@ async function persistirFinalizacao(
       id: mov.id,
       tipo: mov.tipo,
       valor: formatarCentavos(BigInt(Math.round(Number(mov.valor) * 100))),
+    });
+  }
+
+  if (prazoCentavos > BigInt(0)) {
+    const vencimento = new Date();
+    vencimento.setDate(vencimento.getDate() + 30);
+    if (cliente == null) {
+      throw new ErroPdvFinalizacao(
+        "CLIENTE_PRAZO_OBRIGATORIO",
+        "Venda a prazo exige cliente cadastrado.",
+      );
+    }
+    await tx.insert(contasReceber).values({
+      empresaId: dados.empresaId,
+      clienteId: cliente.id,
+      pedidoId: null,
+      descricao: `Venda PDV #${numero} a prazo`,
+      valor: prazoNum,
+      vencimento: vencimento.toISOString().slice(0, 10),
+      status: "aberto",
+      formaPagamento: "A Prazo",
     });
   }
 
@@ -705,7 +835,12 @@ async function persistirFinalizacao(
       f12AtivoSnapshot: f12AtivoOficial,
       fiscalPendencias,
       parcelas: parcelasCabecalho,
+      recebimentosDivididos: pagamentosDivididos,
+      cobrancasDivididas: cobrancas,
       semEstoque: semEstoqueCabecalho,
+      classificarVendaComoFiscal: dados.classificarVendaComoFiscal === true,
+      vendaGerencialDinheiro,
+      emitirFiscal: !vendaGerencialDinheiro && itensFiscais.length > 0,
     },
   });
 
@@ -713,7 +848,7 @@ async function persistirFinalizacao(
     vendaId: venda.id,
     numero,
     total: carrinho.total,
-    totalPago: carrinho.total,
+    totalPago: formatarCentavos(centavosDeDecimal(carrinho.total) - prazoCentavos),
     chaveImportacao: dados.chaveImportacao,
     idempotencyKey: dados.idempotencyKey,
     origem: "pdv",
@@ -736,7 +871,7 @@ async function persistirFinalizacao(
   await tx
     .update(vendas)
     .set({
-      idempotencyResponseJson: JSON.stringify(resultado),
+      idempotencyResponseJson: JSON.stringify(respostaOperadorFinalizacaoPdv(resultado)),
       atualizadoEm: new Date(),
     })
     .where(eq(vendas.id, venda.id));

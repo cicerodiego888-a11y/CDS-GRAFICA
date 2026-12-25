@@ -1,0 +1,46 @@
+[
+  {
+    "id": 1,
+    "estado_anterior": "validada",
+    "estado_novo": "numeracao_reservada",
+    "evento": "reserva_numeracao",
+    "c_stat": null,
+    "n_recibo": null,
+    "n_prot": null,
+    "detalhe": "serie=1;numero=1",
+    "criado_em": "2026-12-25T04:11:45.245Z"
+  },
+  {
+    "id": 2,
+    "estado_anterior": "numeracao_reservada",
+    "estado_novo": "tentativa_persistida",
+    "evento": "tentativa_persistida",
+    "c_stat": null,
+    "n_recibo": null,
+    "n_prot": null,
+    "detalhe": null,
+    "criado_em": "2026-12-25T04:11:46.089Z"
+  },
+  {
+    "id": 3,
+    "estado_anterior": "tentativa_persistida",
+    "estado_novo": "enviada",
+    "evento": "envio",
+    "c_stat": null,
+    "n_recibo": null,
+    "n_prot": null,
+    "detalhe": null,
+    "criado_em": "2026-12-25T04:11:46.099Z"
+  },
+  {
+    "id": 4,
+    "estado_anterior": "enviada",
+    "estado_novo": "autorizada",
+    "evento": "autorizacao",
+    "c_stat": "100",
+    "n_recibo": null,
+    "n_prot": "200011100000011",
+    "detalhe": null,
+    "criado_em": "2026-12-25T04:11:46.144Z"
+  }
+]

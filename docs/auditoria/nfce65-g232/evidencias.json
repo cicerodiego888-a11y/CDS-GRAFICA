@@ -1,0 +1,54 @@
+{
+  "banco": "cds_nfce65g232_b217afa06edb",
+  "evidencias": {
+    "pixMarcadoParcial": {
+      "totalFiscal": "10.00",
+      "dinheiroFiscal": "10.00",
+      "pixFiscal": "0.00",
+      "xmlVpag": [
+        "10.00"
+      ]
+    },
+    "pixDesmarcadoParcial": {
+      "totalFiscal": "10.00",
+      "dinheiroFiscal": "0.00",
+      "pixFiscal": "10.00",
+      "xmlVpag": [
+        "10.00"
+      ]
+    },
+    "debitoMarcado": {
+      "dinheiroFiscal": "10.00"
+    },
+    "debitoDesmarcado": {
+      "dinheiroFiscal": "0.00",
+      "debitoFiscal": "10.00"
+    },
+    "creditoMarcado": {
+      "dinheiroFiscal": "10.00"
+    },
+    "creditoDesmarcado": {
+      "dinheiroFiscal": "0.00",
+      "creditoFiscal": "10.00"
+    },
+    "estoqueTotalMarcado": {
+      "totalFiscal": "10.00",
+      "vPag": [
+        "6.00",
+        "4.00"
+      ]
+    },
+    "estoqueTotalDesmarcado": {
+      "dinheiroCompletaUnidade": "4.00"
+    },
+    "estoqueInexistente": {
+      "marcado": "0.00",
+      "desmarcado": "0.00",
+      "xml": "recusado"
+    },
+    "dinheiro100": {
+      "desmarcado": "0.00",
+      "marcado": "10.00"
+    }
+  }
+}

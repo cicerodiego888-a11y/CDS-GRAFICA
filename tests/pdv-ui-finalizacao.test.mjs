@@ -35,11 +35,18 @@ test("UI adiciona origens, altera quantidade e recalcula no servidor", async () 
 
 test("modal de pagamento registra formas sem TEF/PIX externo", async () => {
   const codigo = await ler(ui);
-  assert.match(codigo, /Valor recebido/);
-  assert.match(codigo, /não processa PIX externo, TEF/);
-  assert.match(codigo, /O troco oficial sai do servidor/);
+  const modalPagamento = await ler(modal);
+  assert.match(modalPagamento, /Valor Recebido/);
+  assert.match(modalPagamento, /Cancelar/);
+  assert.match(modalPagamento, /não processa PIX externo, TEF/);
+  assert.equal(modalPagamento.includes("Pagamento Misto"), false);
+  assert.equal(modalPagamento.includes("Valor que será pago nesta forma"), false);
   assert.equal(/tef\.|autorizarCartao|pixCobranca/i.test(codigo), false);
   assert.equal(codigo.includes("trocoEstimado"), false);
+  assert.equal(codigo.includes("outra forma"), false);
+  assert.match(codigo, /ModalPagamentoPdv/);
+  assert.match(modalPagamento, /OPCOES_PAGAMENTO_PDV/);
+  assert.match(modalPagamento, /disabled=\{enviando \|\| bloqueado \|\| !fecha\}/);
 });
 
 test("finalização usa o endpoint aprovado e chave estável", async () => {
@@ -64,11 +71,15 @@ test("confirmação só após 201/200 e limpa carrinho depois", async () => {
   assert.ok(idxConfirmacao >= 0 && idxLimpa > idxConfirmacao);
 });
 
-test("confirmação exibe venda finalizada e documento fiscal não emitido", async () => {
+test("confirmação exibe venda finalizada e comprovante comercial", async () => {
   const codigo = await ler(ui);
+  const comprovante = await ler("src/components/pdv-comprovante.tsx");
   assert.match(codigo, /Venda finalizada/);
-  assert.match(codigo, /DOCUMENTO FISCAL NÃO EMITIDO/);
+  assert.match(codigo, /ComprovanteVendaPdv/);
+  assert.match(comprovante, /Obrigado pela preferência!/);
   assert.match(codigo, /vendaConfirmada\.troco/);
+  assert.equal(/documento fiscal não emitido/i.test(codigo), false);
+  assert.equal(/documento fiscal não emitido/i.test(comprovante), false);
   assert.equal(/sefaz|nfc-e autoriz/i.test(codigo), false);
 });
 
@@ -105,5 +116,27 @@ test("payload da UI não envia preço nem total", () => {
   assert.equal("precoUnitario" in payload.itens[0], false);
   assert.equal("total" in payload, false);
   assert.equal(payload.pagamentos[0].valorEntregue, "10.00");
+  assert.equal(payload.classificarVendaComoFiscal, false);
   assert.equal(normalizarValorMonetarioUi("10,5"), "10.50");
+});
+
+test("payload envia classificação fiscal só com dinheiro e padrão desmarcado", () => {
+  const marcado = montarPayloadFinalizacaoPdv({
+    terminalId: 1,
+    caixaSessaoId: 2,
+    idempotencyKey: "pdv-teste",
+    itens: [{ produtoId: 9, quantidade: "1" }],
+    pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00" }],
+    classificarVendaComoFiscal: true,
+  });
+  assert.equal(marcado.classificarVendaComoFiscal, true);
+  const pix = montarPayloadFinalizacaoPdv({
+    terminalId: 1,
+    caixaSessaoId: 2,
+    idempotencyKey: "pdv-teste-pix",
+    itens: [{ produtoId: 9, quantidade: "1" }],
+    pagamentos: [{ formaPagamento: "PIX", valor: "5.00" }],
+    classificarVendaComoFiscal: true,
+  });
+  assert.equal(pix.classificarVendaComoFiscal, false);
 });

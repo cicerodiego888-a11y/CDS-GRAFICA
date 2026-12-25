@@ -1,0 +1,50 @@
+{
+  "banco": "cds_nfce65g23_113858d83d17",
+  "evidencias": {
+    "pixDinheiroMarcado": {
+      "totalFiscal": "10.00",
+      "complementoDinheiro": "4.00",
+      "xml": {
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "vPag": [
+          "6.00",
+          "4.00"
+        ]
+      }
+    },
+    "debitoDinheiroMarcado": {
+      "complementoDinheiro": "3.00",
+      "vNF": "10.00"
+    },
+    "creditoDinheiroMarcado": {
+      "complementoDinheiro": "2.00",
+      "vNF": "10.00"
+    },
+    "estoqueParcialMarcado": {
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "xml": {
+        "qCom": "1.0000",
+        "vNF": "10.00"
+      }
+    },
+    "estoqueFiscalInexistente": {
+      "totalFiscal": "0.00",
+      "xml": "recusado"
+    },
+    "fracionadoMarcado": {
+      "quantidadeFiscal": "0.5000",
+      "totalFiscal": "5.00",
+      "complementoDinheiro": "1.00"
+    },
+    "mistoDesmarcado": {
+      "politica": "parcela_persistida",
+      "totalFiscal": "10.00",
+      "regra": "parcela persistida preservada"
+    },
+    "dinheiro100Desmarcado": {
+      "totalFiscal": "0.00"
+    }
+  }
+}

@@ -14,10 +14,34 @@ test("as quatro areas da sprint 1 existem como paginas reais", async () => {
     await access(new URL(`../${rota}`, import.meta.url));
     const codigo = await readFile(new URL(`../${rota}`, import.meta.url), "utf8");
     assert.match(codigo, /PageHeader/);
-    assert.match(codigo, /AreaIntro|finalidade/i);
-    assert.match(codigo, /pendente/i);
     assert.equal(codigo.includes("dados simulados"), false);
   }
+});
+
+test("listagens de cadastro nao exibem finalidade, indicadores nem recursos", async () => {
+  for (const rota of [
+    "src/app/(app)/insumos/page.tsx",
+    "src/app/(app)/produtos-comerciais/page.tsx",
+    "src/app/(app)/produtos-servicos-graficos/page.tsx",
+  ]) {
+    const codigo = await readFile(new URL(`../${rota}`, import.meta.url), "utf8");
+    assert.equal(codigo.includes("AreaIntro"), false);
+    assert.equal(codigo.includes("AreaResumo"), false);
+    assert.equal(codigo.includes("AreaRecursos"), false);
+    assert.equal(codigo.includes("Finalidade desta área"), false);
+    assert.match(codigo, /name="q"/);
+    assert.match(codigo, /SituacaoCadastro/);
+    assert.match(codigo, /AcoesCadastro/);
+    assert.match(codigo, /CadastroPaginacao/);
+    assert.match(codigo, /lerPaginacaoCadastro/);
+    assert.match(codigo, /CADASTRO_LIMITE_MAXIMO|calcularPaginacaoCadastro/);
+  }
+});
+
+test("estoque gerencial preserva o quadro de finalidade da area", async () => {
+  const codigo = await readFile(new URL("../src/app/(app)/estoque-gerencial/page.tsx", import.meta.url), "utf8");
+  assert.match(codigo, /AreaIntro|finalidade/i);
+  assert.match(codigo, /pendente/i);
 });
 
 test("menu principal expoe as quatro areas e preserva a Central de Entradas", async () => {

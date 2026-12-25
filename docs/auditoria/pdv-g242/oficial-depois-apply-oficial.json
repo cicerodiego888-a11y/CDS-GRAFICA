@@ -1,0 +1,24 @@
+{
+  "banco": "cds_Grafica",
+  "journalCount": 31,
+  "last": "0030_cg_pdv_g242_venda_sem_cliente.sql",
+  "colunas": [
+    {
+      "table_name": "contas_receber",
+      "column_name": "cliente_id",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "documentos_fiscais",
+      "column_name": "cliente_id",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "cliente_id",
+      "is_nullable": "YES"
+    }
+  ],
+  "fk": "vendas_cliente_id_clientes_id_fk",
+  "vendas": 0
+}

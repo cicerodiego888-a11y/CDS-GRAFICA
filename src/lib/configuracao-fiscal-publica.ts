@@ -7,6 +7,7 @@ export type ConfiguracaoFiscalPublica = Pick<
   | "proximoNumeroNfe"
   | "serieNfce"
   | "proximoNumeroNfce"
+  | "crt"
   | "serieNfse"
   | "proximoNumeroNfse"
   | "provedorNfse"
@@ -24,6 +25,9 @@ export function projetarConfiguracaoFiscalPublica(
     proximoNumeroNfe: fiscal?.proximoNumeroNfe,
     serieNfce: fiscal?.serieNfce,
     proximoNumeroNfce: fiscal?.proximoNumeroNfce,
+    crt: fiscal?.crt === "1" || fiscal?.crt === "2" || fiscal?.crt === "3" || fiscal?.crt === "4"
+      ? fiscal.crt
+      : null,
     serieNfse: fiscal?.serieNfse,
     proximoNumeroNfse: fiscal?.proximoNumeroNfse,
     provedorNfse: fiscal?.provedorNfse,

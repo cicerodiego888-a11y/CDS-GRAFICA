@@ -1,0 +1,38 @@
+/**
+ * CG-NFCE65 G2.3 — misto e unidade inteira sem migration, SEFAZ ou TEF.
+ */
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+
+const raiz = process.cwd();
+const ler = (relativo) => readFile(path.resolve(raiz, relativo), "utf8");
+
+test("composição mista completa unidade inteira e XML fica só no fiscal", async () => {
+  const politica = await ler("src/lib/nfce65/composicao-politica-g2.ts");
+  const composicao = await ler("src/lib/nfce65/composicao-venda.ts");
+  const ui = await ler("src/components/pdv-operacao.tsx");
+  const modal = await ler("src/components/pdv-pagamento.tsx");
+  const formas = await ler("src/lib/pdv-pagamentos-ui.ts");
+  const db = await ler("src/lib/pdv-venda-finalizar-db.ts");
+  assert.match(modal, /Classificar venda como fiscal/);
+  assert.match(formas, /pagamento\.formaPagamento === "Dinheiro"/);
+  assert.match(ui, /campoFiscalVisivel/);
+  assert.match(politica, /dinheiroComplementoFiscalG2/);
+  assert.match(politica, /eletrônicos primeiro|eletronicos primeiro|formaEhDinheiroG2\(pagamento.formaPagamento\)/);
+  assert.match(composicao, /dinheiroComplementoFiscalG2/);
+  assert.match(composicao, /quantidadeFiscalIntegraG2/);
+  assert.match(composicao, /parcelaVenda/);
+  assert.doesNotMatch(db, /nfce65/);
+  assert.doesNotMatch(ui, /nfce65/);
+});
+
+test("sem migration nova, gate fechado e emissão oficial bloqueada", async () => {
+  const motor = await ler("src/lib/nfce65/motor.ts");
+  const gate = await ler("src/lib/nfce65/gate-homologacao.ts");
+  const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
+  assert.match(motor, /EMISSAO_OFICIAL_NAO_LIBERADA/);
+  assert.match(gate, /comunicacaoHomologacaoLiberada: false/);
+  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+});

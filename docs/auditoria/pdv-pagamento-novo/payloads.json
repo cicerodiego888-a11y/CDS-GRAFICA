@@ -1,0 +1,315 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "payloads": [
+    {
+      "numero": 17,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-11a312cb-510c-4c7a-9362-3c1497994d88",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "Dinheiro",
+            "valor": "10.00",
+            "valorEntregue": "20.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "10.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "54542ce1acbefa680960566d9d91cf13fb1c45a6d74136a490c836d6e4c61459",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": true,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 18,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-cbb37f8f-a936-4b08-9a6e-4d2662d9b355",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "Dinheiro",
+            "valor": "5.00",
+            "valorEntregue": "5.00"
+          },
+          {
+            "formaPagamento": "PIX",
+            "valor": "5.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "ad5502bfa4009341673a0ef47837fe828861a215cb579e95e816c9ec103faefb",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 19,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-fc9b6311-8d54-4243-a5ff-0c0b22def492",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "Dinheiro",
+            "valor": "5.00",
+            "valorEntregue": "5.00"
+          },
+          {
+            "formaPagamento": "Cartão de débito",
+            "valor": "5.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "212588a0f37c612dae4ac8ccc07bf95dfd08c2a10413e4ede1a4f50ec092247c",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 20,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-d7c14eef-f09c-48cf-bbe1-319400b20161",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "PIX",
+            "valor": "5.00"
+          },
+          {
+            "formaPagamento": "Cartão de crédito",
+            "valor": "5.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c667383ea1be951753130383505df0c78edcbb12b9d8ab286c225944fc143593",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 21,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-ea4752d4-60dd-46a8-b746-a4d6ebafe761",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "Cartão de crédito",
+            "valor": "5.00"
+          },
+          {
+            "formaPagamento": "PIX",
+            "valor": "5.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c667383ea1be951753130383505df0c78edcbb12b9d8ab286c225944fc143593",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 22,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "clienteId": 2,
+        "idempotencyKey": "pdv-60aa759a-4513-49cc-b73f-3b70ed3852dd",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "A Prazo",
+            "valor": "10.00"
+          }
+        ],
+        "classificarVendaComoFiscal": false
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "10.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "c8b53e7f3d444920385c50aea02eea692f9ef86d1841e19c1af3431e791d2442",
+        "emitirFiscal": false,
+        "fiscalStatus": "nao_aplicavel",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": false
+      }
+    },
+    {
+      "numero": 23,
+      "endpoint": "POST /api/pdv/vendas/finalizar",
+      "payload": {
+        "terminalId": 2,
+        "caixaSessaoId": 2,
+        "idempotencyKey": "pdv-7723ce7d-6225-4d2c-af1f-fa3f58f7ac3d",
+        "itens": [
+          {
+            "produtoId": 1,
+            "quantidade": "1.0000"
+          }
+        ],
+        "pagamentos": [
+          {
+            "formaPagamento": "Dinheiro",
+            "valor": "10.00",
+            "valorEntregue": "10.00"
+          }
+        ],
+        "classificarVendaComoFiscal": true
+      },
+      "evento": {
+        "total": "10.00",
+        "troco": "0.00",
+        "parcelas": {
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "0.00"
+        },
+        "semEstoque": {
+          "valor": "0.00",
+          "quantidade": "0.0000"
+        },
+        "fingerprint": "83ee60ae629dd80302eb85b5615538c7ec659dfb5ac9a07e29365b4080375af4",
+        "emitirFiscal": true,
+        "fiscalStatus": "pendente",
+        "f12AtivoSnapshot": true,
+        "fiscalPendencias": [
+          "Motor fiscal não integrado ao PDV; nenhum documento fiscal foi emitido ou autorizado."
+        ],
+        "vendaGerencialDinheiro": false,
+        "classificarVendaComoFiscal": true
+      }
+    }
+  ]
+}

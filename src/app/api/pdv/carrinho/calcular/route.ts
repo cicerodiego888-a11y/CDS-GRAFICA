@@ -39,7 +39,12 @@ export async function POST(request: Request) {
       empresaId: sessao.empresa.id,
       itens: body.itens,
     });
-    return jsonResponse({ dados });
+    return jsonResponse({
+      dados: {
+        total: dados.total,
+        itens: dados.itens.map(({ saldoGerencial: _saldoGerencial, ...item }) => item),
+      },
+    });
   } catch (error) {
     if (error instanceof ErroPdvCarrinho) {
       return jsonResponse(

@@ -1,0 +1,30 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "email": "g234@local.test",
+  "produto": "G234-PAR",
+  "estoqueFiscalInicial": "1.0000",
+  "estoqueGerencialInicial": "40.0000",
+  "f12Fixture": {
+    "controle": "ADMINISTRADOR",
+    "escopo": "TODOS",
+    "globalAtivo": true
+  },
+  "oficialAntes": {
+    "banco": "cds_Grafica",
+    "journalCount": 30,
+    "last": "0029_cg_erp_caixa_07_estacao_solicitacoes.sql",
+    "vendas": 0
+  },
+  "oficialDepois": {
+    "banco": "cds_Grafica",
+    "journalCount": 30,
+    "last": "0029_cg_erp_caixa_07_estacao_solicitacoes.sql",
+    "vendas": 0
+  },
+  "estacao": {
+    "codigo": "PDV-G234",
+    "terminalId": 1,
+    "caixaId": 1,
+    "caixaStatus": "aberta"
+  }
+}

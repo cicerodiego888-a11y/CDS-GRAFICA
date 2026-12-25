@@ -1,0 +1,105 @@
+{
+  "banco": "cds_nfce_compfiscal_3a292aabdc5b",
+  "evidencias": {
+    "cenario01": {
+      "PIX": {
+        "valor": "18.00",
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "8.00"
+      },
+      "Dinheiro": {
+        "valor": "12.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "12.00"
+      }
+    },
+    "cenario02": {
+      "Dinheiro": {
+        "valor": "12.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "12.00"
+      },
+      "PIX": {
+        "valor": "18.00",
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "8.00"
+      }
+    },
+    "cenario03": {
+      "totalFiscal": "0.00",
+      "xml": "recusado"
+    },
+    "cenario04": {
+      "PIX": {
+        "valor": "6.00",
+        "valorFiscal": "6.00",
+        "valorNaoFiscal": "0.00"
+      },
+      "Cartão de débito": {
+        "valor": "4.00",
+        "valorFiscal": "4.00",
+        "valorNaoFiscal": "0.00"
+      },
+      "Dinheiro": {
+        "valor": "20.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "20.00"
+      }
+    },
+    "cenario05": {
+      "quantidadeFiscal": "1.0000",
+      "dinheiroFiscal": "4.00"
+    },
+    "cenario06": {
+      "Dinheiro": {
+        "valor": "12.00",
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "2.00"
+      },
+      "PIX": {
+        "valor": "18.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "18.00"
+      }
+    },
+    "cenario07": {
+      "PIX": {
+        "valor": "6.00",
+        "valorFiscal": "6.00",
+        "valorNaoFiscal": "0.00"
+      },
+      "Cartão de débito": {
+        "valor": "4.00",
+        "valorFiscal": "4.00",
+        "valorNaoFiscal": "0.00"
+      },
+      "Cartão de crédito": {
+        "valor": "20.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "20.00"
+      }
+    },
+    "cenario08": {
+      "PIX": {
+        "valor": "10.00",
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "0.00"
+      },
+      "Dinheiro": {
+        "valor": "20.00",
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "20.00"
+      }
+    },
+    "cenario09": {
+      "total": "10.00",
+      "troco": "6.00"
+    },
+    "cenario10": {
+      "vNF": "10.00",
+      "vPag": [
+        "10.00"
+      ]
+    }
+  }
+}

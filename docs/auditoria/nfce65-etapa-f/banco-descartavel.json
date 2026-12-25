@@ -1,0 +1,105 @@
+{
+  "banco": "cds_nfce65f_be369dd3d0f9",
+  "documentos": [
+    {
+      "id": 1,
+      "venda_id": 1,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 1,
+      "n_recibo": null,
+      "n_prot": "200011100000011",
+      "tentativas": 1
+    },
+    {
+      "id": 2,
+      "venda_id": 2,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 2,
+      "n_recibo": null,
+      "n_prot": "200021100000027",
+      "tentativas": 2
+    },
+    {
+      "id": 3,
+      "venda_id": 3,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 3,
+      "n_recibo": "232000000000001",
+      "n_prot": "223260000000001",
+      "tentativas": 1
+    },
+    {
+      "id": 4,
+      "venda_id": 4,
+      "status": "reconciliacao",
+      "serie": "1",
+      "numero": 4,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 1
+    },
+    {
+      "id": 5,
+      "venda_id": 5,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 5,
+      "n_recibo": null,
+      "n_prot": "200051100000053",
+      "tentativas": 1
+    },
+    {
+      "id": 6,
+      "venda_id": 6,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 6,
+      "n_recibo": null,
+      "n_prot": "200061100000069",
+      "tentativas": 1
+    },
+    {
+      "id": 7,
+      "venda_id": 8,
+      "status": "numeracao_reservada",
+      "serie": "1",
+      "numero": 7,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 0
+    },
+    {
+      "id": 8,
+      "venda_id": 9,
+      "status": "numeracao_reservada",
+      "serie": "1",
+      "numero": 8,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 0
+    },
+    {
+      "id": 9,
+      "venda_id": 10,
+      "status": "numeracao_reservada",
+      "serie": "1",
+      "numero": 9,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 0
+    },
+    {
+      "id": 10,
+      "venda_id": 11,
+      "status": "reconciliacao",
+      "serie": "1",
+      "numero": 10,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 1
+    }
+  ]
+}

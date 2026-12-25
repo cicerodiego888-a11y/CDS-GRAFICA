@@ -1,0 +1,33 @@
+CG-NFCE65-ETAPA-D — evidência de parsing (simulador local / fixtures)
+
+1) Autorização síncrona simulada
+   HTTP 200 + retEnviNFe cStat=104 xMotivo="Lote processado"
+   protNFe/infProt cStat=100 nProt=223260000000001
+   autorizado=true reciboLote=false
+   Conclusão: lote processado com protocolo. HTTP 200 sozinho não autoriza.
+
+2) Recibo de lote
+   HTTP 200 + retEnviNFe cStat=103 xMotivo="Lote recebido com sucesso"
+   nRec=232000000000001 nProt=ausente
+   autorizado=false reciboLote=true
+   Conclusão: recibo não é protocolo de autorização.
+
+3) Rejeição
+   HTTP 200 + retEnviNFe cStat=215 xMotivo="Rejeicao: Falha no schema XML"
+   autorizado=false rejeitado=true
+
+4) Consulta de protocolo
+   retConsSitNFe cStat=100 nProt=223260000000001 situacao=autorizada
+   retConsSitNFe cStat=217 situacao=nao_encontrada
+
+5) Status do serviço
+   retConsStatServ cStat=107 xMotivo="Servico em Operacao"
+   autorizado=false
+
+6) Respostas incertas
+   timeout -> reconciliacao, retransmitir=false
+   conexão interrompida -> reconciliacao, retransmitir=false
+   TLS inválido -> reconciliacao, retransmitir=false
+   XML inválido com HTTP 200 -> incerto, retorno=null
+   SOAP sem cStat com HTTP 200 -> incerto, retorno=null
+   reenvio da mesma chave após timeout -> RETRANSMISSAO_SEM_CONSULTA

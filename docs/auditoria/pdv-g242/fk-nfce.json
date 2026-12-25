@@ -1,0 +1,10 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "fkInvalida": "23503",
+  "vendaSemCliente": {
+    "id": 31,
+    "numero": 29,
+    "cliente_id": null,
+    "cliente_nome_snapshot": "Consumidor final"
+  }
+}

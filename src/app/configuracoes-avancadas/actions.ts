@@ -256,6 +256,13 @@ export async function salvarFiscalAvancadaAction(fd: FormData) {
       aliquotaIss: lerNumeroFiscal(fd, "aliquotaIss", atual.fiscal?.aliquotaIss ?? 5),
       codigoServicoPadrao: str(fd.get("codigoServicoPadrao")) ?? atual.fiscal?.codigoServicoPadrao ?? "13.05",
     };
+    const crtInformado = str(fd.get("crt"));
+    const crt = crtInformado === "1" || crtInformado === "2" || crtInformado === "3" || crtInformado === "4"
+      ? crtInformado
+      : null;
+    if (crtInformado && !crt) {
+      throw new Error("O CRT deve ser informado explicitamente como 1, 2, 3 ou 4.");
+    }
     const erroValidacao = validarConfiguracaoFiscalEditavel(settings);
     if (erroValidacao) throw new Error(erroValidacao);
     if (!validarProvedorNfse(settings.provedorNfse, Object.keys(PROVEDORES_NFSE))) {
@@ -265,6 +272,7 @@ export async function salvarFiscalAvancadaAction(fd: FormData) {
       ...(atual.fiscal ?? {}),
       ambiente: "homologacao",
       ...settings,
+      crt,
       proximoNumeroNfe: Math.max(atual.fiscal?.proximoNumeroNfe ?? 1, settings.proximoNumeroNfe),
       proximoNumeroNfce: Math.max(atual.fiscal?.proximoNumeroNfce ?? 1, settings.proximoNumeroNfce),
       proximoNumeroNfse: Math.max(atual.fiscal?.proximoNumeroNfse ?? 1, settings.proximoNumeroNfse),

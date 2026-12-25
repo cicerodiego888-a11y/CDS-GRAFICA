@@ -1,0 +1,41 @@
+{
+  "origem": "sessao autenticada do navegador em http://127.0.0.1:3010",
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "caixa": {
+    "status": 200,
+    "sessaoId": 2,
+    "terminalId": 2,
+    "codigo": "PDV-PAG"
+  },
+  "avistaSemCliente": {
+    "status": 500,
+    "observacao": "Adapter tentou gravar cliente_id nulo e snapshot Consumidor final. PostgreSQL recusou com 23502.",
+    "postgres": {
+      "code": "23502",
+      "table": "vendas",
+      "column": "cliente_id",
+      "message": "o valor nulo na coluna \"cliente_id\" da relação \"vendas\" viola a restrição de não-nulo"
+    },
+    "pdv": {
+      "status": 500,
+      "mensagemUi": "Não foi possível finalizar a venda.",
+      "vendasDepois": 27
+    }
+  },
+  "prazoSemCliente": {
+    "status": 409,
+    "corpo": {
+      "codigo": "CLIENTE_PRAZO_OBRIGATORIO",
+      "erro": "Venda a prazo exige cliente cadastrado."
+    }
+  },
+  "prazoComCliente": {
+    "status": 201,
+    "vendaId": 28,
+    "numero": 27,
+    "clienteId": 2,
+    "formaPagamento": "A Prazo",
+    "total": "10.00",
+    "totalPago": "0.00"
+  }
+}

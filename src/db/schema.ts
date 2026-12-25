@@ -61,6 +61,8 @@ export type EmpresaConfig = {
     proximoNumeroNfe?: number;
     serieNfce?: string;
     proximoNumeroNfce?: number;
+    /** CRT informado pelo contador. O regime tributário não preenche este campo. */
+    crt?: "1" | "2" | "3" | "4" | null;
     serieNfse?: string;
     proximoNumeroNfse?: number;
     provedorNfse?: string;
@@ -724,7 +726,7 @@ export const vendas = pgTable("vendas", {
   empresaId: integer("empresa_id").notNull().references(() => empresas.id),
   pedidoId: integer("pedido_id").references(() => pedidos.id),
   numero: integer("numero").notNull(),
-  clienteId: integer("cliente_id").notNull().references(() => clientes.id),
+  clienteId: integer("cliente_id").references(() => clientes.id),
   usuarioId: integer("usuario_id").references(() => usuarios.id),
   origem: text("origem").notNull(), // importacao_automatica | importacao_manual | pdv
   status: text("status").notNull().default("aberta"), // aberta | confirmada | cancelada
@@ -940,6 +942,8 @@ export const pagamentosRecebimentos = pgTable("pagamentos_recebimentos", {
   formaPagamento: text("forma_pagamento").notNull(),
   valorRecebido: numeric("valor_recebido", { precision: 14, scale: 2, mode: "string" }),
   troco: numeric("troco", { precision: 14, scale: 2, mode: "string" }),
+  valorFiscal: numeric("valor_fiscal", { precision: 14, scale: 2, mode: "string" }),
+  valorNaoFiscal: numeric("valor_nao_fiscal", { precision: 14, scale: 2, mode: "string" }),
   ordem: integer("ordem"),
   status: text("status").notNull().default("INFORMADO"), // INFORMADO | CONFIRMADO | ESTORNADO | CANCELADO
   chaveIdempotencia: text("chave_idempotencia").notNull(),
@@ -954,6 +958,16 @@ export const pagamentosRecebimentos = pgTable("pagamentos_recebimentos", {
   check("pagamentos_recebimentos_vinculo_ck", sql`(
     (${t.pedidoId} IS NOT NULL AND ${t.vendaId} IS NULL)
     OR (${t.pedidoId} IS NULL AND ${t.vendaId} IS NOT NULL)
+  )`),
+  check("pagamentos_recebimentos_divisao_ck", sql`(
+    (${t.valorFiscal} IS NULL AND ${t.valorNaoFiscal} IS NULL)
+    OR (
+      ${t.valorFiscal} IS NOT NULL
+      AND ${t.valorNaoFiscal} IS NOT NULL
+      AND ${t.valorFiscal} >= 0
+      AND ${t.valorNaoFiscal} >= 0
+      AND ${t.valorFiscal} + ${t.valorNaoFiscal} = ${t.valor}
+    )
   )`),
 ]);
 

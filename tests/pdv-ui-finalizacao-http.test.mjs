@@ -217,7 +217,11 @@ test("CG-PDV-11 rotas reais isoladas: cálculo, 201, replay 200, concorrência e
     );
     const combinadoBody = await combinado.json();
     assert.equal(combinado.status, 201);
-    assert.equal(combinadoBody.dados.recebimentos.length, 2);
+    assert.ok(combinadoBody.dados.recebimentos.length >= 2);
+    assert.equal(
+      combinadoBody.dados.recebimentos.reduce((acc, rec) => acc + Number(rec.valor), 0).toFixed(2),
+      "5.00",
+    );
 
     const concPayload = {
       terminalId: 1,

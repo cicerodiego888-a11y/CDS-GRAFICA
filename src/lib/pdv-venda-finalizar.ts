@@ -14,6 +14,7 @@ import {
   type CarrinhoCalculado,
   type RepositorioCarrinhoPdv,
 } from "./pdv-carrinho.ts";
+import { pagamentoPdvTemDinheiro } from "./pdv-classificacao-fiscal.ts";
 import { FORMAS_PAGAMENTO_PADRAO } from "./utils.ts";
 
 export type PagamentoPdvEntrada = {
@@ -36,6 +37,7 @@ export type EntradaFinalizarVendaPdv = {
   idempotencyKey: unknown;
   itens: unknown;
   pagamentos: unknown;
+  classificarVendaComoFiscal?: unknown;
 };
 
 export type VendaPdvFinalizada = {
@@ -50,7 +52,7 @@ export type VendaPdvFinalizada = {
   fiscalStatus: "nao_emitido" | "pendente" | "nao_aplicavel";
   fiscalPendencias: string[];
   itens: CarrinhoCalculado["itens"];
-  recebimentos: { id: number; formaPagamento: string; valor: string }[];
+  recebimentos: { id: number; formaPagamento: string; valor: string; parcela?: "fiscal" | "gerencial" }[];
   movimentosCaixa: { id: number; tipo: string; valor: string }[];
   baixasEstoque: {
     itemId: number;
@@ -58,10 +60,42 @@ export type VendaPdvFinalizada = {
     quantidade: string;
     livroOrigem?: "fiscal" | "gerencial";
   }[];
-  /** CG-PRODUTO-01 — totais das parcelas fiscal/gerencial da venda. */
+  /** CG-PRODUTO-01 — totais das parcelas fiscal/gerencial da venda. Uso interno. */
   parcelas?: { valorFiscal: string; valorNaoFiscal: string };
   troco: string;
 };
+
+/** Resposta da finalização destinada ao operador do PDV. */
+export type VendaPdvFinalizadaOperador = Omit<VendaPdvFinalizada, "parcelas" | "baixasEstoque" | "itens"> & {
+  itens: Array<Omit<CarrinhoCalculado["itens"][number], "saldoGerencial">>;
+  baixasEstoque: Array<{
+    itemId: number;
+    origemCatalogo: string;
+    quantidade: string;
+  }>;
+};
+
+/**
+ * CG-F12-POLITICA-03 — remove da resposta do operador as parcelas
+ * fiscal/gerencial, o livro de origem e o saldo gerencial.
+ */
+export function respostaOperadorFinalizacaoPdv(
+  resultado: VendaPdvFinalizada,
+): VendaPdvFinalizadaOperador {
+  const { parcelas: _parcelas, baixasEstoque, itens, ...resto } = resultado;
+  return {
+    ...resto,
+    itens: itens.map(({ saldoGerencial: _saldoGerencial, ...item }) => item),
+    baixasEstoque: baixasEstoque.map(({ livroOrigem: _livroOrigem, ...baixa }) => baixa),
+  };
+}
+
+export function mensagemSaldoInsuficienteOperador(mensagem: string): string {
+  if (/fiscal|gerencial/i.test(mensagem)) {
+    return "Saldo insuficiente.";
+  }
+  return mensagem;
+}
 
 export type RepositorioFinalizacaoPdv = {
   buscarVendaPorIdempotencia(
@@ -81,7 +115,7 @@ export type DadosPersistirFinalizacaoPdv = {
   operadorId: number;
   terminalId: number;
   caixaSessaoId: number;
-  clienteId: number | null; // null → resolver consumidor padrão no adapter
+  clienteId: number | null; // null → venda de balcão sem cliente vinculado
   idempotencyKey: string;
   fingerprint: string;
   chaveImportacao: string;
@@ -89,6 +123,7 @@ export type DadosPersistirFinalizacaoPdv = {
   itensEntrada: { produtoId: number; quantidade: unknown }[];
   pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null; troco: string }[];
   pagamentosRaw: unknown;
+  classificarVendaComoFiscal: boolean;
 };
 
 export class ErroPdvFinalizacao extends Error {
@@ -128,16 +163,18 @@ function parseDecimalNaoNegativo(valor: unknown, codigo: string, mensagem: strin
   }
 }
 
+export const FORMAS_PAGAMENTO_PDV_SERVIDOR = [...FORMAS_PAGAMENTO_PADRAO, "A Prazo"] as const;
+
 export function normalizarFormaPagamentoPdv(valor: unknown): string {
   if (typeof valor !== "string" || !valor.trim()) {
     throw new ErroPdvFinalizacao("FORMA_PAGAMENTO_INVALIDA", "Forma de pagamento inválida.");
   }
   const bruto = valor.trim();
-  const hit = FORMAS_PAGAMENTO_PADRAO.find((f) => f.toLowerCase() === bruto.toLowerCase());
+  const hit = FORMAS_PAGAMENTO_PDV_SERVIDOR.find((f) => f.toLowerCase() === bruto.toLowerCase());
   if (!hit) {
     throw new ErroPdvFinalizacao(
       "FORMA_PAGAMENTO_INVALIDA",
-      `Forma de pagamento não suportada no PDV. Use: ${FORMAS_PAGAMENTO_PADRAO.join(", ")}.`,
+      `Forma de pagamento não suportada no PDV. Use: ${FORMAS_PAGAMENTO_PDV_SERVIDOR.join(", ")}.`,
     );
   }
   return hit;
@@ -225,7 +262,9 @@ export function validarPagamentosPdv(
   if (soma !== totalCentavos) {
     throw new ErroPdvFinalizacao(
       "PAGAMENTOS_DIVERGENTES",
-      `Soma dos pagamentos (${formatarCentavos(soma)}) difere do total (${formatarCentavos(totalCentavos)}).`,
+      soma < totalCentavos
+        ? `O total da venda ainda não está quitado. Recebido ${formatarCentavos(soma)} de ${formatarCentavos(totalCentavos)}.`
+        : `Soma dos pagamentos (${formatarCentavos(soma)}) difere do total (${formatarCentavos(totalCentavos)}).`,
     );
   }
   return out;
@@ -253,6 +292,29 @@ export function montarChaveImportacaoPdv(empresaId: number, idempotencyKey: stri
   return `empresa:${empresaId}:pdv:${idempotencyKey}`;
 }
 
+/**
+ * Ausente = desmarcado. true só é aceito em 100% dinheiro ou misto com dinheiro.
+ */
+export function validarClassificarVendaComoFiscalPdv(
+  valor: unknown,
+  pagamentos: readonly { formaPagamento: string }[],
+): boolean {
+  if (valor == null || valor === "") return false;
+  if (valor !== true && valor !== false) {
+    throw new ErroPdvFinalizacao(
+      "CLASSIFICACAO_FISCAL_INVALIDA",
+      "Classificar venda como fiscal deve ser verdadeiro ou falso.",
+    );
+  }
+  if (valor === true && !pagamentoPdvTemDinheiro(pagamentos)) {
+    throw new ErroPdvFinalizacao(
+      "CLASSIFICACAO_FISCAL_INDISPONIVEL",
+      "Classificar venda como fiscal só está disponível em pagamento com dinheiro.",
+    );
+  }
+  return valor === true;
+}
+
 export function montarFingerprintFinalizacao(dados: {
   terminalId: number;
   caixaSessaoId: number;
@@ -260,12 +322,14 @@ export function montarFingerprintFinalizacao(dados: {
   itens: { produtoId: number; quantidade: string }[];
   pagamentos: { formaPagamento: string; valor: string; valorEntregue: string | null; troco?: string }[];
   total: string;
+  classificarVendaComoFiscal?: boolean;
 }) {
   const canonico = {
     terminalId: dados.terminalId,
     caixaSessaoId: dados.caixaSessaoId,
     clienteId: dados.clienteId,
     total: dados.total,
+    classificarVendaComoFiscal: dados.classificarVendaComoFiscal === true,
     itens: [...dados.itens]
       .map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade }))
       .sort((a, b) => a.produtoId - b.produtoId || a.quantidade.localeCompare(b.quantidade)),
@@ -349,6 +413,10 @@ export async function finalizarVendaPdv(
 
   const totalCentavos = centavosDeDecimal(carrinho.total);
   const pagamentos = validarPagamentosPdv(entrada.pagamentos, totalCentavos);
+  const classificarVendaComoFiscal = validarClassificarVendaComoFiscalPdv(
+    entrada.classificarVendaComoFiscal,
+    pagamentos,
+  );
 
   const fingerprint = montarFingerprintFinalizacao({
     terminalId,
@@ -360,6 +428,7 @@ export async function finalizarVendaPdv(
     })),
     pagamentos,
     total: carrinho.total,
+    classificarVendaComoFiscal,
   });
 
   const existente = await deps.finalizar.buscarVendaPorIdempotencia(
@@ -375,7 +444,7 @@ export async function finalizarVendaPdv(
     }
     if (existente.responseJson) {
       const parsed = JSON.parse(existente.responseJson) as VendaPdvFinalizada;
-      return { resultado: parsed, idempotente: true };
+      return { resultado: respostaOperadorFinalizacaoPdv(parsed) as VendaPdvFinalizada, idempotente: true };
     }
   }
 
@@ -395,6 +464,7 @@ export async function finalizarVendaPdv(
       itensEntrada,
       pagamentos,
       pagamentosRaw: entrada.pagamentos,
+      classificarVendaComoFiscal,
     });
     return { resultado, idempotente: false };
   } catch (error) {
@@ -412,13 +482,14 @@ export async function finalizarVendaPdv(
         );
       }
       if (again?.responseJson) {
-        return { resultado: JSON.parse(again.responseJson) as VendaPdvFinalizada, idempotente: true };
+        const parsed = JSON.parse(again.responseJson) as VendaPdvFinalizada;
+        return { resultado: respostaOperadorFinalizacaoPdv(parsed) as VendaPdvFinalizada, idempotente: true };
       }
     }
     if (error instanceof Error && error.name === "ErroEstoqueGerencial") {
       const eg = error as Error & { codigo?: string };
       if (eg.codigo === "SALDO_INSUFICIENTE") {
-        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", eg.message);
+        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", mensagemSaldoInsuficienteOperador(eg.message));
       }
       throw new ErroPdvFinalizacao(eg.codigo ?? "ESTOQUE_ERRO", eg.message);
     }
@@ -445,6 +516,10 @@ export function statusHttpErroPdvFinalizacao(erro: ErroPdvFinalizacao): number {
     case "TERMINAL_AUSENTE":
     case "CAIXA_AUSENTE":
       return 404;
+    case "CLIENTE_PRAZO_OBRIGATORIO":
+    case "CLIENTE_BLOQUEADO":
+    case "LIMITE_CREDITO":
+      return 409;
     default:
       return 422;
   }

@@ -1,0 +1,48 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "vendas": [
+    {
+      "id": 16,
+      "numero": 16,
+      "total": "10.00",
+      "status": "confirmada",
+      "f12_ativo_snapshot": true,
+      "fiscal_status": "nao_aplicavel",
+      "emitir_fiscal": false
+    }
+  ],
+  "pagamentos": [
+    {
+      "numero": 16,
+      "id": 29,
+      "ordem": 1,
+      "forma_pagamento": "Dinheiro",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    },
+    {
+      "numero": 16,
+      "id": 30,
+      "ordem": 2,
+      "forma_pagamento": "PIX",
+      "valor": "5.00",
+      "valor_recebido": "5.00",
+      "troco": "0.00",
+      "status": "CONFIRMADO",
+      "origem": "pdv"
+    }
+  ],
+  "estoque": [
+    {
+      "livro": "fiscal",
+      "saldo": "0.0000"
+    },
+    {
+      "livro": "gerencial",
+      "saldo": "14.0000"
+    }
+  ]
+}

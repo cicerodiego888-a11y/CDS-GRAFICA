@@ -1,0 +1,678 @@
+{
+  "banco": "cds_Grafica",
+  "regimeTributario": "simples_nacional",
+  "crtPersistido": null,
+  "crtNaoInferidoDoRegime": true,
+  "produtosAtivos": 35,
+  "produtosComPendencia": 35,
+  "produtos": [
+    {
+      "id": 13,
+      "codigo": "TESTE-CG-2026-GRAF-01",
+      "nome": "TESTE-CG-2026 — Cartão de visita 9x5 cm, couchê 300 g, 4x4",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 14,
+      "codigo": "TESTE-CG-2026-GRAF-02",
+      "nome": "TESTE-CG-2026 — Panfleto A5, couchê 115 g, 4x4",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 15,
+      "codigo": "TESTE-CG-2026-GRAF-03",
+      "nome": "TESTE-CG-2026 — Flyer A6, couchê 150 g, 4x4",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 16,
+      "codigo": "TESTE-CG-2026-GRAF-04",
+      "nome": "TESTE-CG-2026 — Banner em lona 440 g com acabamento",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 17,
+      "codigo": "TESTE-CG-2026-GRAF-05",
+      "nome": "TESTE-CG-2026 — Faixa em lona, 70 cm de altura",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 18,
+      "codigo": "TESTE-CG-2026-GRAF-06",
+      "nome": "TESTE-CG-2026 — Adesivo personalizado com recorte",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 19,
+      "codigo": "TESTE-CG-2026-GRAF-07",
+      "nome": "TESTE-CG-2026 — Adesivo em vinil impresso, branco brilho",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 20,
+      "codigo": "TESTE-CG-2026-GRAF-08",
+      "nome": "TESTE-CG-2026 — Cartaz A3, couchê 150 g, 4x4",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 21,
+      "codigo": "TESTE-CG-2026-GRAF-09",
+      "nome": "TESTE-CG-2026 — Folder A4 com duas dobras",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 22,
+      "codigo": "TESTE-CG-2026-GRAF-10",
+      "nome": "TESTE-CG-2026 — Convite personalizado",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 23,
+      "codigo": "TESTE-CG-2026-GRAF-11",
+      "nome": "TESTE-CG-2026 — Bloco personalizado, 100 folhas",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 24,
+      "codigo": "TESTE-CG-2026-GRAF-12",
+      "nome": "TESTE-CG-2026 — Papel timbrado A4, offset 90 g",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 25,
+      "codigo": "TESTE-CG-2026-GRAF-13",
+      "nome": "TESTE-CG-2026 — Calendário de parede personalizado",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 26,
+      "codigo": "TESTE-CG-2026-GRAF-14",
+      "nome": "TESTE-CG-2026 — Crachá personalizado com cordão",
+      "tipo": "produto_grafico",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 27,
+      "codigo": "TESTE-CG-2026-GRAF-15",
+      "nome": "TESTE-CG-2026 — Impressão fotográfica 10x15 cm (serviço)",
+      "tipo": "servico",
+      "naturezaFiscal": "servico",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 28,
+      "codigo": "TESTE-CG-2026-PAP-01",
+      "nome": "TESTE-CG-2026 — Caderno escolar capa dura, 96 folhas",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 29,
+      "codigo": "TESTE-CG-2026-PAP-02",
+      "nome": "TESTE-CG-2026 — Caneta esferográfica azul, ponta média",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 30,
+      "codigo": "TESTE-CG-2026-PAP-03",
+      "nome": "TESTE-CG-2026 — Caneta esferográfica preta, ponta média",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 31,
+      "codigo": "TESTE-CG-2026-PAP-04",
+      "nome": "TESTE-CG-2026 — Lápis grafite HB",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 32,
+      "codigo": "TESTE-CG-2026-PAP-05",
+      "nome": "TESTE-CG-2026 — Borracha branca escolar",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 33,
+      "codigo": "TESTE-CG-2026-PAP-06",
+      "nome": "TESTE-CG-2026 — Apontador simples com depósito",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 34,
+      "codigo": "TESTE-CG-2026-PAP-07",
+      "nome": "TESTE-CG-2026 — Régua plástica 30 cm",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 35,
+      "codigo": "TESTE-CG-2026-PAP-08",
+      "nome": "TESTE-CG-2026 — Tesoura escolar 13 cm",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 36,
+      "codigo": "TESTE-CG-2026-PAP-09",
+      "nome": "TESTE-CG-2026 — Cola branca escolar 90 g",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 37,
+      "codigo": "TESTE-CG-2026-PAP-10",
+      "nome": "TESTE-CG-2026 — Fita adesiva transparente 12 mm",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 38,
+      "codigo": "TESTE-CG-2026-PAP-11",
+      "nome": "TESTE-CG-2026 — Marca-texto amarelo, ponta chanfrada",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 39,
+      "codigo": "TESTE-CG-2026-PAP-12",
+      "nome": "TESTE-CG-2026 — Pasta plástica A4 com elástico",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 40,
+      "codigo": "TESTE-CG-2026-PAP-13",
+      "nome": "TESTE-CG-2026 — Envelope kraft A4",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 41,
+      "codigo": "TESTE-CG-2026-PAP-14",
+      "nome": "TESTE-CG-2026 — Papel sulfite A4, pacote com 500 folhas",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 42,
+      "codigo": "TESTE-CG-2026-PAP-15",
+      "nome": "Grampeador pequeno para 20 folhas",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 43,
+      "codigo": "TESTE-CG-2026-PAP-16",
+      "nome": "TESTE-CG-2026 — Grampos 26/6, pacote com 1000",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 44,
+      "codigo": "TESTE-CG-2026-PAP-17",
+      "nome": "Clips metálicos nº 2, pacote com 100",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 45,
+      "codigo": "TESTE-CG-2026-PAP-18",
+      "nome": "TESTE-CG-2026 — Marcador permanente preto",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 46,
+      "codigo": "TESTE-CG-2026-PAP-19",
+      "nome": "TESTE-CG-2026 — Bloco de anotações, 100 folhas",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    },
+    {
+      "id": 47,
+      "codigo": "TESTE-CG-2026-PAP-20",
+      "nome": "TESTE-CG-2026 — Estojo escolar com zíper",
+      "tipo": "produto",
+      "naturezaFiscal": "mercadoria",
+      "ncm": null,
+      "cfop": null,
+      "origem": null,
+      "csosn": null,
+      "cst": null,
+      "pendencias": [
+        "NCM",
+        "CFOP",
+        "origem",
+        "CSOSN",
+        "CST"
+      ]
+    }
+  ],
+  "vendas": 7,
+  "recebimentos": 12,
+  "documentos": 0
+}

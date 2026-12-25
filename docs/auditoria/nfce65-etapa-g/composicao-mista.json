@@ -1,0 +1,125 @@
+{
+  "composicao": {
+    "pedido": {
+      "empresaId": 1,
+      "vendaId": 3,
+      "ambiente": "homologacao",
+      "dataEmissao": "2026-12-23T18:00:00.000Z",
+      "crt": "1",
+      "opcaoRegimeRegularIbsCbs": false,
+      "emitente": {
+        "razaoSocial": "CDS GRAFICA FIXTURE LTDA",
+        "nomeFantasia": "CDS FIXTURE",
+        "cnpj": "11222333000181",
+        "inscricaoEstadual": "123456789",
+        "logradouro": "RUA FIXTURE",
+        "numero": "100",
+        "complemento": null,
+        "bairro": "CENTRO",
+        "codigoMunicipioIbge": "2304400",
+        "municipio": "FORTALEZA",
+        "uf": "CE",
+        "cep": "60000000"
+      },
+      "destinatario": null,
+      "naturezaOperacao": "VENDA",
+      "codigoNumerico": "10000003",
+      "tipoEmissao": "1",
+      "itens": [
+        {
+          "vendaItemId": 3,
+          "naturezaFiscal": "mercadoria",
+          "ncm": "49111090",
+          "cfop": "5102",
+          "origemMercadoria": "0",
+          "csosn": "102",
+          "cst": null,
+          "cstIbsCbs": null,
+          "cClassTrib": null,
+          "codigo": "SKU-G-MIX",
+          "descricao": "ITEM MISTO FIXTURE",
+          "gtin": null,
+          "unidadeComercial": "UN",
+          "quantidade": "1.0000",
+          "valorUnitario": "10.00",
+          "valorTotal": "10.00"
+        }
+      ],
+      "pagamentos": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "10.00"
+        }
+      ],
+      "mapaPagamentos": {
+        "aprovado": true,
+        "aprovadoEm": "2026-12-23",
+        "fonteAprovacao": "fixture-etapa-g-nao-oficial",
+        "codigos": {
+          "Dinheiro": "01",
+          "PIX": "17"
+        }
+      }
+    },
+    "f12Ativo": true,
+    "totalComercial": "30.00",
+    "totalFiscal": "10.00",
+    "totalGerencial": "20.00",
+    "pagamentosOriginais": [
+      {
+        "formaPagamento": "Dinheiro",
+        "valor": "30.00"
+      }
+    ],
+    "pagamentosFiscais": [
+      {
+        "formaPagamento": "Dinheiro",
+        "valor": "10.00"
+      }
+    ],
+    "itensGerenciaisExcluidos": [
+      {
+        "vendaItemId": 3,
+        "codigo": "SKU-G-MIX",
+        "valorNaoFiscal": "20.00"
+      }
+    ],
+    "classificarVendaComoFiscal": true,
+    "cenarioPagamento": "dinheiro_100",
+    "politicaAplicada": "checkbox_fiscal",
+    "lacunaMistoDesmarcado": false,
+    "dinheiroComplementoFiscal": "10.00",
+    "recebimentosClassificados": [
+      {
+        "formaPagamento": "Dinheiro",
+        "valor": "30.00",
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "20.00",
+        "tipoRecebimento": "misto"
+      }
+    ],
+    "parcelasComposicao": [
+      {
+        "vendaItemId": 3,
+        "quantidade": "3.0000",
+        "unidade": "UN",
+        "parcela": {
+          "quantidadeFiscal": "1.0000",
+          "quantidadeNaoFiscal": "2.0000",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "20.00"
+        }
+      }
+    ]
+  },
+  "pagamentoOriginalPreservado": {
+    "forma_pagamento": "Dinheiro",
+    "valor": "30.00"
+  },
+  "xml": {
+    "vNF": "10.00",
+    "vProd": "10.00",
+    "vPag": "10.00",
+    "qCom": "1.0000"
+  }
+}

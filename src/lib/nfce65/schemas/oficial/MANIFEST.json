@@ -1,0 +1,19 @@
+{
+  "fonteOficial": "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=",
+  "urlDownload": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2ZYbFrRFKL8=",
+  "arquivo": "PL_010i_v1.03.zip",
+  "pacote": "PL_010i",
+  "versao": "1.03",
+  "publicadoEm": "2026-12-21",
+  "descricao": "Schemas XML NF-e - Pacote de Liberação nº 010i v.1.03 - NT 2025.002 v.1.60 e NT 2026.011 v.1.00",
+  "baixadoEm": "2026-12-23",
+  "sha256Zip": "DCC86A2234395C6BB8EF8D45CA78ADADC41BC384893C96DBF6100BAFA134CE61",
+  "arquivosNFe": {
+    "nfe_v4.00.xsd": "ADCE3646C13CEB54922EC3142FC1DC45BD4FB839AC35AD583E86C733C07D27DF",
+    "leiauteNFe_v4.00.xsd": "9C7F07D42F2887C1869ABD28322A9CF80A9EA48975F1D983BAC251731C620091",
+    "tiposBasico_v4.00.xsd": "772619C85723E598840667CA66E7298A250442DF47EEB94B397D2A333CE62047",
+    "DFeTiposBasicos_v1.00.xsd": "D3BC7D2C8D99AA0B64559A4FF20211DB0019CD8837C4DCE91975FD2148D31944",
+    "xmldsig-core-schema_v1.01.xsd": "F56744A5F51C03F027DE13F39F869307091781A9EF1D91B1EBE14719CE28E1AC"
+  },
+  "observacaoEtapaB": "A validação da Etapa B usa o leiaute oficial. A cópia em schemas/etapa-b apenas torna Signature opcional, porque a assinatura pertence à Etapa C. Os arquivos oficiais permanecem intactos."
+}

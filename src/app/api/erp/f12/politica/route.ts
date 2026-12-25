@@ -3,9 +3,7 @@ import { parseF12Ativo } from "@/lib/f12-configuracao";
 import {
   ErroF12PoliticaDb,
   consultarPoliticaF12Admin,
-  definirEstoqueNegativoAdmin,
-  definirGlobalAtivoF12Admin,
-  salvarPoliticaF12Admin,
+  salvarAdministracaoF12Admin,
 } from "@/lib/f12-politica-db";
 import { normalizarEscopoF12 } from "@/lib/f12-politica";
 
@@ -82,36 +80,29 @@ export async function PUT(request: Request) {
   const entrada = body as Record<string, unknown>;
 
   try {
-    let atual = await consultarPoliticaF12Admin(sessao.empresa.id);
-
-    if (entrada.controle !== undefined || entrada.escopo !== undefined) {
-      const escopo =
-        entrada.escopo === undefined || entrada.escopo === null
-          ? atual.politica.escopo
-          : normalizarEscopoF12(entrada.escopo);
-      atual = await salvarPoliticaF12Admin({
-        empresaId: sessao.empresa.id,
-        usuarioId: sessao.usuario.id,
-        controle: entrada.controle ?? atual.politica.controle,
-        escopo,
-      });
-    }
-    if (entrada.globalAtivo !== undefined) {
-      atual = await definirGlobalAtivoF12Admin({
-        empresaId: sessao.empresa.id,
-        usuarioId: sessao.usuario.id,
-        ativo: parseF12Ativo(entrada.globalAtivo),
-      });
-    }
-    if (entrada.estoqueNegativo !== undefined) {
-      atual = await definirEstoqueNegativoAdmin({
-        empresaId: sessao.empresa.id,
-        usuarioId: sessao.usuario.id,
-        ativo: parseF12Ativo(entrada.estoqueNegativo),
-      });
+    const alteraPolitica = entrada.controle !== undefined || entrada.escopo !== undefined;
+    if (
+      !alteraPolitica
+      && entrada.globalAtivo === undefined
+      && entrada.estoqueNegativo === undefined
+    ) {
+      return jsonResponse(respostaAdmin(await consultarPoliticaF12Admin(sessao.empresa.id)));
     }
 
-    return jsonResponse(respostaAdmin(atual));
+    const salvo = await salvarAdministracaoF12Admin({
+      empresaId: sessao.empresa.id,
+      usuarioId: sessao.usuario.id,
+      ...(entrada.controle !== undefined ? { controle: entrada.controle } : {}),
+      ...(entrada.escopo !== undefined
+        ? { escopo: entrada.escopo === null ? null : normalizarEscopoF12(entrada.escopo) }
+        : {}),
+      ...(entrada.globalAtivo !== undefined ? { globalAtivo: parseF12Ativo(entrada.globalAtivo) } : {}),
+      ...(entrada.estoqueNegativo !== undefined
+        ? { estoqueNegativo: parseF12Ativo(entrada.estoqueNegativo) }
+        : {}),
+    });
+
+    return jsonResponse(respostaAdmin(salvo));
   } catch (error) {
     return respostaErro(error);
   }

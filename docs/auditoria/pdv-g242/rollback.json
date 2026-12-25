@@ -1,0 +1,8 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "rollback": "ok",
+  "vendasClienteIdNullable": "NO",
+  "journalCount": 30,
+  "last": "0029_cg_erp_caixa_07_estacao_solicitacoes.sql",
+  "vendas": 28
+}

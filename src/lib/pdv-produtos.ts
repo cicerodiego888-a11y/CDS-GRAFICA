@@ -21,15 +21,9 @@ export type PdvProdutoSelecao = {
   unidade: string;
   precoVenda: number;
   origemCatalogo: OrigemCatalogoPdv;
-  /** Saldo do ledger gerencial (`estoque_gerencial_saldos`); null se não houver registro. */
-  saldoGerencial: number | null;
-  /** Disponível do Estoque Fiscal oficial, já descontada a reserva. Não é saldo gerencial. */
-  saldoFiscalDisponivel: number | null;
-  /** Disponível do Estoque Gerencial oficial, já descontada a reserva. */
-  saldoGerencialDisponivel: number | null;
   /**
-   * Quantidade física disponível dos dois livros oficiais, para validação com F12 OFF.
-   * É leitura calculada. Não é saldo persistido e não substitui `saldoGerencial`.
+   * Quantidade física disponível dos dois livros oficiais.
+   * Único saldo entregue ao operador. A divisão fiscal/gerencial permanece interna.
    */
   disponibilidadeFisica: number | null;
 };
@@ -101,10 +95,6 @@ export function mapearProdutoPdv(row: ItemCatalogoPdvRow): PdvProdutoSelecao | n
   const descricao = row.descricao?.trim() || row.nome;
   // Serviço gráfico: nunca expõe saldo (não há estoque físico nesta etapa).
   const servico = origem === "servico_grafico";
-  const saldoGerencial =
-    servico || row.saldoGerencial == null
-      ? null
-      : Number(row.saldoGerencial);
   const saldoFiscalDisponivel = servico ? null : Number(row.saldoFiscalDisponivel ?? 0);
   const saldoGerencialDisponivel = servico ? null : Number(row.saldoGerencialDisponivel ?? 0);
   const disponibilidadeFisica = servico
@@ -118,9 +108,6 @@ export function mapearProdutoPdv(row: ItemCatalogoPdvRow): PdvProdutoSelecao | n
     unidade: row.unidadeComercial,
     precoVenda: Number(row.precoVenda),
     origemCatalogo: origem,
-    saldoGerencial,
-    saldoFiscalDisponivel,
-    saldoGerencialDisponivel,
     disponibilidadeFisica,
   };
 }

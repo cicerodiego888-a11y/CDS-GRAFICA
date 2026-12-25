@@ -1,0 +1,15 @@
+{
+  "historicoPreservado": true,
+  "vendasAntes": {
+    "total": 28,
+    "sem_cliente": 0,
+    "consumidor_padrao": 24,
+    "ultimo": 28
+  },
+  "vendasDepois": {
+    "total": 28,
+    "sem_cliente": 0,
+    "consumidor_padrao": 24,
+    "ultimo": 28
+  }
+}

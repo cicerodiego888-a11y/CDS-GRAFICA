@@ -1,0 +1,183 @@
+{
+  "banco": "cds_nfce65g233_421a2701c82b",
+  "evidencias": {
+    "comparativos": {
+      "PIX|marcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "2.00"
+          },
+          "PIX": {
+            "valor": "18.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "18.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "01",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      },
+      "PIX|desmarcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "12.00"
+          },
+          "PIX": {
+            "valor": "18.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "8.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "17",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      },
+      "Cartão de débito|marcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "2.00"
+          },
+          "Cartão de débito": {
+            "valor": "18.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "18.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "01",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      },
+      "Cartão de débito|desmarcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "12.00"
+          },
+          "Cartão de débito": {
+            "valor": "18.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "8.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "04",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      },
+      "Cartão de crédito|marcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "2.00"
+          },
+          "Cartão de crédito": {
+            "valor": "18.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "18.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "01",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      },
+      "Cartão de crédito|desmarcado": {
+        "totalFiscal": "10.00",
+        "totalGerencial": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "recebimentos": {
+          "Dinheiro": {
+            "valor": "12.00",
+            "valorFiscal": "0.00",
+            "valorNaoFiscal": "12.00"
+          },
+          "Cartão de crédito": {
+            "valor": "18.00",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "8.00"
+          }
+        },
+        "xml": {
+          "vNF": "10.00",
+          "qCom": "1.0000",
+          "tPag": "03",
+          "vPag": [
+            "10.00"
+          ]
+        }
+      }
+    },
+    "estoqueTotalMarcado": {
+      "totalFiscal": "10.00",
+      "recebimentos": {
+        "Dinheiro": {
+          "valor": "4.00",
+          "valorFiscal": "4.00",
+          "valorNaoFiscal": "0.00"
+        },
+        "PIX": {
+          "valor": "6.00",
+          "valorFiscal": "6.00",
+          "valorNaoFiscal": "0.00"
+        }
+      }
+    },
+    "estoqueTotalDesmarcado": {
+      "dinheiroCompletaUnidade": "4.00"
+    },
+    "estoqueInexistente": {
+      "marcado": "0.00",
+      "xml": "recusado"
+    },
+    "dinheiro100": {
+      "desmarcado": "0.00",
+      "marcado": "10.00"
+    }
+  }
+}

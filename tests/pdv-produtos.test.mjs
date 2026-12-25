@@ -163,7 +163,10 @@ test("papelaria, gráfica física e serviço gráfico incluídos", async () => {
   assert.ok(srv);
   assert.equal(srv.origemCatalogo, "servico_grafico");
   assert.equal(srv.precoVenda, 100);
-  assert.equal(srv.saldoGerencial, null);
+  assert.equal(srv.disponibilidadeFisica, null);
+  assert.equal("saldoGerencial" in srv, false);
+  assert.equal("saldoFiscalDisponivel" in srv, false);
+  assert.equal("saldoGerencialDisponivel" in srv, false);
 });
 
 test("serviço gráfico: preço real; saldo nunca fictício", () => {
@@ -185,7 +188,8 @@ test("serviço gráfico: preço real; saldo nunca fictício", () => {
   assert.equal(mapped.origemCatalogo, "servico_grafico");
   assert.equal(mapped.precoVenda, 150.75);
   assert.equal(mapped.descricao, "Criação de arte");
-  assert.equal(mapped.saldoGerencial, null);
+  assert.equal(mapped.disponibilidadeFisica, null);
+  assert.equal("saldoGerencial" in mapped, false);
 });
 
 test("serviço inativo ou não vendável excluído", async () => {
@@ -253,12 +257,27 @@ test("empresa obtida da sessão — repo só vê empresaId informado", async () 
   assert.equal(outra.dados[0].codigo, "PAP-X");
 });
 
-test("saldo gerencial exposto quando presente; sem inventar zero", async () => {
+test("API do PDV entrega somente disponibilidade total, sem saldos separados", async () => {
   const repo = new RepoMemoria();
-  seedPadrao(repo);
+  repo.seed({
+    id: 1,
+    empresaId: 1,
+    nome: "Caneta Azul",
+    descricao: "Caneta esferográfica azul",
+    codigo: "PAP-001",
+    produtoRevenda: true,
+    tipo: "produto",
+    precoVenda: 2.5,
+    saldoGerencial: 40,
+    saldoFiscalDisponivel: 3,
+    saldoGerencialDisponivel: 7,
+  });
   const r = await listarProdutosPdv(repo, { empresaId: 1, busca: "Caneta" });
-  assert.equal(r.dados[0].saldoGerencial, 40);
+  assert.equal(r.dados[0].disponibilidadeFisica, 10);
   assert.equal(r.dados[0].precoVenda, 2.5);
+  assert.equal("saldoGerencial" in r.dados[0], false);
+  assert.equal("saldoFiscalDisponivel" in r.dados[0], false);
+  assert.equal("saldoGerencialDisponivel" in r.dados[0], false);
 });
 
 test("permissão e empresa da sessão na rota", async () => {

@@ -1,0 +1,18 @@
+{
+  "vendaMista": {
+    "totalComercial": "30.00",
+    "totalFiscal": "10.00",
+    "totalGerencialExcluido": "20.00",
+    "pagamentoOriginal": "30.00",
+    "pagamentoFiscalXml": "10.00",
+    "xmlContem20": false,
+    "xmlContem30": false
+  },
+  "vendaGerencial": {
+    "documentoCriado": false
+  },
+  "f12Off": {
+    "emissao": "recusada",
+    "politica": "nao_emitido"
+  }
+}

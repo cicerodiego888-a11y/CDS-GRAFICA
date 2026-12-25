@@ -3,9 +3,11 @@ import { repositorioCarrinhoPdvDb } from "@/lib/pdv-carrinho-db";
 import {
   ErroPdvFinalizacao,
   finalizarVendaPdv,
+  respostaOperadorFinalizacaoPdv,
   statusHttpErroPdvFinalizacao,
 } from "@/lib/pdv-venda-finalizar";
 import { repositorioFinalizacaoPdvDb } from "@/lib/pdv-venda-finalizar-db";
+import { transmitirParteFiscalAposPagamentoPdv } from "@/lib/pdv-transmissao-fiscal";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +17,9 @@ function jsonResponse(body: unknown, status = 200) {
 
 /**
  * POST — finaliza venda comercial PDV (atômica).
- * Body: { terminalId, caixaSessaoId, idempotencyKey, itens, pagamentos, clienteId? }.
- * empresa/operador exclusivamente da sessão. Sem NFC-e/TEF.
+ * Body: { terminalId, caixaSessaoId, idempotencyKey, itens, pagamentos, clienteId?, classificarVendaComoFiscal? }.
+ * empresa/operador exclusivamente da sessão. Sem TEF.
+ * Sem NFC-e/TEF no commit comercial. Depois da quitação, só a parte fiscal segue para transmissão.
  */
 export async function POST(request: Request) {
   const sessao = await getSessao();
@@ -45,10 +48,37 @@ export async function POST(request: Request) {
         idempotencyKey: body.idempotencyKey,
         itens: body.itens,
         pagamentos: body.pagamentos,
+        classificarVendaComoFiscal: body.classificarVendaComoFiscal,
         // f12Ativo do body é deliberadamente ignorado — o estado autoritativo é do terminal.
       },
     );
-    return jsonResponse({ dados: resultado, idempotente }, idempotente ? 200 : 201);
+    let transmissao = { tentou: false, transmitido: false, pendencia: null as string | null };
+    try {
+      transmissao = await transmitirParteFiscalAposPagamentoPdv({
+        empresaId: sessao.empresa.id,
+        vendaId: resultado.vendaId,
+        operadorId: sessao.usuario.id,
+        fiscalStatus: resultado.fiscalStatus,
+      });
+    } catch {
+      transmissao = {
+        tentou: true,
+        transmitido: false,
+        pendencia: "A transmissão da parte fiscal não foi concluída. A venda comercial permanece confirmada.",
+      };
+    }
+    const dadosOperador = respostaOperadorFinalizacaoPdv(
+      transmissao.pendencia
+        ? { ...resultado, fiscalPendencias: [...resultado.fiscalPendencias, transmissao.pendencia] }
+        : resultado,
+    );
+    return jsonResponse(
+      {
+        dados: dadosOperador,
+        idempotente,
+      },
+      idempotente ? 200 : 201,
+    );
   } catch (error) {
     if (error instanceof ErroPdvFinalizacao) {
       return jsonResponse(

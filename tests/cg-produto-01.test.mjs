@@ -454,6 +454,10 @@ test("item misto: snapshot carrega a parcela e composição emite só a parte fi
   assert.equal(composicao.itens[0].quantidade, 3);
   assert.equal(composicao.itens[0].total, 30);
   assert.equal(composicao.itens[0].precoUnitario, 10);
+  assert.equal(composicao.valores.total, 30);
+  assert.equal(composicao.valores.subtotal, 30);
+  assert.equal(composicao.valores.totalPago, 30);
+  assert.notEqual(composicao.valores.total, 50);
 });
 
 test("item 100% gerencial não compõe o documento fiscal", () => {

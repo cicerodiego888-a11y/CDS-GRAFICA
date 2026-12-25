@@ -1,0 +1,765 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "vendas": [
+    {
+      "vendaId": 1,
+      "numero": 1,
+      "classificarVendaComoFiscal": true,
+      "politicaAplicada": "checkbox_fiscal",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 1,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-01.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "01"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 2,
+      "numero": 2,
+      "classificarVendaComoFiscal": true,
+      "politicaAplicada": "checkbox_fiscal",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 2,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-02.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "01"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 3,
+      "numero": 3,
+      "classificarVendaComoFiscal": false,
+      "politicaAplicada": "parcela_persistida",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "12.00",
+          "tipoRecebimento": "nao_fiscal"
+        },
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "8.00",
+          "tipoRecebimento": "misto"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 3,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-03.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "17"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 4,
+      "numero": 4,
+      "classificarVendaComoFiscal": false,
+      "politicaAplicada": "parcela_persistida",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "8.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "12.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 4,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-04.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "17"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 5,
+      "numero": 5,
+      "classificarVendaComoFiscal": true,
+      "politicaAplicada": "checkbox_fiscal",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "Cartão de débito",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "Cartão de débito",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 5,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-05.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "01"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 6,
+      "numero": 6,
+      "classificarVendaComoFiscal": false,
+      "politicaAplicada": "parcela_persistida",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "Cartão de débito",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "12.00",
+          "tipoRecebimento": "nao_fiscal"
+        },
+        {
+          "formaPagamento": "Cartão de débito",
+          "valor": "18.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "8.00",
+          "tipoRecebimento": "misto"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 6,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-06.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "04"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 7,
+      "numero": 7,
+      "classificarVendaComoFiscal": true,
+      "politicaAplicada": "checkbox_fiscal",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 7,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-07.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "01"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 8,
+      "numero": 8,
+      "classificarVendaComoFiscal": true,
+      "politicaAplicada": "checkbox_fiscal",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 8,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-08.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "01"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 9,
+      "numero": 9,
+      "classificarVendaComoFiscal": false,
+      "politicaAplicada": "parcela_persistida",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        },
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "12.00",
+          "tipoRecebimento": "nao_fiscal"
+        },
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "8.00",
+          "tipoRecebimento": "misto"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 9,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-09.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "03"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    },
+    {
+      "vendaId": 10,
+      "numero": 10,
+      "classificarVendaComoFiscal": false,
+      "politicaAplicada": "parcela_persistida",
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00",
+      "pagamentosOriginais": [
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00"
+        }
+      ],
+      "recebimentosClassificados": [
+        {
+          "formaPagamento": "Cartão de crédito",
+          "valor": "18.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "8.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "12.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ],
+      "parcelasComposicao": [
+        {
+          "vendaItemId": 10,
+          "quantidade": "3.0000",
+          "unidade": "UN",
+          "parcela": {
+            "quantidadeFiscal": "1.0000",
+            "quantidadeNaoFiscal": "2.0000",
+            "valorFiscal": "10.00",
+            "valorNaoFiscal": "20.00"
+          }
+        }
+      ],
+      "xml": {
+        "arquivo": "xml/venda-10.xml",
+        "qCom": "1.0000",
+        "vNF": "10.00",
+        "tPag": [
+          "03"
+        ],
+        "vPag": [
+          "10.00"
+        ]
+      }
+    }
+  ],
+  "baixasFiscais": [
+    {
+      "venda_id": 1,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 2,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 3,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 4,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 5,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 6,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 7,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 8,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 9,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    },
+    {
+      "venda_id": 10,
+      "contexto": "fiscal",
+      "tipo_movimento": "saida",
+      "quantidade": "1.0000",
+      "saldo_anterior": "1.0000",
+      "saldo_apos": "0.0000"
+    }
+  ],
+  "baixasGerenciais": [
+    {
+      "venda_id": 1,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "40.0000",
+      "saldo_apos": "38.0000"
+    },
+    {
+      "venda_id": 2,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "38.0000",
+      "saldo_apos": "36.0000"
+    },
+    {
+      "venda_id": 3,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "36.0000",
+      "saldo_apos": "34.0000"
+    },
+    {
+      "venda_id": 4,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "34.0000",
+      "saldo_apos": "32.0000"
+    },
+    {
+      "venda_id": 5,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "32.0000",
+      "saldo_apos": "30.0000"
+    },
+    {
+      "venda_id": 6,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "30.0000",
+      "saldo_apos": "28.0000"
+    },
+    {
+      "venda_id": 7,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "28.0000",
+      "saldo_apos": "26.0000"
+    },
+    {
+      "venda_id": 8,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "26.0000",
+      "saldo_apos": "24.0000"
+    },
+    {
+      "venda_id": 9,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "24.0000",
+      "saldo_apos": "22.0000"
+    },
+    {
+      "venda_id": 10,
+      "tipo_movimento": "saida",
+      "quantidade": "2.0000",
+      "saldo_anterior": "22.0000",
+      "saldo_apos": "20.0000"
+    }
+  ],
+  "estoque": [
+    {
+      "livro": "fiscal",
+      "saldo": "0.0000"
+    },
+    {
+      "livro": "gerencial",
+      "saldo": "20.0000"
+    }
+  ],
+  "oficialDepois": {
+    "banco": "cds_Grafica",
+    "journalCount": 30,
+    "last": "0029_cg_erp_caixa_07_estacao_solicitacoes.sql",
+    "vendas": 0
+  }
+}

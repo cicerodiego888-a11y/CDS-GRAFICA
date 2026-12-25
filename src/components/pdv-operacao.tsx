@@ -23,6 +23,22 @@ import {
   type EstadoF12Ui,
 } from "@/lib/pdv-f12-ui";
 import { PdvNomeEstacao } from "@/components/pdv-nome-estacao";
+import { ComprovanteVendaPdv } from "@/components/pdv-comprovante";
+import { ModalConfirmacaoRecebimentoPdv, ModalPagamentoPdv, ModalValorPagamentoPdv } from "@/components/pdv-pagamento";
+import type { EtapaRecebimentoPdv, FluxoRecebimentosAB } from "@/lib/pdv-fluxo-pagamento";
+import {
+  OPCOES_PAGAMENTO_PDV,
+  centavosDeValorUi,
+  formatarCentavosUi,
+  novoIdPagamentoUi,
+  pagamentoPdvTemDinheiroUi,
+  pagamentoPdvTemPrazoUi,
+  pagamentosFechamTotal,
+  pagamentosParaPayload,
+  saldoRestanteCentavos,
+  validarLancamentoPagamento,
+  type PagamentoRegistradoUi,
+} from "@/lib/pdv-pagamentos-ui";
 
 type TerminalVinculado = { id: number; codigo: string; nome: string };
 
@@ -43,7 +59,6 @@ type ProdutoPdv = {
   unidade: string;
   precoVenda: number;
   origemCatalogo: "produto_comercial" | "produto_grafico" | "servico_grafico";
-  saldoGerencial: number | null;
   /** Saldo total disponível (fiscal + gerencial), somente para UX do PDV. */
   disponibilidadeFisica?: number | null;
 };
@@ -59,12 +74,17 @@ type ItemCalculado = {
   precoUnitario: string;
   subtotal: string;
   origemCatalogo: ProdutoPdv["origemCatalogo"];
-  saldoGerencial: string | null;
 };
 
 type CarrinhoCalculado = { itens: ItemCalculado[]; total: string };
 
-type ClientePdv = { id: number; nome: string; documento: string | null };
+type ClientePdv = {
+  id: number;
+  nome: string;
+  documento: string | null;
+  ehConsumidorPadrao?: boolean;
+  bloqueado?: boolean;
+};
 
 type VendaConfirmadaUi = {
   vendaId: number;
@@ -80,12 +100,13 @@ type VendaConfirmadaUi = {
     precoUnitario: string;
     subtotal: string;
   }[];
-  recebimentos: { id: number; formaPagamento: string; valor: string }[];
+  recebimentos: { id: number; formaPagamento: string; valor: string; parcela?: "fiscal" | "gerencial" }[];
 };
 
 type OverlayId =
-  | "cash"
   | "pay"
+  | "payValor"
+  | "payConfirm"
   | "done"
   | "client"
   | "cancel"
@@ -95,8 +116,6 @@ type OverlayId =
   | "nomePdv"
   | "estoque"
   | null;
-
-type PagamentoUi = "dinheiro" | "pix" | "cartao";
 
 const ORIGEM_LABEL: Record<ProdutoPdv["origemCatalogo"], string> = {
   produto_comercial: "Papelaria",
@@ -198,9 +217,21 @@ export function PdvOperacao({
   const calcSeq = useRef(0);
   const enviandoRef = useRef(false);
 
-  const [pagamento, setPagamento] = useState<PagamentoUi>("dinheiro");
-  const [recebido, setRecebido] = useState("");
+  const [classificarVendaComoFiscal, setClassificarVendaComoFiscal] = useState(false);
+  const [pagamentosRegistrados, setPagamentosRegistrados] = useState<PagamentoRegistradoUi[]>([]);
+  const [fluxoPagamento, setFluxoPagamento] = useState<FluxoRecebimentosAB | null>(null);
+  const [etapaRecebimento, setEtapaRecebimento] = useState<EtapaRecebimentoPdv>("B");
+  const [saldoEtapaRecebimento, setSaldoEtapaRecebimento] = useState("0.00");
+  const [fluxoCarregando, setFluxoCarregando] = useState(false);
+  const [formaPagamentoModal, setFormaPagamentoModal] = useState("");
+  const [pagamentoEditandoId, setPagamentoEditandoId] = useState<string | null>(null);
+  const [valorPagamentoModal, setValorPagamentoModal] = useState("");
+  const [confirmacaoEtapa, setConfirmacaoEtapa] = useState<"A" | "B">("A");
+  const [confirmacaoValor, setConfirmacaoValor] = useState("0.00");
+  const [confirmacaoValorEntregue, setConfirmacaoValorEntregue] = useState<string | undefined>(undefined);
+  const confirmacaoEmAndamentoRef = useRef(false);
   const [clienteId, setClienteId] = useState<number | null>(null);
+  const [formaAposCliente, setFormaAposCliente] = useState<string | null>(null);
   const [tipoVenda, setTipoVenda] = useState("BALCÃO");
   const [descontoUi, setDescontoUi] = useState("0,00");
   const [acrescimoUi, setAcrescimoUi] = useState("0,00");
@@ -228,7 +259,7 @@ export function PdvOperacao({
     disponivel: number;
   } | null>(null);
 
-  const carrinhoTravado = overlay === "cash" || overlay === "pay" || overlay === "done" || enviandoVenda || resultadoDesconhecido || Boolean(vendaConfirmada);
+  const carrinhoTravado = overlay === "pay" || overlay === "payValor" || overlay === "payConfirm" || overlay === "done" || enviandoVenda || resultadoDesconhecido || Boolean(vendaConfirmada);
   const caixaAberto = caixa?.status === "aberta";
   const totaisConfiaveis = Boolean(resultado) && !calculoPendente && !erroCarrinho;
   const bloqueioF12 = bloqueioFinalizacaoPorF12(f12Disponivel === "ok" ? f12Estado : null);
@@ -542,7 +573,6 @@ export function PdvOperacao({
           unidade: item.unidade,
           precoVenda: Number(item.precoUnitario),
           origemCatalogo: item.origemCatalogo,
-          saldoGerencial: item.saldoGerencial == null ? null : Number(item.saldoGerencial),
           disponibilidadeFisica: map.get(item.produtoId)?.disponibilidadeFisica ?? null,
         });
       }
@@ -695,18 +725,18 @@ export function PdvOperacao({
       setPayloadPendente(salva.payload);
       setTotalPendente(salva.totalServidor || "");
       setResultadoDesconhecido(true);
+      setPagamentosRegistrados(salva.payload.pagamentos.map((pagamento, idx) => ({
+        id: `pag-pendente-${idx + 1}`,
+        formaPagamento: pagamento.formaPagamento,
+        valor: pagamento.valor,
+        valorEntregue: pagamento.valorEntregue,
+      })));
       setOverlay("pay");
       setErroVenda("Há uma finalização sem resultado confirmado. Reconcilie a mesma solicitação.");
     } catch {
       window.sessionStorage.removeItem(PDV_FINALIZACAO_STORAGE);
     }
   }, []);
-
-  function formaPagamentoApi(): string {
-    if (pagamento === "pix") return "PIX";
-    if (pagamento === "cartao") return "Cartão de crédito";
-    return "Dinheiro";
-  }
 
   function abrirPagamento() {
     if (!podeVender) {
@@ -725,30 +755,163 @@ export function PdvOperacao({
       setOverlay("pay");
       return;
     }
+    if (overlay === "pay" || overlay === "payValor" || overlay === "payConfirm") return;
+    if (pagamentosRegistrados.length > 0 && resultado) {
+      setErroVenda("");
+      setOverlay("pay");
+      void atualizarFluxoPagamento(pagamentosRegistrados, classificarVendaComoFiscal);
+      return;
+    }
     const chave = chaveVenda || novaChaveIdempotenciaPdv();
     setChaveVenda(chave);
     setErroVenda("");
-    if (pagamento === "dinheiro") {
-      setRecebido("");
-      setOverlay("cash");
-    } else {
-      setOverlay("pay");
-    }
+    setPagamentosRegistrados([]);
+    setClassificarVendaComoFiscal(false);
+    setFormaPagamentoModal("");
+    setPagamentoEditandoId(null);
+    setValorPagamentoModal("");
+    setFormaAposCliente(null);
+    setFluxoPagamento(null);
+    setEtapaRecebimento("B");
+    setSaldoEtapaRecebimento(resultado.total);
+    setFluxoCarregando(true);
+    setOverlay("pay");
+    void atualizarFluxoPagamento([], false);
   }
 
-  function montarPayloadAtual(valorEntregue?: string): PayloadFinalizacaoPdv | { erro: string } {
+  function campoFiscalVisivel(): boolean {
+    return pagamentoPdvTemDinheiroUi(pagamentosRegistrados);
+  }
+
+  function clienteCadastradoParaPrazo(id: number | null = clienteId) {
+    if (id == null) return false;
+    const cliente = clientes.find((item) => item.id === id);
+    return Boolean(cliente && !cliente.ehConsumidorPadrao);
+  }
+
+  function abrirValorPagamento(forma: string, pagamentoId?: string, clientePrazoId?: number | null) {
+    if (!resultado || resultadoDesconhecido || enviandoVenda || fluxoCarregando || !fluxoPagamento) return;
+    if (forma === "A Prazo" && !clienteCadastradoParaPrazo(clientePrazoId === undefined ? clienteId : clientePrazoId)) {
+      setFormaAposCliente("A Prazo");
+      setErroVenda("Venda a prazo exige cliente cadastrado.");
+      avisarErro("Venda a prazo exige cliente cadastrado.", "A Prazo");
+      setOverlay("client");
+      return;
+    }
+    const saldoComercial = saldoRestanteCentavos(resultado.total, pagamentosRegistrados, pagamentoId);
+    const saldoEtapa = Math.max(0, Math.round(Number(saldoEtapaRecebimento) * 100) || saldoComercial);
+    const valorCobranca = formatarCentavosUi(Math.max(0, saldoEtapa || saldoComercial));
+    setFormaPagamentoModal(forma);
+    setPagamentoEditandoId(null);
+    setErroVenda("");
+    if (forma === "Dinheiro") {
+      setValorPagamentoModal(valorCobranca.replace(".", ","));
+      setOverlay("payValor");
+      return;
+    }
+    abrirConfirmacaoRecebimento(forma, valorCobranca);
+  }
+
+  function abrirConfirmacaoRecebimento(forma: string, valor: string, valorEntregue?: string) {
+    const etapa = etapaRecebimento === "B" ? "B" : "A";
+    setFormaPagamentoModal(forma);
+    setConfirmacaoEtapa(etapa);
+    setConfirmacaoValor(valor);
+    setConfirmacaoValorEntregue(valorEntregue);
+    setOverlay("payConfirm");
+  }
+
+  function atualizarValorConfirmacao(valorInformado: string) {
+    setConfirmacaoValor(valorInformado);
+  }
+
+  function registrarPagamentoModal() {
+    if (!resultado) return;
+    const saldoComercial = saldoRestanteCentavos(resultado.total, pagamentosRegistrados);
+    const saldoEtapa = Math.max(0, Math.round(Number(saldoEtapaRecebimento) * 100) || saldoComercial);
+    const validado = validarLancamentoPagamento({
+      formaPagamento: formaPagamentoModal,
+      valorInformado: valorPagamentoModal,
+      saldoRestanteCentavos: saldoEtapa,
+    });
+    if (!validado.ok) {
+      setErroVenda(validado.erro);
+      avisarErro(validado.erro, "Pagamento");
+      return;
+    }
+    setErroVenda("");
+    abrirConfirmacaoRecebimento(formaPagamentoModal, validado.valor, validado.valorEntregue);
+  }
+
+  function cancelarConfirmacaoRecebimento() {
+    if (enviandoVenda || resultadoDesconhecido) return;
+    confirmacaoEmAndamentoRef.current = false;
+    setOverlay(formaPagamentoModal === "Dinheiro" ? "payValor" : "pay");
+  }
+
+  function confirmarRecebimentoAtual() {
+    if (!resultado || confirmacaoEmAndamentoRef.current || enviandoVenda) return;
+    const saldoEtapa = Math.max(0, Math.round(Number(saldoEtapaRecebimento) * 100) || 0);
+    const aplicadoCentavos = centavosDeValorUi(confirmacaoValor);
+    if (aplicadoCentavos == null || aplicadoCentavos <= 0) {
+      const erro = "Informe um valor maior que zero.";
+      setErroVenda(erro);
+      avisarErro(erro, "Pagamento");
+      return;
+    }
+    if (aplicadoCentavos > saldoEtapa) {
+      const erro = "O valor não pode ultrapassar o saldo desta cobrança.";
+      setErroVenda(erro);
+      avisarErro(erro, "Pagamento");
+      return;
+    }
+    const entregueCentavos = formaPagamentoModal === "Dinheiro"
+      ? (centavosDeValorUi(confirmacaoValorEntregue ?? confirmacaoValor) ?? aplicadoCentavos)
+      : aplicadoCentavos;
+    if (formaPagamentoModal === "Dinheiro" && entregueCentavos < aplicadoCentavos) {
+      const erro = "Valor entregue menor que o valor pago em dinheiro.";
+      setErroVenda(erro);
+      avisarErro(erro, "Pagamento");
+      return;
+    }
+    confirmacaoEmAndamentoRef.current = true;
+    const linha: PagamentoRegistradoUi = {
+      id: novoIdPagamentoUi(),
+      formaPagamento: formaPagamentoModal,
+      valor: formatarCentavosUi(aplicadoCentavos),
+      valorEntregue: formaPagamentoModal === "Dinheiro"
+        ? formatarCentavosUi(entregueCentavos)
+        : undefined,
+    };
+    const proximos = [...pagamentosRegistrados, linha];
+    setPagamentosRegistrados(proximos);
+    setFormaPagamentoModal("");
+    setValorPagamentoModal("");
+    setConfirmacaoValorEntregue(undefined);
+    setErroVenda("");
+    setOverlay("pay");
+    void (async () => {
+      try {
+        await atualizarFluxoPagamento(proximos, classificarVendaComoFiscal);
+        if (pagamentosFechamTotal(resultado.total, proximos)) {
+          confirmarPagamentos(proximos);
+        }
+      } finally {
+        confirmacaoEmAndamentoRef.current = false;
+      }
+    })();
+  }
+
+  function montarPayloadAtual(pagamentos = pagamentosRegistrados): PayloadFinalizacaoPdv | { erro: string } {
     if (payloadPendente && resultadoDesconhecido) return payloadPendente;
     if (terminalId === "" || !caixa || !resultado) return { erro: "Selecione o terminal e o caixa aberto." };
     const valor = normalizarValorMonetarioUi(resultado.total);
     if (!valor) return { erro: "Total do servidor inválido." };
-    const pagamentoLinha: { formaPagamento: string; valor: string; valorEntregue?: string } = {
-      formaPagamento: formaPagamentoApi(),
-      valor,
-    };
-    if (pagamento === "dinheiro" && valorEntregue) {
-      const entregue = normalizarValorMonetarioUi(valorEntregue);
-      if (!entregue) return { erro: "Valor recebido em dinheiro inválido." };
-      pagamentoLinha.valorEntregue = entregue;
+    if (!pagamentosFechamTotal(resultado.total, pagamentos)) {
+      return { erro: "O total recebido precisa corresponder ao total da venda." };
+    }
+    if (pagamentoPdvTemPrazoUi(pagamentos) && !clienteCadastradoParaPrazo()) {
+      return { erro: "Venda a prazo exige cliente cadastrado." };
     }
     const chave = chaveVenda || novaChaveIdempotenciaPdv();
     if (!chaveVenda) setChaveVenda(chave);
@@ -757,7 +920,8 @@ export function PdvOperacao({
       caixaSessaoId: caixa.id,
       idempotencyKey: chave,
       itens: linhas.map((l) => ({ produtoId: l.produtoId, quantidade: l.quantidade })),
-      pagamentos: [pagamentoLinha],
+      pagamentos: pagamentosParaPayload(pagamentos),
+      classificarVendaComoFiscal: pagamentoPdvTemDinheiroUi(pagamentos) && classificarVendaComoFiscal,
     });
   }
 
@@ -787,6 +951,8 @@ export function PdvOperacao({
         setVendaConfirmada(dados);
         setLinhas([]);
         setResultado(null);
+        setClassificarVendaComoFiscal(false);
+        setPagamentosRegistrados([]);
         setOverlay("done");
         setResultadoDesconhecido(false);
         setPayloadPendente(null);
@@ -846,31 +1012,53 @@ export function PdvOperacao({
     }
   }
 
-  function confirmarDinheiro() {
-    if (!resultado) return;
-    const rec = parseValorUi(recebido);
-    const tot = Number(resultado.total);
-    if (rec > 0 && rec < tot) {
-      avisarErro(`Faltam ${formatarMoedaApi(tot - rec)} para fechar a conta.`, "Valor insuficiente");
+  async function atualizarFluxoPagamento(
+    pagamentos: PagamentoRegistradoUi[],
+    classificar: boolean,
+  ) {
+    if (terminalId === "" || !resultado) {
+      setFluxoCarregando(false);
       return;
     }
-    const payload = montarPayloadAtual(recebido.trim() ? recebido : resultado.total.replace(".", ","));
-    if ("erro" in payload) {
-      setErroVenda(payload.erro);
-      avisarErro(payload.erro, "Pagamento");
-      return;
+    setFluxoCarregando(true);
+    try {
+      const resposta = await fetch("/api/pdv/pagamento/fluxo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          terminalId,
+          itens: linhas.map((linha) => ({ produtoId: linha.produtoId, quantidade: linha.quantidade })),
+          pagamentos: pagamentosParaPayload(pagamentos),
+          classificarVendaComoFiscal: pagamentoPdvTemDinheiroUi(pagamentos) && classificar,
+        }),
+      });
+      const corpo = await lerJson(resposta);
+      if (!resposta.ok || !corpo.dados || typeof corpo.dados !== "object") {
+        const msg = typeof corpo.erro === "string" ? corpo.erro : "Não foi possível decidir o fluxo de recebimentos.";
+        setErroVenda(msg);
+        return;
+      }
+      const dados = corpo.dados as {
+        fluxo: FluxoRecebimentosAB;
+        etapaAtual: EtapaRecebimentoPdv;
+        saldoEtapa: string;
+      };
+      setFluxoPagamento(dados.fluxo);
+      setEtapaRecebimento(dados.etapaAtual);
+      setSaldoEtapaRecebimento(dados.saldoEtapa);
+    } catch {
+      setErroVenda("Não foi possível decidir o fluxo de recebimentos.");
+    } finally {
+      setFluxoCarregando(false);
     }
-    setPayloadPendente(payload);
-    setTotalPendente(resultado.total);
-    void enviarFinalizacao(payload);
   }
 
-  function confirmarOutroPagamento() {
+  function confirmarPagamentos(pagamentos = pagamentosRegistrados) {
     if (resultadoDesconhecido && payloadPendente) {
       void enviarFinalizacao(payloadPendente);
       return;
     }
-    const payload = montarPayloadAtual();
+    const payload = montarPayloadAtual(pagamentos);
     if ("erro" in payload) {
       setErroVenda(payload.erro);
       avisarErro(payload.erro, "Pagamento");
@@ -913,7 +1101,12 @@ export function PdvOperacao({
     setSelecionado(0);
     setDescontoUi("0,00");
     setAcrescimoUi("0,00");
-    setRecebido("");
+    setClassificarVendaComoFiscal(false);
+    setPagamentosRegistrados([]);
+    setFormaPagamentoModal("");
+    setPagamentoEditandoId(null);
+    setValorPagamentoModal("");
+    setFormaAposCliente(null);
     setClienteId(null);
     setTipoVenda("BALCÃO");
     setErroCarrinho("");
@@ -949,9 +1142,35 @@ export function PdvOperacao({
       if (e.key === "Escape") {
         e.preventDefault();
         if (overlay === "estoque") setPendenteEstoque(null);
+        if (overlay === "payConfirm") {
+          cancelarConfirmacaoRecebimento();
+          return;
+        }
+        if (overlay === "payValor") {
+          setOverlay("pay");
+          return;
+        }
+        if (overlay === "client" && formaAposCliente) {
+          setFormaAposCliente(null);
+          setOverlay("pay");
+          return;
+        }
         if (overlay) setOverlay(null);
         else pedirCancelar();
         return;
+      }
+      if (overlay === "payConfirm" && !enviandoVenda && !resultadoDesconhecido && (e.key === "Enter" || e.key === "NumpadEnter")) {
+        e.preventDefault();
+        confirmarRecebimentoAtual();
+        return;
+      }
+      if (overlay === "pay" && !enviandoVenda && !resultadoDesconhecido && !fluxoCarregando && fluxoPagamento) {
+        const opcao = OPCOES_PAGAMENTO_PDV.find((item) => item.tecla === e.key);
+        if (opcao) {
+          e.preventDefault();
+          abrirValorPagamento(opcao.formaPagamento);
+          return;
+        }
       }
       if (e.key === "F1") {
         e.preventDefault();
@@ -1000,8 +1219,6 @@ export function PdvOperacao({
     return () => window.removeEventListener("keydown", aoTeclar);
   });
 
-  const totalNumero = resultado ? Number(resultado.total) : 0;
-  const recebidoNumero = parseValorUi(recebido);
   const itensCount = resultado
     ? resultado.itens.reduce((s, i) => s + (Number(i.quantidade) || 0), 0)
     : linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
@@ -1056,7 +1273,7 @@ export function PdvOperacao({
               <path d="M5 22c7-2 15-8 19-17l5 2C25 18 16 26 8 28z" fill="#e8edf5" />
             </svg>
             <div>
-              <h1>CDS <span className="gold">Gráfica</span></h1>
+              <h1>CDS-PDV</h1>
               <p id="brandSub">{brandSub}</p>
             </div>
           </div>
@@ -1339,12 +1556,6 @@ export function PdvOperacao({
                 <span className="chev">›</span>
               </button>
 
-              <div className="pay-seg" role="radiogroup" aria-label="Forma de pagamento">
-                <button type="button" data-pay="dinheiro" className={pagamento === "dinheiro" ? "active" : ""} role="radio" aria-checked={pagamento === "dinheiro"} onClick={() => setPagamento("dinheiro")}>Dinheiro<small>troco automático</small></button>
-                <button type="button" data-pay="pix" className={pagamento === "pix" ? "active" : ""} role="radio" aria-checked={pagamento === "pix"} onClick={() => setPagamento("pix")}>Pix<small>registro da forma</small></button>
-                <button type="button" data-pay="cartao" className={pagamento === "cartao" ? "active" : ""} role="radio" aria-checked={pagamento === "cartao"} onClick={() => setPagamento("cartao")}>Cartão · TEF<small>registro da forma</small></button>
-              </div>
-
               <div className="big-actions">
                 <button type="button" className="big-btn green" id="finishBtn" onClick={abrirPagamento}>
                   <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9.2" /><path d="m8.2 12.4 2.6 2.6 5-5.6" /></svg>
@@ -1438,63 +1649,62 @@ export function PdvOperacao({
         </div>
       </div>
 
-      <div className={`overlay${overlay === "cash" ? " open" : ""}`} id="cashOverlay" role="dialog" aria-modal="true" aria-labelledby="cashTitle" onClick={(e) => { if (e.target === e.currentTarget && !enviandoVenda) setOverlay(null); }}>
-        <div className="modal">
-          <h3 id="cashTitle">Pagamento em dinheiro</h3>
-          <p className="sub" id="cashSub">Total a pagar: {resultado ? formatarMoedaApi(resultado.total) : formatarMoedaApi(totalPendente || 0)}. Informe o valor recebido para calcular o troco. O troco oficial sai do servidor.</p>
-          <div className="cash-area" id="cashArea" style={{ marginTop: 0 }}>
-            <label htmlFor="received">Valor recebido</label>
-            <input id="received" type="text" inputMode="decimal" placeholder="R$ 0,00" autoComplete="off" value={recebido} onChange={(e) => setRecebido(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirmarDinheiro(); } }} />
-            <div className="bills">
-              {["20", "50", "100", "200"].map((v) => (
-                <button key={v} type="button" data-bill={v} onClick={() => setRecebido(`${v},00`)}>R$ {v}</button>
-              ))}
-              <button type="button" data-bill="exact" onClick={() => setRecebido((resultado?.total ?? "0").replace(".", ","))}>Exato</button>
-            </div>
-            <div className={`change-row${recebidoNumero > 0 && recebidoNumero < totalNumero ? " short" : ""}`} id="changeRow">
-              <span>Troco</span>
-              <span className="val mono" id="changeValue">
-                {recebidoNumero > 0 && recebidoNumero < totalNumero
-                  ? `faltam ${formatarMoedaApi(totalNumero - recebidoNumero)}`
-                  : formatarMoedaApi(Math.max(0, recebidoNumero - totalNumero))}
-              </span>
-            </div>
-          </div>
-          {erroVenda && <p className="sub">{erroVenda}</p>}
-          <div className="row-btns">
-            <button type="button" className="btn" id="cashCancel" disabled={enviandoVenda || resultadoDesconhecido} onClick={() => setOverlay(null)}>Voltar</button>
-            <button type="button" className="btn primary" id="cashConfirm" disabled={enviandoVenda} onClick={resultadoDesconhecido ? () => payloadPendente && void enviarFinalizacao(payloadPendente) : confirmarDinheiro}>
-              {enviandoVenda ? "Finalizando…" : resultadoDesconhecido ? "Repetir mesma solicitação" : "Confirmar pagamento"}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className={`overlay${overlay === "pay" ? " open" : ""}`} id="payOverlay" role="dialog" aria-modal="true" aria-labelledby="payTitle" onClick={(e) => { if (e.target === e.currentTarget && !enviandoVenda && !resultadoDesconhecido) setOverlay(null); }}>
-        <div className="modal">
-          <h3 id="payTitle">{pagamento === "pix" ? "Pagamento via Pix" : pagamento === "cartao" ? "Pagamento no cartão" : "Pagamento"}</h3>
-          <p className="sub" id="paySub">
-            Registro da forma de recebimento. Esta tela não processa PIX externo, TEF nem autorização bancária. Total do servidor: {resultado ? formatarMoedaApi(resultado.total) : formatarMoedaApi(totalPendente || 0)}.
-          </p>
-          <div id="payBody">
-            <div className="pay-amount">{resultado ? formatarMoedaApi(resultado.total) : formatarMoedaApi(totalPendente || 0)}</div>
-            {pagamento === "cartao" && (
-              <div className="tef-steps">
-                <div className="tef-step now"><span className="n">1</span>Valor da venda: <b>{resultado ? formatarMoedaApi(resultado.total) : "—"}</b></div>
-                <div className="tef-step"><span className="n">2</span>TEF real não será acionado nesta operação</div>
-                <div className="tef-step"><span className="n">3</span>Confirme para registrar Cartão de crédito</div>
-              </div>
-            )}
-          </div>
-          {erroVenda && <p className="sub">{erroVenda}</p>}
-          <div className="row-btns">
-            <button type="button" className="btn" id="payCancel" disabled={enviandoVenda || resultadoDesconhecido} onClick={() => setOverlay(null)}>Voltar</button>
-            <button type="button" className="btn primary" id="payConfirm" disabled={enviandoVenda} onClick={confirmarOutroPagamento}>
-              {enviandoVenda ? "Finalizando…" : resultadoDesconhecido ? "Repetir mesma solicitação" : "Confirmar"}
-            </button>
-          </div>
-        </div>
-      </div>
+      <ModalPagamentoPdv
+        aberto={overlay === "pay"}
+        totalServidor={resultado?.total ?? (totalPendente || "0.00")}
+        pagamentos={pagamentosRegistrados}
+        enviando={enviandoVenda}
+        bloqueado={enviandoVenda || resultadoDesconhecido || fluxoCarregando || !fluxoPagamento}
+        erro={erroVenda}
+        desconhecido={resultadoDesconhecido}
+        classificarVendaComoFiscal={classificarVendaComoFiscal}
+        fluxo={fluxoPagamento}
+        etapaAtual={etapaRecebimento}
+        saldoEtapa={saldoEtapaRecebimento}
+        carregando={fluxoCarregando || !fluxoPagamento}
+        onClassificarVendaComoFiscal={(valor) => {
+          setClassificarVendaComoFiscal(valor);
+          void atualizarFluxoPagamento(pagamentosRegistrados, valor);
+        }}
+        onEscolherForma={(forma) => abrirValorPagamento(forma)}
+        onCorrigir={() => undefined}
+        onRemover={() => undefined}
+        onFechar={() => setOverlay(null)}
+        onConfirmar={() => confirmarPagamentos()}
+        onRepetir={() => confirmarPagamentos()}
+      />
+      <ModalValorPagamentoPdv
+        aberto={overlay === "payValor"}
+        formaPagamento={formaPagamentoModal}
+        totalServidor={resultado?.total ?? (totalPendente || "0.00")}
+        saldoRestante={
+          pagamentoEditandoId
+            ? formatarCentavosUi(Math.max(0, saldoRestanteCentavos(resultado?.total ?? (totalPendente || "0.00"), pagamentosRegistrados, pagamentoEditandoId)))
+            : saldoEtapaRecebimento
+        }
+        valor={valorPagamentoModal}
+        erro={erroVenda}
+        bloqueado={enviandoVenda || resultadoDesconhecido || fluxoCarregando}
+        corrigindo={Boolean(pagamentoEditandoId)}
+        onValor={setValorPagamentoModal}
+        onVoltar={() => setOverlay("pay")}
+        onConfirmar={registrarPagamentoModal}
+      />
+      <ModalConfirmacaoRecebimentoPdv
+        aberto={overlay === "payConfirm"}
+        etapa={confirmacaoEtapa}
+        valor={confirmacaoValor}
+        saldoEtapa={saldoEtapaRecebimento}
+        formaPagamento={formaPagamentoModal}
+        bloqueado={enviandoVenda || resultadoDesconhecido}
+        classificarVendaComoFiscal={classificarVendaComoFiscal}
+        onClassificarVendaComoFiscal={(valor) => {
+          setClassificarVendaComoFiscal(valor);
+        }}
+        onValor={atualizarValorConfirmacao}
+        onCancelar={cancelarConfirmacaoRecebimento}
+        onConfirmar={confirmarRecebimentoAtual}
+      />
 
       <div className={`overlay${overlay === "done" && vendaConfirmada ? " open" : ""}`} id="doneOverlay" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
         <div className="modal">
@@ -1503,32 +1713,20 @@ export function PdvOperacao({
           </div>
           <h3 id="doneTitle" style={{ textAlign: "center" }}>Venda finalizada</h3>
           <p className="sub" id="doneSub" style={{ textAlign: "center" }}>
-            {vendaConfirmada
-              ? `${formatarMoedaApi(vendaConfirmada.total)} · DOCUMENTO FISCAL NÃO EMITIDO${
-                  vendaConfirmada.fiscalStatus === "pendente" ? " · PROCESSAMENTO FISCAL PENDENTE" : ""
-                }`
-              : ""}
+            {vendaConfirmada ? formatarMoedaApi(vendaConfirmada.total) : ""}
           </p>
-          <div className="receipt" id="receipt">
-            {vendaConfirmada && (
-              <>
-                <div className="r-center">CDS GRÁFICA<br />{empresaNome}</div>
-                <div className="r-line"><span>Venda nº {String(vendaConfirmada.numero).padStart(6, "0")}</span><span>{tipoVenda}</span></div>
-                <div className="r-line"><span>Cliente</span><span>{clienteNome}</span></div>
-                {vendaConfirmada.itens.map((it) => (
-                  <div className="r-line" key={it.produtoId}><span>{it.quantidade} × {it.descricao}</span><span>{formatarMoedaApi(it.subtotal)}</span></div>
-                ))}
-                <div className="r-line r-total"><span>TOTAL</span><span>{formatarMoedaApi(vendaConfirmada.total)}</span></div>
-                {vendaConfirmada.recebimentos.map((rec) => (
-                  <div className="r-line" key={rec.id}><span>{rec.formaPagamento}</span><span>{formatarMoedaApi(rec.valor)}</span></div>
-                ))}
-                {vendaConfirmada.troco && vendaConfirmada.troco !== "0.00" && (
-                  <div className="r-line"><span>Troco</span><span>{formatarMoedaApi(vendaConfirmada.troco)}</span></div>
-                )}
-                <div className="r-center">Documento fiscal não emitido · Obrigado pela preferência!</div>
-              </>
-            )}
-          </div>
+          {vendaConfirmada ? (
+            <ComprovanteVendaPdv
+              empresaNome={empresaNome}
+              numero={vendaConfirmada.numero}
+              tipoVenda={tipoVenda}
+              clienteNome={clienteNome}
+              itens={vendaConfirmada.itens}
+              total={vendaConfirmada.total}
+              recebimentos={vendaConfirmada.recebimentos}
+              troco={vendaConfirmada.troco}
+            />
+          ) : null}
           <div className="row-btns">
             <button type="button" className="btn" id="printBtn" onClick={() => mostrarToast("Impressão de cupom ainda não está ligada a um serviço real.")}>Imprimir cupom</button>
             <button type="button" className="btn primary" id="newSaleBtn" onClick={() => { setVendaConfirmada(null); setOverlay(null); limparVenda(); buscaRef.current?.focus(); }}>Nova venda</button>
@@ -1539,18 +1737,45 @@ export function PdvOperacao({
       <div className={`overlay${overlay === "client" ? " open" : ""}`} id="clientOverlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
         <div className="modal">
           <h3 id="clientTitle">Selecionar cliente</h3>
-          <p className="sub">Identifique o cliente da venda. Sem seleção, o servidor usa o consumidor padrão.</p>
+          <p className="sub">
+            {formaAposCliente
+              ? "Venda a prazo exige cliente cadastrado."
+              : "A venda de balcão pode seguir sem identificar o cliente."}
+          </p>
           <div className="opt-list" id="clientList">
-            <button type="button" className={`opt${clienteId == null ? " sel" : ""}`} onClick={() => { setClienteId(null); setOverlay(null); }}>
+            <button type="button" className={`opt${clienteId == null ? " sel" : ""}`} onClick={() => {
+              setClienteId(null);
+              if (formaAposCliente) {
+                setErroVenda("Venda a prazo exige cliente cadastrado.");
+                return;
+              }
+              setOverlay(null);
+            }}>
               <span>Consumidor final<small>Venda sem identificação</small></span>
             </button>
-            {clientes.map((c) => (
-              <button key={c.id} type="button" className={`opt${clienteId === c.id ? " sel" : ""}`} onClick={() => { setClienteId(c.id); setOverlay(null); }}>
+            {clientes.filter((c) => !formaAposCliente || !c.ehConsumidorPadrao).map((c) => (
+              <button key={c.id} type="button" className={`opt${clienteId === c.id ? " sel" : ""}`} onClick={() => {
+                setClienteId(c.id);
+                if (formaAposCliente && !c.ehConsumidorPadrao) {
+                  const forma = formaAposCliente;
+                  setFormaAposCliente(null);
+                  abrirValorPagamento(forma, undefined, c.id);
+                  return;
+                }
+                setOverlay(null);
+              }}>
                 <span>{c.nome}<small>{c.documento || "Cliente cadastrado"}</small></span>
               </button>
             ))}
           </div>
-          <div className="row-btns"><button type="button" className="btn" id="clientClose" onClick={() => setOverlay(null)}>Voltar</button></div>
+          <div className="row-btns"><button type="button" className="btn" id="clientClose" onClick={() => {
+            if (formaAposCliente) {
+              setFormaAposCliente(null);
+              setOverlay("pay");
+              return;
+            }
+            setOverlay(null);
+          }}>Voltar</button></div>
         </div>
       </div>
 
@@ -1629,7 +1854,7 @@ export function PdvOperacao({
 
       <div className={`overlay${overlay === "menu" ? " open" : ""}`} id="menuOverlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOverlay(null); }}>
         <div className="modal wide">
-          <h3 id="menuTitle">CDS Gráfica</h3>
+          <h3 id="menuTitle">CDS-PDV</h3>
           <p className="sub">Escolha o módulo:</p>
           <div className="menu-grid" id="menuGrid">
             {MODULOS.map((m) => (

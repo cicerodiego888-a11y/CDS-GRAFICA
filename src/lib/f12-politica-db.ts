@@ -370,6 +370,113 @@ export async function definirEstoqueNegativoAdmin(entrada: {
   });
 }
 
+export type EntradaAdministracaoF12 = {
+  empresaId: number;
+  usuarioId: number;
+  controle?: unknown;
+  escopo?: unknown;
+  globalAtivo?: boolean;
+  estoqueNegativo?: boolean;
+};
+
+/**
+ * CG-F12-POLITICA-02 — gravação atômica de controle, escopo, estado global
+ * e estoque negativo. Uma transação, um UPDATE, auditoria no mesmo commit.
+ */
+export async function salvarAdministracaoF12Admin(
+  entrada: EntradaAdministracaoF12,
+): Promise<PoliticaF12Admin> {
+  return db.transaction(async (tx) => {
+    const [empresa] = await tx
+      .select({ id: empresas.id, config: empresas.config })
+      .from(empresas)
+      .where(eq(empresas.id, entrada.empresaId))
+      .for("update");
+    if (!empresa) {
+      throw new ErroF12PoliticaDb("EMPRESA_AUSENTE", "Empresa não encontrada.");
+    }
+
+    const configAtual = (empresa.config ?? {}) as EmpresaConfig;
+    const configF12Atual = configF12De(configAtual);
+    const politicaAtual = lerPoliticaF12(configF12Atual);
+    const globalAtual = lerGlobalAtivoF12(configF12Atual);
+    const negativoAtual = configAtual.estoqueNegativo === true;
+
+    const alteraPolitica = entrada.controle !== undefined || entrada.escopo !== undefined;
+    const escopoEntrada =
+      entrada.escopo === undefined || entrada.escopo === null
+        ? politicaAtual.escopo
+        : entrada.escopo;
+    const politicaNova = alteraPolitica
+      ? normalizarPoliticaF12(entrada.controle ?? politicaAtual.controle, escopoEntrada)
+      : politicaAtual;
+
+    const globalNovo = entrada.globalAtivo !== undefined ? entrada.globalAtivo : globalAtual;
+    const negativoNovo = entrada.estoqueNegativo !== undefined ? entrada.estoqueNegativo : negativoAtual;
+
+    const f12Novo: NonNullable<EmpresaConfig["f12"]> = {
+      controle: politicaNova.controle,
+      escopo: politicaNova.escopo,
+    };
+    if (entrada.globalAtivo !== undefined || configF12Atual.globalAtivo !== undefined) {
+      f12Novo.globalAtivo = globalNovo;
+    }
+    const novoConfig: EmpresaConfig = {
+      ...configAtual,
+      f12: f12Novo,
+      ...(entrada.estoqueNegativo !== undefined ? { estoqueNegativo: negativoNovo } : {}),
+    };
+
+    await tx.update(empresas).set({ config: novoConfig }).where(eq(empresas.id, entrada.empresaId));
+
+    if (alteraPolitica) {
+      await registrarAuditoria(
+        {
+          empresaId: entrada.empresaId,
+          usuarioId: entrada.usuarioId,
+          entidade: "empresa",
+          entidadeId: entrada.empresaId,
+          acao: "alterar_politica_f12",
+          dados: { anterior: politicaAtual, atual: politicaNova },
+        },
+        tx,
+      );
+    }
+    if (entrada.globalAtivo !== undefined) {
+      await registrarAuditoria(
+        {
+          empresaId: entrada.empresaId,
+          usuarioId: entrada.usuarioId,
+          entidade: "empresa",
+          entidadeId: entrada.empresaId,
+          acao: "alterar_f12_global_admin",
+          dados: { anterior: globalAtual, atual: globalNovo },
+        },
+        tx,
+      );
+    }
+    if (entrada.estoqueNegativo !== undefined) {
+      await registrarAuditoria(
+        {
+          empresaId: entrada.empresaId,
+          usuarioId: entrada.usuarioId,
+          entidade: "empresa",
+          entidadeId: entrada.empresaId,
+          acao: "alterar_estoque_negativo",
+          dados: { anterior: negativoAtual, atual: negativoNovo },
+        },
+        tx,
+      );
+    }
+
+    return {
+      politica: politicaNova,
+      globalAtivo: lerGlobalAtivoF12((novoConfig.f12 ?? {}) as ConfigF12Empresa),
+      estoqueNegativo: novoConfig.estoqueNegativo === true,
+    };
+  });
+}
+
 /** Leitura leve da flag para o backend do PDV (finalização e consulta). */
 export async function consultarEstoqueNegativo(empresaId: number): Promise<boolean> {
   const empresa = await lerEmpresaConfig(db, empresaId);

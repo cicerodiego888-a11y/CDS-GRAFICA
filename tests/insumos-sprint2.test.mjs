@@ -27,7 +27,10 @@ test("listagem tem busca e link de cadastro", async () => {
   assert.match(pagina, /href=\{?["']\/insumos\/novo["']\}?|href="\/insumos\/novo"/);
   assert.match(pagina, /ilike\(materiais\.(nome|codigo)/);
   assert.match(pagina, /Flash/);
-  assert.match(pagina, /AreaIntro/);
+  assert.match(pagina, /CadastroPaginacao/);
+  assert.match(pagina, /porPagina/);
+  assert.equal(pagina.includes("AreaIntro"), false);
+  assert.equal(pagina.includes("Finalidade desta área"), false);
   assert.equal(pagina.includes("dados simulados"), false);
   assert.equal(pagina.includes("saldoInicial"), false);
 });

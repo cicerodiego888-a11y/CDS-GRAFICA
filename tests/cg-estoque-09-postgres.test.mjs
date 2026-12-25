@@ -538,7 +538,9 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       assert.equal(primeira.idempotente, false);
       assert.equal(repetida.idempotente, true);
       assert.equal(repetida.resultado.vendaId, primeira.resultado.vendaId);
-      assert.equal(repetida.resultado.baixasEstoque[0].livroOrigem, "fiscal");
+      assert.equal(primeira.resultado.baixasEstoque[0].livroOrigem, "fiscal");
+      assert.equal("livroOrigem" in repetida.resultado.baixasEstoque[0], false);
+      assert.equal("parcelas" in repetida.resultado, false);
 
       const simultaneas = await Promise.allSettled([
         finalizarVendaPdv(deps, entrada),
@@ -1014,44 +1016,36 @@ test("CG-ESTOQUE-09 PostgreSQL isolado: baixa física por origem com F12 OFF", a
       const porCodigo = new Map(catalogo.dados.map((produto) => [produto.codigo, produto]));
 
       const fiscalSomente = porCodigo.get("FIS-1");
-      assert.equal(fiscalSomente.saldoGerencial, null);
-      assert.equal(fiscalSomente.saldoFiscalDisponivel, 7);
-      assert.equal(fiscalSomente.saldoGerencialDisponivel, 0);
       assert.equal(fiscalSomente.disponibilidadeFisica, 7);
+      assert.equal("saldoGerencial" in fiscalSomente, false);
+      assert.equal("saldoFiscalDisponivel" in fiscalSomente, false);
+      assert.equal("saldoGerencialDisponivel" in fiscalSomente, false);
 
       const gerencialSomente = porCodigo.get("GER-1");
-      assert.equal(gerencialSomente.saldoGerencial, 4);
-      assert.equal(gerencialSomente.saldoFiscalDisponivel, 0);
-      assert.equal(gerencialSomente.saldoGerencialDisponivel, 4);
       assert.equal(gerencialSomente.disponibilidadeFisica, 4);
+      assert.equal("saldoGerencial" in gerencialSomente, false);
 
       const ambos = porCodigo.get("AMB-1");
       // CG-F12-POLITICA-01: o teste 3 consumiu 2 fiscais + 6 gerenciais em
       // vendas reais (modo G: gerencial primeiro, complemento fiscal).
-      assert.equal(ambos.saldoGerencial, 0);
-      assert.equal(ambos.saldoFiscalDisponivel, 2);
-      assert.equal(ambos.saldoGerencialDisponivel, 0);
       assert.equal(ambos.disponibilidadeFisica, 2);
+      assert.equal("saldoFiscalDisponivel" in ambos, false);
+      assert.equal("saldoGerencialDisponivel" in ambos, false);
 
       const reservaFiscal = porCodigo.get("RFI-1");
-      assert.equal(reservaFiscal.saldoFiscalDisponivel, 0);
       assert.equal(reservaFiscal.disponibilidadeFisica, 0);
 
       const reservaGerencial = porCodigo.get("RGE-1");
-      assert.equal(reservaGerencial.saldoGerencial, 3);
-      assert.equal(reservaGerencial.saldoGerencialDisponivel, 0);
       assert.equal(reservaGerencial.disponibilidadeFisica, 0);
 
       const paralelo = porCodigo.get("LEG-1");
-      assert.equal(paralelo.saldoFiscalDisponivel, 0);
-      assert.equal(paralelo.saldoGerencialDisponivel, 0);
       assert.equal(paralelo.disponibilidadeFisica, 0);
-      assert.equal(paralelo.saldoGerencial, null);
+      assert.equal("saldoGerencial" in paralelo, false);
 
       const servico = porCodigo.get("SRV-1");
       assert.equal(servico.disponibilidadeFisica, null);
-      assert.equal(servico.saldoFiscalDisponivel, null);
-      assert.equal(servico.saldoGerencial, null);
+      assert.equal("saldoFiscalDisponivel" in servico, false);
+      assert.equal("saldoGerencial" in servico, false);
       resultados.push("catálogo passou");
     });
 

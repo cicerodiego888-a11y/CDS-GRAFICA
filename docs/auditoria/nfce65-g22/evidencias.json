@@ -1,0 +1,67 @@
+{
+  "banco": "cds_nfce65g22_6dd87c805195",
+  "evidencias": {
+    "f12OnCashOff": {
+      "parcela": {
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "10.00",
+        "quantidadeFiscal": "0.0000",
+        "quantidadeNaoFiscal": "1.0000"
+      },
+      "emitirFiscal": false,
+      "totalFiscal": "0.00",
+      "recebimento": "nao_fiscal"
+    },
+    "f12OnCashOn": {
+      "parcela": {
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "0.00",
+        "quantidadeFiscal": "1.0000",
+        "quantidadeNaoFiscal": "0.0000"
+      },
+      "emitirFiscal": true,
+      "totalFiscal": "10.00"
+    },
+    "f12OnCashLimiteFiscal": {
+      "parcela": {
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "20.00",
+        "quantidadeFiscal": "1.0000",
+        "quantidadeNaoFiscal": "2.0000"
+      },
+      "totalFiscal": "10.00",
+      "totalGerencial": "20.00"
+    },
+    "f12OnMistoOff": {
+      "parcela": {
+        "valorFiscal": "10.00",
+        "valorNaoFiscal": "0.00",
+        "quantidadeFiscal": "1.0000",
+        "quantidadeNaoFiscal": "0.0000"
+      },
+      "politica": "parcela_persistida",
+      "lacuna": true
+    },
+    "f12OffCashOff": {
+      "parcela": {
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "10.00",
+        "quantidadeFiscal": "0.0000",
+        "quantidadeNaoFiscal": "1.0000"
+      },
+      "emitirFiscal": false,
+      "fiscalStatus": "nao_emitido"
+    },
+    "f12OffCashOn": {
+      "escolha": true,
+      "emitirFiscal": false,
+      "fiscalStatus": "nao_emitido",
+      "parcela": {
+        "valorFiscal": "0.00",
+        "valorNaoFiscal": "10.00",
+        "quantidadeFiscal": "0.0000",
+        "quantidadeNaoFiscal": "1.0000"
+      }
+    }
+  }
+}

@@ -270,7 +270,12 @@ function createMainWindow(): BrowserWindow {
     height: config.windowHeight,
     show: false,
     autoHideMenuBar: true,
+    title: "CDS-ERP",
     webPreferences: createSecureWebPreferences(preloadPath()),
+  });
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+    win.setTitle("CDS-ERP");
   });
   logDesktopStart("browser_window", "create", "completed");
 

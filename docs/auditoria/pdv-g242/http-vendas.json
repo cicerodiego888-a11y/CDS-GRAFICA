@@ -1,0 +1,30 @@
+{
+  "origem": "sessao autenticada do navegador em http://127.0.0.1:3010",
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "avistaSemCliente": {
+    "status": 201,
+    "vendaId": 31,
+    "numero": 29,
+    "clienteId": null,
+    "clienteNomeSnapshot": "Consumidor final"
+  },
+  "avistaComCliente": {
+    "status": 201,
+    "vendaId": 32,
+    "numero": 30,
+    "clienteId": 2,
+    "clienteNomeSnapshot": "Cliente Prazo PDV"
+  },
+  "prazoSemCliente": {
+    "status": 409,
+    "codigo": "CLIENTE_PRAZO_OBRIGATORIO",
+    "erro": "Venda a prazo exige cliente cadastrado."
+  },
+  "prazoComCliente": {
+    "status": 201,
+    "vendaId": 33,
+    "numero": 31,
+    "clienteId": 2,
+    "clienteNomeSnapshot": "Cliente Prazo PDV"
+  }
+}

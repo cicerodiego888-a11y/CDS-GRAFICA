@@ -1,0 +1,13 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "venda": {
+    "id": 31,
+    "cliente_id": null,
+    "cliente_nome_snapshot": "Consumidor final"
+  },
+  "nfce": {
+    "recusada": true,
+    "codigo": "XML_DADOS_INCOMPLETOS",
+    "mensagem": "Venda sem cliente não pode compor NFC-e oficial."
+  }
+}

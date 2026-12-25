@@ -1,0 +1,22 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "origem": "POST autenticado em http://127.0.0.1:3010/api/pdv/vendas/finalizar",
+  "status": 409,
+  "corpo": {
+    "codigo": "PAGAMENTOS_DIVERGENTES",
+    "erro": "O total da venda ainda não está quitado. Recebido 5.00 de 10.00."
+  },
+  "payload": {
+    "terminalId": 2,
+    "caixaSessaoId": 2,
+    "itens": [{ "produtoId": 1, "quantidade": "1" }],
+    "pagamentos": [{ "formaPagamento": "Dinheiro", "valor": "5.00", "valorEntregue": "5.00" }],
+    "classificarVendaComoFiscal": false
+  },
+  "vendasAntes": 23,
+  "vendasDepois": 23,
+  "estoqueAntes": {
+    "fiscal": "4.0000",
+    "gerencial": "14.0000"
+  }
+}

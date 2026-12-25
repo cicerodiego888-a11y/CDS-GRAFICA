@@ -13,6 +13,8 @@ export default async function PdvPage() {
       id: clientes.id,
       nome: clientes.nome,
       documento: clientes.documento,
+      ehConsumidorPadrao: clientes.ehConsumidorPadrao,
+      bloqueado: clientes.bloqueado,
     })
     .from(clientes)
     .where(and(eq(clientes.empresaId, sessao.empresa.id), eq(clientes.ativo, true)))

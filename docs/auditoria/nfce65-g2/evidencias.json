@@ -1,0 +1,81 @@
+{
+  "banco": "cds_nfce65g2_b129401bc5f4",
+  "evidencias": {
+    "dinheiroOff": {
+      "totalComercial": "10.00",
+      "totalFiscal": "0.00",
+      "totalGerencial": "10.00",
+      "xml": "recusado"
+    },
+    "dinheiroOn": {
+      "totalFiscal": "10.00",
+      "xml": "autorizada-teste"
+    },
+    "mistaOn": {
+      "totalComercial": "30.00",
+      "totalFiscal": "10.00",
+      "recebimentos": [
+        {
+          "formaPagamento": "Dinheiro",
+          "valor": "12.00",
+          "valorFiscal": "10.00",
+          "valorNaoFiscal": "2.00",
+          "tipoRecebimento": "misto"
+        },
+        {
+          "formaPagamento": "PIX",
+          "valor": "18.00",
+          "valorFiscal": "0.00",
+          "valorNaoFiscal": "18.00",
+          "tipoRecebimento": "nao_fiscal"
+        }
+      ]
+    },
+    "mistaOff": {
+      "comportamentoAtual": "parcela persistida da baixa, independente do pagamento",
+      "lacunaPo": "PO ainda não aprovou regra de classificação para misto desmarcado",
+      "totalFiscalAtual": "10.00",
+      "totalGerencialAtual": "20.00"
+    }
+  },
+  "recebimentosClassificadosDescartaveis": [
+    {
+      "venda_id": 1,
+      "tipo_recebimento": "nao_fiscal",
+      "valor": "10.00",
+      "valor_fiscal": "0.00",
+      "valor_nao_fiscal": "10.00"
+    },
+    {
+      "venda_id": 2,
+      "tipo_recebimento": "fiscal",
+      "valor": "10.00",
+      "valor_fiscal": "10.00",
+      "valor_nao_fiscal": "0.00"
+    },
+    {
+      "venda_id": 3,
+      "tipo_recebimento": "misto",
+      "valor": "12.00",
+      "valor_fiscal": "10.00",
+      "valor_nao_fiscal": "2.00"
+    },
+    {
+      "venda_id": 3,
+      "tipo_recebimento": "nao_fiscal",
+      "valor": "18.00",
+      "valor_fiscal": "0.00",
+      "valor_nao_fiscal": "18.00"
+    }
+  ],
+  "concorrencia": {
+    "numeros": [
+      4,
+      5
+    ]
+  },
+  "idempotencia": {
+    "documentoId": 4,
+    "numero": 4
+  }
+}

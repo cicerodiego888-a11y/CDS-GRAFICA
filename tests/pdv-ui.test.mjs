@@ -55,11 +55,12 @@ test("UI preserva o modelo aprovado e consulta APIs reais", async () => {
 
 test("UI não usa localStorage e não simula TEF/SEFAZ", async () => {
   const codigo = await readFile(new URL(`../${ui}`, import.meta.url), "utf8");
+  const pagamento = await readFile(new URL("../src/components/pdv-pagamento.tsx", import.meta.url), "utf8");
   assert.ok(codigo.includes("/api/pdv/carrinho/calcular"));
   assert.equal(codigo.includes("localStorage"), false);
   assert.equal(codigo.includes("transmitNFC"), false);
   assert.equal(codigo.includes("NFC-e autorizada"), false);
-  assert.match(codigo, /não processa PIX externo, TEF/);
+  assert.match(pagamento, /não processa PIX externo, TEF/);
 });
 
 test("CDSinho usa o pacote oficial e eventos reais", async () => {

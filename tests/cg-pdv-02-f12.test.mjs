@@ -93,9 +93,25 @@ test("cálculo comercial do carrinho não transmite documento fiscal", async () 
   assert.equal(carrinho.total, "5.00");
   const fonte = await ler("src/lib/pdv-carrinho.ts");
   const rota = await ler("src/app/api/pdv/vendas/finalizar/route.ts");
+  const transmissao = await ler("src/lib/pdv-transmissao-fiscal.ts");
+  const motor = await ler("src/lib/nfce65/motor.ts");
+  const transporte = await ler("src/lib/nfce65/transporte.ts");
+  const gate = await ler("src/lib/nfce65/gate-homologacao.ts");
   assert.doesNotMatch(fonte, /sefaz|nfce|transmit/i);
   assert.match(rota, /Sem NFC-e\/TEF/);
-  assert.doesNotMatch(rota, /sefaz|transmitir/i);
+  assert.match(rota, /finalizarVendaPdv/);
+  assert.match(rota, /transmitirParteFiscalAposPagamentoPdv/);
+  assert.ok(rota.indexOf("finalizarVendaPdv") < rota.indexOf("transmitirParteFiscalAposPagamentoPdv"));
+  assert.match(rota, /A venda comercial permanece confirmada/);
+  assert.match(transmissao, /comporPedidoXmlDaVendaNfce65/);
+  assert.match(transmissao, /exigirAutorizacaoComunicacaoExternaNfce65/);
+  assert.match(transmissao, /emitirNfce65Oficial/);
+  assert.doesNotMatch(transmissao, /postSoapNfce65|autorizarNfce65Soap|httpsRequest/);
+  assert.match(motor, /EMISSAO_OFICIAL_NAO_LIBERADA/);
+  assert.match(transporte, /exigirComunicacaoAntesDoHttpsNfce65/);
+  assert.match(gate, /comunicacaoHomologacaoLiberada: false/);
+  assert.match(gate, /cadastrarEndpointsReais: false/);
+  assert.match(gate, /transmitir: false/);
 });
 
 test("elegibilidade de catálogo do PDV não depende de fiscal_para_pdv", () => {
@@ -114,8 +130,8 @@ test("F12 ON não declara emissão fiscal concluída", async () => {
   const ui = await ler("src/components/pdv-operacao.tsx");
   assert.match(db, /Motor fiscal não integrado ao PDV; nenhum documento fiscal foi emitido ou autorizado/);
   assert.match(db, /"pendente"/);
-  assert.match(ui, /DOCUMENTO FISCAL NÃO EMITIDO/);
-  assert.match(ui, /PROCESSAMENTO FISCAL PENDENTE/);
+  assert.doesNotMatch(ui, /DOCUMENTO FISCAL NÃO EMITIDO/);
+  assert.doesNotMatch(ui, /PROCESSAMENTO FISCAL PENDENTE/);
   assert.doesNotMatch(ui, /F12_MOTOR_FISCAL_PENDENTE/);
   assert.doesNotMatch(ui, /NFC-e autoriz/i);
 });

@@ -98,6 +98,7 @@ function comporElegivel(snapshot) {
 
 test("venda exclusivamente com mercadorias elegíveis gera composição modelo 65", () => {
   const snapshot = snapshotDe(criarLeitura({
+    venda: { subtotalSnapshot: 10, totalSnapshot: 10, totalPagoSnapshot: 10 },
     itens: [
       criarItem(),
       criarItem({
@@ -124,6 +125,9 @@ test("venda exclusivamente com mercadorias elegíveis gera composição modelo 6
   assert.equal(composicao.itens[0].csosn, "102");
   assert.equal(composicao.itens[0].aliquotaPis, 0);
   assert.equal(composicao.itens[1].ncm, "49111090");
+  assert.equal(composicao.valores.total, 10);
+  assert.equal(composicao.valores.subtotal, 10);
+  assert.equal(composicao.valores.totalPago, 10);
   assert.ok(Object.isFrozen(composicao));
   assert.ok(Object.isFrozen(composicao.itens));
   assert.ok(Object.isFrozen(composicao.itens[0]));

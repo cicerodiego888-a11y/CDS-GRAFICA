@@ -1,0 +1,23 @@
+-- PROPOSTA DE CONFIGURAÇÃO PERSISTENTE DE HOMOLOGAÇÃO NFC-e.
+-- Não aplicar no banco oficial nesta sprint.
+-- Não inclui produção.
+-- A transmissão permanece bloqueada pelo gate, mesmo depois de eventual persistência futura.
+
+-- INSERT INTO fiscal_ambiente_comunicacao (
+--   ambiente, uf, cnpj_instalacao, urls, modelo_documento, versao_leiaute, timeout_ms, parametros
+-- ) VALUES (
+--   'homologacao',
+--   'CE',
+--   '<CNPJ_DA_INSTALACAO>',
+--   '{
+--     "autorizacao": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+--     "retAutorizacao": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
+--     "consultaProtocolo": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+--     "statusServico": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+--     "qrCode": "http://nfceh.sefaz.ce.gov.br/pages/ShowNFCe.html"
+--   }'::jsonb,
+--   '65',
+--   '4.00',
+--   15000,
+--   '{"ambienteOperacao":"homologacao_sefaz","transmissaoLiberada":false}'::jsonb
+-- );

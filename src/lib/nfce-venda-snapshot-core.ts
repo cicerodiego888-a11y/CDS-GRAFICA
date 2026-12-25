@@ -3,7 +3,7 @@ export type NfceVendaSnapshotLinha = {
   empresaId: number;
   numeroVenda: number;
   pedidoId: number;
-  clienteId: number;
+  clienteId: number | null;
   statusVenda: string;
   pedidoNumeroSnapshot: number;
   pedidoOrigemSnapshot: string;
@@ -344,6 +344,12 @@ export function montarSnapshotNfceVenda(
   if (!Number.isSafeInteger(first.pedidoId) || first.pedidoId <= 0) {
     throw new NfceVendaSnapshotError("VENDA_INCONSISTENTE", "Pedido vinculado à venda inválido.");
   }
+  if (first.clienteId == null) {
+    throw new NfceVendaSnapshotError(
+      "DADO_COMERCIAL_AUSENTE",
+      "Venda sem cliente não pode alimentar NFC-e oficial.",
+    );
+  }
 
   const itens = rows.flatMap((row) => {
     if (row.id !== first.id || row.empresaId !== first.empresaId || row.pedidoId !== first.pedidoId) {
@@ -473,7 +479,7 @@ export type NfcePdvSnapshotLeitura = {
     empresaId: number;
     numeroVenda: number;
     pedidoId: number | null;
-    clienteId: number;
+    clienteId: number | null;
     origem: string;
     statusVenda: string;
     fiscalStatus: string | null;
@@ -665,6 +671,12 @@ export function montarSnapshotFiscalVendaPdv(
     throw new NfceVendaSnapshotError(
       "VENDA_INCONSISTENTE",
       `Venda PDV ${venda.id} possui pedido_id ${venda.pedidoId}. A preparação desta etapa lê venda PDV sem pedido.`,
+    );
+  }
+  if (venda.clienteId == null) {
+    throw new NfceVendaSnapshotError(
+      "DADO_COMERCIAL_AUSENTE",
+      "Venda sem cliente não pode alimentar NFC-e oficial.",
     );
   }
   if (leitura.itens.length === 0) {

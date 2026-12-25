@@ -23,6 +23,9 @@ export async function resolve(specifier, context, nextResolve) {
   if (specifier === "next/headers" || specifier.startsWith("next/headers")) {
     return { shortCircuit: true, url: headersUrl };
   }
+  if (specifier === "next/navigation") {
+    return nextResolve("next/navigation.js", context);
+  }
   if (specifier.startsWith("@/")) {
     const url = resolverArquivo(pathResolve(root, "src", specifier.slice(2)));
     if (url) return { shortCircuit: true, url };

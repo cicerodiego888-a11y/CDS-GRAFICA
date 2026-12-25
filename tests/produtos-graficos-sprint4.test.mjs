@@ -26,6 +26,9 @@ test("listagem exclui revenda e tem busca", async () => {
   assert.match(pagina, /name="q"/);
   assert.match(pagina, /produtos-servicos-graficos\/novo/);
   assert.match(pagina, /Flash/);
+  assert.match(pagina, /CadastroPaginacao/);
+  assert.match(pagina, /porPagina/);
+  assert.equal(pagina.includes("AreaIntro"), false);
   assert.equal(pagina.includes("dados simulados"), false);
 });
 

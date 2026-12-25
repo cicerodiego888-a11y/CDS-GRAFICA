@@ -36,7 +36,7 @@ export function Sidebar({ permissoes, empresa, perfil }: { permissoes: string[];
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500 text-lg font-black text-white">C</span>
           <div>
-            <p className="text-base font-bold leading-tight text-white">CDS Gráfica</p>
+            <p className="text-base font-bold leading-tight text-white">CDS-ERP</p>
             <p className="text-[11px] text-slate-400">ERP vertical • v1.0</p>
           </div>
         </div>

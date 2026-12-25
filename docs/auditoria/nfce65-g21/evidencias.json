@@ -1,0 +1,24 @@
+{
+  "banco": "cds_nfce65g21_3ff50a5bd7a0",
+  "evidencias": {
+    "dinheiroOff": {
+      "persistido": false,
+      "parcelaBaixaFiscal": "0.0000",
+      "totalFiscalComposicao": "0.00",
+      "cadeia": "G2.2: baixa, parcela e composição gerenciais para 100% dinheiro desmarcado"
+    },
+    "dinheiroOn": {
+      "persistido": true,
+      "totalFiscalComposicao": "10.00"
+    },
+    "mistaOn": {
+      "persistido": true,
+      "totalFiscalComposicao": "10.00"
+    },
+    "mistaOff": {
+      "persistido": false,
+      "politica": "parcela_persistida",
+      "lacunaPo": "misto desmarcado permanece na parcela da Etapa G"
+    }
+  }
+}

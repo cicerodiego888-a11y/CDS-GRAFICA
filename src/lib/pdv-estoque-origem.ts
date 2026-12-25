@@ -81,6 +81,18 @@ function disponivel(saldo: SaldoTravado | null): bigint {
   return valor > BigInt(0) ? valor : BigInt(0);
 }
 
+async function mensagemSaldoInsuficienteAtual(
+  tx: Tx,
+  empresaId: number,
+  produtoId: number,
+  origemCatalogo: "produto_comercial" | "produto_grafico",
+): Promise<string> {
+  const fiscal = await lerFiscal(tx, empresaId, produtoId);
+  const gerencial = await lerGerencial(tx, empresaId, produtoId, origemCatalogo);
+  const total = disponivel(fiscal) + disponivel(gerencial);
+  return `Saldo insuficiente. Disponível: ${formatarDecimal4(total)}.`;
+}
+
 async function travarIdentidade(tx: Tx, empresaId: number, itemId: number) {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext('cg-estoque-09-pdv'), hashtext(${`${empresaId}:${itemId}`}))`,
@@ -240,9 +252,10 @@ export async function planejarBaixasPorOrigem(
       const restante = produto.quantidade - partePrimeiro;
       const cobertaSegundo = restante < dispSegundo ? restante : dispSegundo;
       if (restante > dispSegundo && !permitirSemCobertura) {
+        const disponivelTotal = dispPrimeiro + dispSegundo;
         throw new ErroPdvFinalizacao(
           "SALDO_INSUFICIENTE",
-          `Saldo físico insuficiente para ${produto.codigo} (fiscal + gerencial).`,
+          `Saldo insuficiente para ${produto.codigo}. Disponível: ${formatarDecimal4(disponivelTotal)}.`,
         );
       }
       if (partePrimeiro > BigInt(0)) {
@@ -274,9 +287,7 @@ export async function planejarBaixasPorOrigem(
     if (produto.quantidade > disponivelOrigem && !permitirSemCobertura) {
       throw new ErroPdvFinalizacao(
         "SALDO_INSUFICIENTE",
-        livro === "fiscal"
-          ? `Saldo fiscal insuficiente para ${produto.codigo}.`
-          : `Saldo gerencial insuficiente para ${produto.codigo}.`,
+        `Saldo insuficiente para ${produto.codigo}. Disponível: ${formatarDecimal4(disponivelFiscal + disponivelGerencial)}.`,
       );
     }
     const quantidadeBaixa = produto.quantidade < disponivelOrigem ? produto.quantidade : disponivelOrigem;
@@ -324,11 +335,17 @@ export async function aplicarBaixasPorOrigem(
     if (plano.livro === "fiscal") {
       const saldo = plano.fiscal;
       if (!saldo) {
-        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", "Saldo fiscal insuficiente.");
+        throw new ErroPdvFinalizacao(
+          "SALDO_INSUFICIENTE",
+          await mensagemSaldoInsuficienteAtual(tx, entrada.empresaId, plano.produtoId, plano.origemCatalogo),
+        );
       }
       const saldoApos = saldo.saldo - plano.quantidade;
       if (saldoApos < saldo.reservado || saldoApos < BigInt(0)) {
-        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", "Saldo fiscal insuficiente.");
+        throw new ErroPdvFinalizacao(
+          "SALDO_INSUFICIENTE",
+          await mensagemSaldoInsuficienteAtual(tx, entrada.empresaId, plano.produtoId, plano.origemCatalogo),
+        );
       }
       await tx
         .update(estoqueSaldos)
@@ -374,11 +391,17 @@ export async function aplicarBaixasPorOrigem(
     } else {
       const saldo = plano.gerencial;
       if (!saldo) {
-        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", "Saldo gerencial insuficiente.");
+        throw new ErroPdvFinalizacao(
+          "SALDO_INSUFICIENTE",
+          await mensagemSaldoInsuficienteAtual(tx, entrada.empresaId, plano.produtoId, plano.origemCatalogo),
+        );
       }
       const saldoApos = saldo.saldo - plano.quantidade;
       if (saldoApos < saldo.reservado || saldoApos < BigInt(0)) {
-        throw new ErroPdvFinalizacao("SALDO_INSUFICIENTE", "Saldo gerencial insuficiente.");
+        throw new ErroPdvFinalizacao(
+          "SALDO_INSUFICIENTE",
+          await mensagemSaldoInsuficienteAtual(tx, entrada.empresaId, plano.produtoId, plano.origemCatalogo),
+        );
       }
       await tx
         .update(estoqueGerencialSaldos)

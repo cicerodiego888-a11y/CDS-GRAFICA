@@ -69,6 +69,7 @@ class FinalizarMemoria {
       chaveImportacao: dados.chaveImportacao,
       terminalId: dados.terminalId,
       caixaSessaoId: dados.caixaSessaoId,
+      clienteId: dados.clienteId ?? null,
       caixaAberta: dados._caixaAberta !== false,
       terminalAtivo: dados._terminalAtivo !== false,
       recebimentos: [],
@@ -286,6 +287,34 @@ test("pagamentos: soma deve fechar; troco só em dinheiro", () => {
     () => validarPagamentosPdv([{ formaPagamento: "PIX", valor: "10.00" }], total),
     (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PAGAMENTOS_DIVERGENTES",
   );
+});
+
+test("venda à vista sem cliente é aceita no domínio", async () => {
+  const d = deps();
+  const { resultado } = await finalizarVendaPdv(d, {
+    ...baseEntrada({
+      idempotencyKey: "sem-cliente-1",
+      clienteId: null,
+    }),
+  });
+  assert.equal(resultado.total, "5.00");
+  assert.equal(d.finalizar.vendas.length, 1);
+  assert.equal(d.finalizar.vendas[0].clienteId, null);
+});
+
+test("confirmação incompleta é recusada e não persiste venda", async () => {
+  const d = deps();
+  await assert.rejects(
+    () =>
+      finalizarVendaPdv(d, {
+        ...baseEntrada({
+          idempotencyKey: "incompleta-1",
+          pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.00" }],
+        }),
+      }),
+    (e) => e instanceof ErroPdvFinalizacao && e.codigo === "PAGAMENTOS_DIVERGENTES",
+  );
+  assert.equal(d.finalizar.vendas.length, 0);
 });
 
 test("pagamento e troco em dinheiro", async () => {
@@ -525,6 +554,7 @@ test("rota exige pdv.vender e não usa empresa do body", async () => {
   assert.match(codigo, /finalizarVendaPdv/);
   assert.equal(/sefaz|autorizarFiscal|iniciarTef/i.test(codigo), false);
   assert.match(codigo, /Sem NFC-e\/TEF/);
+  assert.match(codigo, /transmitirParteFiscalAposPagamentoPdv/);
 });
 
 test("adapter usa db.transaction e estoque gerencial", async () => {
@@ -536,6 +566,8 @@ test("adapter usa db.transaction e estoque gerencial", async () => {
   assert.match(codigo, /planejarBaixasPorOrigem/);
   assert.match(codigo, /aplicarBaixasPorOrigem/);
   assert.match(codigo, /pagamentosRecebimentos/);
+  assert.match(codigo, /valorFiscal/);
+  assert.match(codigo, /dividirPagamentosPdv/);
   assert.match(codigo, /movimentosCaixa/);
   assert.match(codigo, /for\("update"\)/);
   assert.match(codigo, /calcularCarrinhoPdv/);

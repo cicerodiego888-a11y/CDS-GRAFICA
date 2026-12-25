@@ -1,0 +1,65 @@
+{
+  "banco": "cds_nfce65g234_55ac96b598b9",
+  "colunas": [
+    {
+      "table_name": "contas_receber",
+      "column_name": "cliente_id",
+      "is_nullable": "NO",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "documentos_fiscais",
+      "column_name": "cliente_id",
+      "is_nullable": "NO",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "cliente_documento_snapshot",
+      "is_nullable": "YES",
+      "data_type": "text"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "cliente_id",
+      "is_nullable": "NO",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "cliente_nome_snapshot",
+      "is_nullable": "NO",
+      "data_type": "text"
+    }
+  ],
+  "fks": [
+    {
+      "table_name": "contas_receber",
+      "column_name": "cliente_id",
+      "foreign_table": "clientes"
+    },
+    {
+      "table_name": "documentos_fiscais",
+      "column_name": "cliente_id",
+      "foreign_table": "clientes"
+    },
+    {
+      "table_name": "vendas",
+      "column_name": "cliente_id",
+      "foreign_table": "clientes"
+    }
+  ],
+  "consumidoresPadrao": [
+    {
+      "id": 1,
+      "nome": "Consumidor",
+      "eh_consumidor_padrao": true,
+      "ativo": true
+    }
+  ],
+  "vendas": {
+    "total": 28,
+    "sem_cliente": 0,
+    "consumidor_padrao": 24
+  }
+}

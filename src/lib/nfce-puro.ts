@@ -1,5 +1,8 @@
 import { createHash } from "crypto";
 
+/** Motor de simulação local. Não é o motor oficial de NFC-e 65. */
+export const NATUREZA_MOTOR_NFCE_SIMULACAO = "simulacao_local" as const;
+
 export type DadosEmitente = {
   razaoSocial: string;
   cnpj: string | null;

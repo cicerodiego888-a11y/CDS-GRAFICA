@@ -150,7 +150,7 @@ async function seed(client) {
   `);
   await client.query(`
     INSERT INTO clientes (empresa_id, nome, eh_consumidor_padrao)
-    VALUES (1, 'Consumidor', true)
+    VALUES (1, 'Consumidor', true), (1, 'Cliente Lab', false)
   `);
   await client.query(`
     INSERT INTO itens (
@@ -233,6 +233,7 @@ test("CG-PDV-10 PostgreSQL isolado: motor real, COMMIT, ROLLBACK, idempotência 
       operadorId: 1,
       terminalId: 1,
       caixaSessaoId: 1,
+      clienteId: 2,
       idempotencyKey: "pdv10-base",
       itens: [{ produtoId: 1, quantidade: "2", precoUnitario: "0.01", total: "0.02" }],
       pagamentos: [{ formaPagamento: "Dinheiro", valor: "5.00", valorEntregue: "10.00" }],
@@ -261,13 +262,29 @@ test("CG-PDV-10 PostgreSQL isolado: motor real, COMMIT, ROLLBACK, idempotência 
     assert.equal(legado.rows[0].s, "99.0000");
     const fiscalDocs = await client.query("SELECT count(*)::int AS n FROM documentos_fiscais");
     assert.equal(fiscalDocs.rows[0].n, 0);
+    const splitPapelaria = await client.query(
+      `SELECT valor::text AS valor, valor_fiscal::text AS valor_fiscal, valor_nao_fiscal::text AS valor_nao_fiscal
+         FROM pagamentos_recebimentos WHERE venda_id = $1`,
+      [papelaria.resultado.vendaId],
+    );
+    assert.ok(splitPapelaria.rows.length >= 1);
+    const somaSplit = splitPapelaria.rows.reduce((acc, row) => acc + Number(row.valor), 0);
+    assert.equal(somaSplit.toFixed(2), "5.00");
+    for (const row of splitPapelaria.rows) {
+      assert.notEqual(row.valor_fiscal, null);
+      assert.equal((Number(row.valor_fiscal) + Number(row.valor_nao_fiscal)).toFixed(2), row.valor);
+    }
+    assert.equal(papelaria.resultado.recebimentos[0].valorFiscal, undefined);
     const movFiscal = await client.query("SELECT count(*)::int AS n FROM movimentacoes_estoque");
     assert.equal(movFiscal.rows[0].n, 0);
     const caixaPapelaria = await client.query(
       "SELECT valor::text AS v FROM movimentos_caixa WHERE venda_id = $1",
       [papelaria.resultado.vendaId],
     );
-    assert.equal(Number(caixaPapelaria.rows[0].v), 5);
+    assert.equal(
+      caixaPapelaria.rows.reduce((acc, row) => acc + Number(row.v), 0).toFixed(2),
+      "5.00",
+    );
 
     // 2: produto físico gráfico
     const grafico = await finalizarVendaPdv(
@@ -497,6 +514,141 @@ test("CG-PDV-10 PostgreSQL isolado: motor real, COMMIT, ROLLBACK, idempotência 
     assert.equal(failEstoque.length, 1);
     assert.equal(failEstoque[0].reason.codigo, "SALDO_INSUFICIENTE");
     assert.equal(await saldoDe(1, "produto_comercial"), "1.0000");
+    await client.query(
+      `UPDATE estoque_gerencial_saldos SET saldo = 10.0000
+       WHERE item_id = 1 AND grupo_catalogo = 'produto_comercial'`,
+    );
+
+    const colunaCliente = await client.query(
+      `SELECT is_nullable
+         FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'vendas'
+          AND column_name = 'cliente_id'`,
+    );
+    assert.equal(colunaCliente.rows[0].is_nullable, "YES");
+    const fkCliente = await client.query(
+      `SELECT ccu.table_name AS foreign_table
+         FROM information_schema.table_constraints tc
+         JOIN information_schema.key_column_usage kcu
+           ON tc.constraint_name = kcu.constraint_name
+         JOIN information_schema.constraint_column_usage ccu
+           ON ccu.constraint_name = tc.constraint_name
+        WHERE tc.constraint_type = 'FOREIGN KEY'
+          AND tc.table_name = 'vendas'
+          AND kcu.column_name = 'cliente_id'`,
+    );
+    assert.equal(fkCliente.rows[0]?.foreign_table, "clientes");
+    const contasNullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'contas_receber' AND column_name = 'cliente_id'`,
+    );
+    const docsNullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'documentos_fiscais' AND column_name = 'cliente_id'`,
+    );
+    assert.equal(contasNullable.rows[0].is_nullable, "NO");
+    assert.equal(docsNullable.rows[0].is_nullable, "NO");
+
+    const historicoAntes = await client.query(
+      "SELECT id, numero, cliente_id, cliente_nome_snapshot FROM vendas ORDER BY id",
+    );
+
+    const avistaSemCliente = await finalizarVendaPdv(
+      deps,
+      entradaBase({
+        idempotencyKey: "pdv10-sem-cliente",
+        clienteId: null,
+        itens: [{ produtoId: 1, quantidade: "1" }],
+        pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.50" }],
+      }),
+    );
+    assert.equal(avistaSemCliente.resultado.status, "confirmada");
+    const semCliente = await client.query(
+      `SELECT cliente_id, cliente_nome_snapshot
+         FROM vendas WHERE idempotency_key = 'pdv10-sem-cliente'`,
+    );
+    assert.equal(semCliente.rows[0].cliente_id, null);
+    assert.equal(semCliente.rows[0].cliente_nome_snapshot, "Consumidor final");
+
+    const avistaComCliente = await finalizarVendaPdv(
+      deps,
+      entradaBase({
+        idempotencyKey: "pdv10-com-cliente",
+        clienteId: 2,
+        itens: [{ produtoId: 1, quantidade: "1" }],
+        pagamentos: [{ formaPagamento: "Dinheiro", valor: "2.50" }],
+      }),
+    );
+    assert.equal(avistaComCliente.resultado.status, "confirmada");
+    const comCliente = await client.query(
+      `SELECT cliente_id, cliente_nome_snapshot
+         FROM vendas WHERE idempotency_key = 'pdv10-com-cliente'`,
+    );
+    assert.equal(comCliente.rows[0].cliente_id, 2);
+    assert.equal(comCliente.rows[0].cliente_nome_snapshot, "Cliente Lab");
+
+    await assert.rejects(
+      () =>
+        finalizarVendaPdv(
+          deps,
+          entradaBase({
+            idempotencyKey: "pdv10-prazo-sem-cliente",
+            clienteId: null,
+            pagamentos: [{ formaPagamento: "A Prazo", valor: "5.00" }],
+          }),
+        ),
+      (e) => e instanceof ErroPdvFinalizacao && e.codigo === "CLIENTE_PRAZO_OBRIGATORIO",
+    );
+
+    const prazoComCliente = await finalizarVendaPdv(
+      deps,
+      entradaBase({
+        idempotencyKey: "pdv10-prazo-com-cliente",
+        clienteId: 2,
+        itens: [{ produtoId: 1, quantidade: "1" }],
+        pagamentos: [{ formaPagamento: "A Prazo", valor: "2.50" }],
+      }),
+    );
+    assert.equal(prazoComCliente.resultado.status, "confirmada");
+    const prazo = await client.query(
+      `SELECT cliente_id FROM vendas WHERE idempotency_key = 'pdv10-prazo-com-cliente'`,
+    );
+    assert.equal(prazo.rows[0].cliente_id, 2);
+    const contaPrazo = await client.query(
+      `SELECT cliente_id, status FROM contas_receber WHERE descricao LIKE 'Venda PDV #% a prazo' ORDER BY id DESC LIMIT 1`,
+    );
+    assert.equal(contaPrazo.rows[0].cliente_id, 2);
+
+    await assert.rejects(
+      () =>
+        client.query(
+          `INSERT INTO vendas (
+             empresa_id, numero, cliente_id, origem, status,
+             pedido_numero_snapshot, pedido_origem_snapshot, pedido_status_snapshot,
+             cliente_nome_snapshot, chave_importacao
+           ) VALUES (1, 9999, 999999, 'pdv', 'confirmada', 0, 'pdv', 'n/a', 'FK', 'pdv10-fk-invalida')`,
+        ),
+    );
+
+    const historicoDepois = await client.query(
+      "SELECT id, numero, cliente_id, cliente_nome_snapshot FROM vendas WHERE id = ANY($1::int[]) ORDER BY id",
+      [historicoAntes.rows.map((row) => row.id)],
+    );
+    assert.deepEqual(historicoDepois.rows, historicoAntes.rows);
+
+    const { comporPedidoXmlDaVendaNfce65 } = await import("../src/lib/nfce65/composicao-venda.ts");
+    await assert.rejects(
+      () =>
+        comporPedidoXmlDaVendaNfce65({
+          databaseUrl: connectionString,
+          pool: dbmod.pool,
+          empresaId: 1,
+          vendaId: avistaSemCliente.resultado.vendaId,
+          mapaPagamentos: null,
+        }),
+      (e) => e instanceof Error && /mapa fiscal de pagamentos|CLASSIFICACAO_FISCAL|não foi aprovado|CRT|F12 OFF|parcela fiscal|COMPOSICAO/i.test(e.message),
+    );
 
     const commitFinal = await client.query(
       "SELECT count(*)::int AS n FROM vendas WHERE origem = 'pdv' AND status = 'confirmada'",

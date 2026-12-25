@@ -245,6 +245,7 @@ test("CG-F12-POLITICA-01 PostgreSQL isolado: política, divisão F/G e estoque n
         caixaSessaoId: 1,
         idempotencyKey: `cgf12-${randomBytes(4).toString("hex")}`,
         pagamentos: [{ formaPagamento: "Dinheiro", valor: total.toFixed(2), valorEntregue: total.toFixed(2) }],
+        classificarVendaComoFiscal: true,
         ...extra,
         itens,
       };

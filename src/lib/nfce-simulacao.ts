@@ -1,5 +1,8 @@
 import "server-only";
 
+/** Emissão simulada de pedido. Não participa do motor oficial NFC-e 65. */
+export const NATUREZA_FLUXO_NFCE_SIMULACAO = "simulacao_local" as const;
+
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { EmpresaConfig } from "@/db/schema";
