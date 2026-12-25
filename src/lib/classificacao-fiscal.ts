@@ -41,10 +41,14 @@ function digitos(valor: unknown) {
 }
 
 export function normalizarNcm(valor: unknown): string | null {
-  const ncm = digitos(valor);
-  if (!ncm) return null;
-  if (!/^\d{8}$/.test(ncm)) throw new ErroClassificacaoFiscal("NCM", "Informe 8 dígitos.");
-  return ncm;
+  const texto = textoOpcional(valor);
+  if (!texto) return null;
+  const compacto = /^\d{8}$/.test(texto);
+  const pontuado = /^\d{4}\.\d{2}\.\d{2}$/.test(texto);
+  if (!compacto && !pontuado) {
+    throw new ErroClassificacaoFiscal("NCM", "Informe 8 dígitos ou o formato 0000.00.00.");
+  }
+  return texto.replace(/\D/g, "");
 }
 
 export function normalizarCfop(valor: unknown): string | null {

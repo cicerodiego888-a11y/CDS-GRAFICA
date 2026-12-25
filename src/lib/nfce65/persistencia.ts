@@ -1,6 +1,7 @@
 /**
  * CG-NFCE65-OFICIAL Etapa E — persistência de numeração, tentativas e reconciliação.
- * Não aplica migration, não conecta sozinha ao banco oficial e não transmite.
+ * Não aplica migration, não conecta sozinha e não transmite.
+ * Testes continuam recusando cds_Grafica. A persistência oficial usa guarda própria.
  */
 
 import type { Pool, PoolClient } from "pg";
@@ -57,16 +58,33 @@ type DocumentoRow = {
   idempotencia_chave: string;
 };
 
-function nomeBanco(url: string): string {
+export const BANCO_OFICIAL_NFCE65 = "cds_Grafica";
+
+export function nomeBancoNfce65(url: string): string {
   return decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
 }
 
+/** Fluxos de teste e suíte automatizada: nunca gravam no banco oficial. */
 export function exigirBancoDescartavelNfce65(url: string): void {
-  const nome = nomeBanco(url);
-  if (nome === "cds_Grafica") {
+  const nome = nomeBancoNfce65(url);
+  if (nome === BANCO_OFICIAL_NFCE65) {
     throw new ErroNfce65(
       "MODULO_ETAPA_POSTERIOR",
-      "A Etapa E não persiste no banco oficial cds_Grafica.",
+      "Os testes da Etapa E não persistem no banco oficial cds_Grafica.",
+    );
+  }
+}
+
+/**
+ * Persistência oficial de homologação. Exige o banco oficial e não abre gate
+ * nem transmite. Produção continua bloqueada no repositório.
+ */
+export function exigirBancoOficialHomologacaoNfce65(url: string): void {
+  const nome = nomeBancoNfce65(url);
+  if (nome !== BANCO_OFICIAL_NFCE65) {
+    throw new ErroNfce65(
+      "MODULO_ETAPA_POSTERIOR",
+      "A persistência oficial de homologação exige o banco cds_Grafica.",
     );
   }
 }
@@ -188,7 +206,7 @@ export function criarRepositorioEmissaoNfce65(pool: Pool) {
       serie: string;
     }): Promise<ReservaNumeracaoNfce65 & { documentoId: number; idempotenciaChave: string }> {
       if (input.ambiente !== "homologacao") {
-        throw new ErroNfce65("PRODUCAO_BLOQUEADA", "A Etapa E só persiste homologação em banco descartável.");
+        throw new ErroNfce65("PRODUCAO_BLOQUEADA", "A Etapa E só persiste homologação.");
       }
       if (!serieNfce65Valida(input.serie)) {
         throw new ErroNfce65("RESERVA_OBRIGATORIA", "Série oficial inválida.");
@@ -234,9 +252,6 @@ export function criarRepositorioEmissaoNfce65(pool: Pool) {
           throw new ErroNfce65("XML_DADOS_INCOMPLETOS", "Venda inexistente para reserva oficial.");
         }
         const clienteId = venda.rows[0].cliente_id;
-        if (!clienteId) {
-          throw new ErroNfce65("XML_DADOS_INCOMPLETOS", "Venda sem cliente não pode reservar NFC-e oficial.");
-        }
 
         const inserido = await client.query<{ id: number }>(
           `INSERT INTO documentos_fiscais (

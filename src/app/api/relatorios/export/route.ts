@@ -24,8 +24,8 @@ export async function GET(req: Request) {
     const rows = await db.select().from(movimentosCaixa).where(and(eq(movimentosCaixa.empresaId, s.empresa.id), gte(movimentosCaixa.criadoEm, de), lte(movimentosCaixa.criadoEm, ate)));
     linhas = [["ID", "Data", "Tipo", "Descrição", "Forma", "Valor"], ...rows.map((m) => [m.id, m.criadoEm.toISOString(), m.tipo, m.descricao, m.formaPagamento, m.valor.toFixed(2)])];
   } else {
-    const rows = await db.select({ d: documentosFiscais, cliente: clientes.nome }).from(documentosFiscais).innerJoin(clientes, eq(documentosFiscais.clienteId, clientes.id)).where(and(eq(documentosFiscais.empresaId, s.empresa.id), gte(documentosFiscais.criadoEm, de), lte(documentosFiscais.criadoEm, ate)));
-    linhas = [["Tipo", "Número", "Série", "Chave", "Cliente", "Status", "Ambiente", "Valor", "Tributos", "Protocolo", "Data"], ...rows.map(({ d, cliente }) => [d.tipo, d.numero, d.serie, d.chaveAcesso, cliente, d.status, d.ambiente, d.valorTotal.toFixed(2), d.valorTributos.toFixed(2), d.protocolo, d.criadoEm.toISOString()])];
+    const rows = await db.select({ d: documentosFiscais, cliente: clientes.nome }).from(documentosFiscais).leftJoin(clientes, eq(documentosFiscais.clienteId, clientes.id)).where(and(eq(documentosFiscais.empresaId, s.empresa.id), gte(documentosFiscais.criadoEm, de), lte(documentosFiscais.criadoEm, ate)));
+    linhas = [["Tipo", "Número", "Série", "Chave", "Cliente", "Status", "Ambiente", "Valor", "Tributos", "Protocolo", "Data"], ...rows.map(({ d, cliente }) => [d.tipo, d.numero, d.serie, d.chaveAcesso, cliente ?? "", d.status, d.ambiente, d.valorTotal.toFixed(2), d.valorTributos.toFixed(2), d.protocolo, d.criadoEm.toISOString()])];
   }
   return new Response(csv(linhas), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${tipo}.csv"` } });
 }

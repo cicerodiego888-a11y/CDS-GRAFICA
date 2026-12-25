@@ -89,7 +89,7 @@ export function InsumoForm({
           Classificação fiscal própria do insumo. Campos opcionais devem permanecer vazios até haver informação fiscal aprovada.
         </p>
         <div className="grid gap-4 md:grid-cols-4">
-          <Field rotulo="NCM"><input name="ncm" inputMode="numeric" maxLength={8} defaultValue={m?.ncm ?? ""} placeholder="8 dígitos" className={input} /></Field>
+          <Field rotulo="NCM"><input name="ncm" inputMode="text" maxLength={10} defaultValue={m?.ncm ?? ""} placeholder="84729040 ou 8472.90.40" className={input} /></Field>
           <Field rotulo="CFOP"><input name="cfop" inputMode="numeric" maxLength={4} defaultValue={m?.cfop ?? ""} placeholder="4 dígitos" className={input} /></Field>
           <Field rotulo="CST"><input name="cst" inputMode="numeric" maxLength={2} defaultValue={m?.cst ?? ""} placeholder="2 dígitos" className={input} /></Field>
           <Field rotulo="CSOSN"><input name="csosn" inputMode="numeric" maxLength={3} defaultValue={m?.csosn ?? ""} placeholder="3 dígitos" className={input} /></Field>

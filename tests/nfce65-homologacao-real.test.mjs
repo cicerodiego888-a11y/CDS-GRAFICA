@@ -160,10 +160,10 @@ test("parser interpreta autorização, rejeição e status sem transmitir", () =
   assert.equal(status.cStat, "107");
 });
 
-test("CRT não é inferido e a prontidão lista os bloqueios da primeira transmissão", async () => {
+test("CRT ausente resolve no backend e a prontidão lista os bloqueios da primeira transmissão", async () => {
   const composicao = await readFile(new URL("../src/lib/nfce65/composicao-venda.ts", import.meta.url), "utf8");
   assert.equal(composicao.includes("crtDe("), false);
-  assert.match(composicao, /crtExplicito/);
+  assert.match(composicao, /resolverCrtNfce65/);
   const prontidao = avaliarProntidaoHomologacaoNfce65({
     certificadoPresente: true,
     certificadoVigente: true,
@@ -179,7 +179,7 @@ test("CRT não é inferido e a prontidão lista os bloqueios da primeira transmi
   });
   assert.equal(prontidao.prontoParaTransmissao, false);
   assert.equal(prontidao.gateAberto, false);
-  assert.ok(prontidao.bloqueios.some((item) => item.codigo === "CRT_NAO_DETERMINADO"));
+  assert.equal(prontidao.bloqueios.some((item) => item.codigo === "CRT_NAO_DETERMINADO"), false);
   assert.ok(prontidao.bloqueios.some((item) => item.codigo === "TRANSMISSAO_AGUARDA_PO"));
   assert.throws(
     () => emitirNfce65Oficial(pedidoXmlFixture()),

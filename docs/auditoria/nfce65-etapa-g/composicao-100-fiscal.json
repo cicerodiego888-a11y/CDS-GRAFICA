@@ -38,6 +38,7 @@
         "codigo": "SKU-G-10",
         "descricao": "CARTAO FIXTURE G",
         "gtin": null,
+        "cest": null,
         "unidadeComercial": "UN",
         "quantidade": "1.0000",
         "valorUnitario": "10.00",

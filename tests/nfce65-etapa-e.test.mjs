@@ -161,8 +161,8 @@ const chaveIncerto = "23261211222333000181650010000000091123456785";
 test("Etapa E persiste numeração, tentativas e reconciliação só em PostgreSQL descartável", async (t) => {
   const oficialAntes = await snapshotOficial();
   if (oficialAntes) {
-    assert.equal(oficialAntes.journal.at(-1), "0031_cg_pdv_pagamento_divisao_fiscal.sql");
-    assert.deepEqual(oficialAntes.tabelasNfce, []);
+    assert.equal(oficialAntes.journal.at(-1), "0033_cg_nfce_cliente_id_anulavel.sql");
+    assert.deepEqual([...oficialAntes.tabelasNfce].sort(), ["nfce_emissao_historico", "nfce_emissao_tentativas", "nfce_numeracao"]);
   }
   assert.throws(
     () => exigirBancoDescartavelNfce65(officialUrl || "postgresql://local/cds_Grafica"),

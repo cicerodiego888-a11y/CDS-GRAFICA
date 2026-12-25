@@ -1,0 +1,177 @@
+{
+  "oficialAntes": {
+    "banco": "cds_Grafica",
+    "vendas": 11,
+    "documentos": 0,
+    "journalUltimo": "0033_cg_nfce_cliente_id_anulavel.sql",
+    "tabelasNfce": [
+      "nfce_emissao_historico",
+      "nfce_emissao_tentativas",
+      "nfce_numeracao"
+    ],
+    "clienteId": {
+      "column_name": "cliente_id",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    "tipos": {
+      "serie": {
+        "column_name": "serie",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      "numero": {
+        "column_name": "numero",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      "venda_id": {
+        "column_name": "venda_id",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      "empresa_id": {
+        "column_name": "empresa_id",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      "chave_acesso": {
+        "column_name": "chave_acesso",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      "idempotencia_chave": {
+        "column_name": "idempotencia_chave",
+        "data_type": "text",
+        "is_nullable": "NO"
+      }
+    }
+  },
+  "transacaoFalhaRevertida": true,
+  "rollbackLimpo": {
+    "documentos": 0,
+    "tabelasRemovidas": true
+  },
+  "tiposAntes0032": {
+    "serie": {
+      "column_name": "serie",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "numero": {
+      "column_name": "numero",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "venda_id": {
+      "column_name": "venda_id",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "empresa_id": {
+      "column_name": "empresa_id",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    "chave_acesso": {
+      "column_name": "chave_acesso",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "idempotencia_chave": {
+      "column_name": "idempotencia_chave",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    "cliente_id": {
+      "column_name": "cliente_id",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    }
+  },
+  "tiposTentativa": {
+    "serie": {
+      "column_name": "serie",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    "numero": {
+      "column_name": "numero",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    "venda_id": {
+      "column_name": "venda_id",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "empresa_id": {
+      "column_name": "empresa_id",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    "chave_acesso": {
+      "column_name": "chave_acesso",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    "documento_id": {
+      "column_name": "documento_id",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    }
+  },
+  "concorrenciaVendasDistintas": {
+    "numeros": [
+      1,
+      2
+    ]
+  },
+  "concorrenciaMesmaVenda": {
+    "documentos": 1,
+    "fulfilled": 1,
+    "rejected": 1,
+    "chave": "nfce65:1:3:homologacao"
+  },
+  "idempotencia": {
+    "chave": "nfce65:1:1:homologacao",
+    "reutilizouDocumento": true
+  },
+  "integridadeEmpresaDivergenteAceita": {
+    "id": 2,
+    "documento_id": 1,
+    "empresa_id": 2,
+    "venda_id": 1
+  },
+  "integridadeVendaDivergenteAceita": {
+    "id": 3,
+    "documento_id": 1,
+    "empresa_id": 1,
+    "venda_id": 5
+  },
+  "restricaoReciboProtocoloAtiva": true,
+  "unicidadeProtocolo": true,
+  "rollbackComMaterial": {
+    "recusado": true,
+    "documentosAntes": 3,
+    "documentosDepois": 3
+  },
+  "nfceSemClienteApos0033": {
+    "documentoId": 5,
+    "clienteId": null,
+    "chave": "nfce65:1:4:homologacao"
+  }
+}

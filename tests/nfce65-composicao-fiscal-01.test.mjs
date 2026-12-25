@@ -472,6 +472,6 @@ test("composição fiscal independe da ordem e preserva as regras G2", async (t)
   const oficialDepois = await snapshotOficial();
   if (oficialAntes && oficialDepois) {
     assert.deepEqual(oficialDepois, oficialAntes);
-    assert.equal(oficialDepois.journal.at(-1), "0031_cg_pdv_pagamento_divisao_fiscal.sql");
+    assert.equal(oficialDepois.journal.at(-1), "0033_cg_nfce_cliente_id_anulavel.sql");
   }
 });

@@ -18,6 +18,9 @@ export async function salvarOperacionalAction(fd: FormData) {
   try {
     const s = await exigirPermissao("configuracoes.alterar");
     const [emp] = await db.select().from(empresas).where(eq(empresas.id, s.empresa.id));
+    if (fd.get("mapaPagamentosAprovado") != null || fd.get("aprovarMapaPagamentos") != null) {
+      throw new Error("A aprovação do mapa de pagamentos não pode ser alterada pela configuração comum.");
+    }
     const atual: EmpresaConfig = emp.config ?? {};
     const etapas = lista(fd.get("etapasProducao"));
     if (etapas.length < 2) throw new Error("Defina ao menos duas etapas de produção.");

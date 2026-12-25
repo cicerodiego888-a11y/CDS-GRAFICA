@@ -9,7 +9,7 @@ import { vendaEventos, vendas } from "@/db/schema";
 import { classificarComposicaoVendaNfce65, comporPedidoXmlDaVendaNfce65 } from "@/lib/nfce65/composicao-venda";
 import { ErroNfce65 } from "@/lib/nfce65/erros";
 import { GATE_HOMOLOGACAO_NFCE65_ETAPA_A, exigirAutorizacaoComunicacaoExternaNfce65 } from "@/lib/nfce65/gate-homologacao";
-import { mapaPagamentosNaoAprovadoNfce65 } from "@/lib/nfce65/mapa-pagamentos";
+import { consultarMapaPagamentosPersistidoNfce65 } from "@/lib/nfce65/mapa-pagamentos-aprovacao";
 import { emitirNfce65Oficial } from "@/lib/nfce65/motor";
 import { gerarXmlNfce65 } from "@/lib/nfce65/xml";
 
@@ -72,7 +72,7 @@ export async function transmitirParteFiscalAposPagamentoPdv(input: {
       pool,
       empresaId: input.empresaId,
       vendaId: input.vendaId,
-      mapaPagamentos: mapaPagamentosNaoAprovadoNfce65(),
+      mapaPagamentos: await consultarMapaPagamentosPersistidoNfce65(pool, input.empresaId),
       permitirBancoOficial: true,
     });
     gerarXmlNfce65(composicao.pedido, {

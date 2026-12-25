@@ -11,7 +11,8 @@ const ler = (relativo) => readFile(path.resolve(raiz, relativo), "utf8");
 
 test("proposta 0030 fica fora do journal e inclui série na PK", async () => {
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
   const proposta = await ler("docs/auditoria/nfce65-etapa-e/0030_cg_nfce65_oficial.proposta.sql");
   const rollback = await ler("docs/auditoria/nfce65-etapa-e/0030_cg_nfce65_oficial.rollback.proposta.sql");
   assert.match(proposta, /PRIMARY KEY \(empresa_id, ambiente, serie\)/);

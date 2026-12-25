@@ -155,8 +155,8 @@ function xmlTag(xml, tag) {
 test("G2 aplica política do dinheiro e preserva composição fiscal/gerencial", { timeout: 300000 }, async (t) => {
   const oficialAntes = await snapshotOficial();
   if (oficialAntes) {
-    assert.equal(oficialAntes.journal.at(-1), "0031_cg_pdv_pagamento_divisao_fiscal.sql");
-    assert.deepEqual(oficialAntes.tabelasNfce, []);
+    assert.equal(oficialAntes.journal.at(-1), "0033_cg_nfce_cliente_id_anulavel.sql");
+    assert.deepEqual([...oficialAntes.tabelasNfce].sort(), ["nfce_emissao_historico", "nfce_emissao_tentativas", "nfce_numeracao"]);
   }
 
   const banco = await criarBancoDescartavel();

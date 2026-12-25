@@ -30,6 +30,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 loadEnv({ path: resolve(rootDir, ".env.local"), quiet: true });
 const officialUrl = process.env.DATABASE_URL || null;
 const sql0030 = await readFile(resolve(rootDir, "docs/auditoria/nfce65-etapa-e/0030_cg_nfce65_oficial.proposta.sql"), "utf8");
+const sql0033 = await readFile(resolve(rootDir, "docs/auditoria/nfce65-sem-cliente-persistencia-02/0033_cg_nfce_cliente_id_anulavel.sql"), "utf8");
 const saida = resolve(rootDir, "docs/auditoria/nfce65-etapa-g");
 const cscFixture = { ambiente: "homologacao", identificadorCsc: "000001", csc: "CSCFIXTUREETAPAC01" };
 const mapaFixture = {
@@ -155,8 +156,8 @@ function somaTags(xml, tag) {
 test("Etapa G compõe só a parcela fiscal e emite no fluxo de teste", { timeout: 240000 }, async (t) => {
   const oficialAntes = await snapshotOficial();
   if (oficialAntes) {
-    assert.equal(oficialAntes.journal.at(-1), "0031_cg_pdv_pagamento_divisao_fiscal.sql");
-    assert.deepEqual(oficialAntes.tabelasNfce, []);
+    assert.equal(oficialAntes.journal.at(-1), "0033_cg_nfce_cliente_id_anulavel.sql");
+    assert.deepEqual([...oficialAntes.tabelasNfce].sort(), ["nfce_emissao_historico", "nfce_emissao_tentativas", "nfce_numeracao"]);
   }
 
   const banco = await criarBancoDescartavel();
@@ -164,6 +165,7 @@ test("Etapa G compõe só a parcela fiscal e emite no fluxo de teste", { timeout
   const adminDb = new pg.Client({ connectionString: banco.url });
   await adminDb.connect();
   await adminDb.query(sql0030);
+  await adminDb.query(sql0033);
   await adminDb.end();
 
   const pool = new pg.Pool({ connectionString: banco.url });
@@ -506,10 +508,14 @@ test("Etapa G compõe só a parcela fiscal e emite no fluxo de teste", { timeout
     crt: "1",
   });
   assert.equal(compostaSemCliente.pedido.destinatario, null);
-  await assert.rejects(
-    () => emitirFluxoTesteDaVendaNfce65(fluxoVenda(vendaSemCliente)),
-    (error) => error instanceof ErroNfce65 && error.codigo === "XML_DADOS_INCOMPLETOS",
+  const emitidaSemCliente = await emitirFluxoTesteDaVendaNfce65(fluxoVenda(vendaSemCliente));
+  assert.equal(emitidaSemCliente.documento.estado, "autorizada");
+  const docSemCliente = await pool.query(
+    "select cliente_id, xml_enviado from documentos_fiscais where id = $1",
+    [emitidaSemCliente.documento.id],
   );
+  assert.equal(docSemCliente.rows[0].cliente_id, null);
+  assert.equal(String(docSemCliente.rows[0].xml_enviado ?? "").includes("<dest>"), false);
 
   limparTentativasSoapNfce65();
   sim.definirModo("rejeicao");

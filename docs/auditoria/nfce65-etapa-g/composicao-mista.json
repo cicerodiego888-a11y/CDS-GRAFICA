@@ -39,6 +39,7 @@
           "codigo": "SKU-G-MIX",
           "descricao": "ITEM MISTO FIXTURE",
           "gtin": null,
+          "cest": null,
           "unidadeComercial": "UN",
           "quantidade": "1.0000",
           "valorUnitario": "10.00",

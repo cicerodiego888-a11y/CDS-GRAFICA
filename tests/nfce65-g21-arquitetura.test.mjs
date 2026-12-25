@@ -39,6 +39,7 @@ test("sem migration nova, gate fechado e emissão oficial bloqueada", async () =
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
   assert.match(motor, /EMISSAO_OFICIAL_NAO_LIBERADA/);
   assert.match(gate, /comunicacaoHomologacaoLiberada: false/);
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
   assert.equal(migrations.some((nome) => /g21|classificar/i.test(nome)), false);
 });

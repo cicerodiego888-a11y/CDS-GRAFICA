@@ -268,7 +268,7 @@ function FormularioFiscal({
             valor={rotuloCrtNfce65(fiscal.crt)}
             detalhe={fiscal.crt
               ? "CRT persistido a partir de informação explícita. O regime cadastrado não define este código."
-              : "CRT ainda não informado. O regime cadastrado não autoriza inferir o código. A emissão permanece bloqueada até o contador informar o CRT."}
+              : "CRT ainda não persistido. A emissão usa o padrão 1 no backend, sem gravar o código no cadastro. O regime cadastrado permanece inalterado."}
             tom={fiscal.crt ? "ok" : "warn"}
           />
         </div>

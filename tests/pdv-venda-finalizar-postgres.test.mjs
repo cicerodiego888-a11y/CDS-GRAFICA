@@ -548,7 +548,7 @@ test("CG-PDV-10 PostgreSQL isolado: motor real, COMMIT, ROLLBACK, idempotência 
         WHERE table_schema = 'public' AND table_name = 'documentos_fiscais' AND column_name = 'cliente_id'`,
     );
     assert.equal(contasNullable.rows[0].is_nullable, "NO");
-    assert.equal(docsNullable.rows[0].is_nullable, "NO");
+    assert.equal(docsNullable.rows[0].is_nullable, "YES");
 
     const historicoAntes = await client.query(
       "SELECT id, numero, cliente_id, cliente_nome_snapshot FROM vendas ORDER BY id",

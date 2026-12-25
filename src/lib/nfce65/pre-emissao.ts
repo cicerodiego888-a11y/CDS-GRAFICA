@@ -12,7 +12,8 @@ import type {
 } from "./contratos.ts";
 import { ErroNfce65 } from "./erros.ts";
 import { avaliarRegraIbsCbsVigente, exigirIbsCbsConformeVigencia } from "./ibs-cbs.ts";
-import { origemMercadoriaValidaNfce65 } from "./origem.ts";
+import { resolverCrtNfce65 } from "./crt.ts";
+import { origemMercadoriaInformadaOuVaziaNfce65 } from "./origem.ts";
 
 function texto(valor: string | null | undefined): string {
   return (valor ?? "").trim();
@@ -53,12 +54,7 @@ export function exigirClassificacaoFiscalCompleta(
   crt: CrtNfce65 | null,
   itens: readonly ItemClassificacaoNfce65[],
 ): void {
-  if (crt !== "1" && crt !== "2" && crt !== "3" && crt !== "4") {
-    throw new ErroNfce65(
-      "CLASSIFICACAO_FISCAL_INCOMPLETA",
-      "CRT ausente. A emissão não infere o código a partir do regime cadastrado.",
-    );
-  }
+  const crtResolvido = resolverCrtNfce65(crt);
   if (itens.length === 0) {
     throw new ErroNfce65("CLASSIFICACAO_FISCAL_INCOMPLETA", "Composição fiscal sem itens.");
   }
@@ -72,8 +68,8 @@ export function exigirClassificacaoFiscalCompleta(
     const faltas: string[] = [];
     if (!/^\d{8}$/.test(texto(item.ncm))) faltas.push("NCM");
     if (!/^\d{4}$/.test(texto(item.cfop))) faltas.push("CFOP");
-    if (!origemMercadoriaValidaNfce65(item.origemMercadoria)) faltas.push("origem");
-    if (crt === "1" || crt === "2" || crt === "4") {
+    if (!origemMercadoriaInformadaOuVaziaNfce65(item.origemMercadoria)) faltas.push("origem");
+    if (crtResolvido === "1" || crtResolvido === "2" || crtResolvido === "4") {
       if (!/^\d{3}$/.test(texto(item.csosn))) faltas.push("CSOSN");
     } else if (!/^\d{2}$/.test(texto(item.cst))) {
       faltas.push("CST");
@@ -90,6 +86,7 @@ export function exigirClassificacaoFiscalCompleta(
 export function validarPreEmissaoNfce65(pedido: PedidoEmissaoNfce65): {
   mapa: MapaPagamentoFiscalNfce65;
   ibsCbs: ReturnType<typeof avaliarRegraIbsCbsVigente>;
+  crt: CrtNfce65;
 } {
   if (pedido.ambiente === "producao") {
     throw new ErroNfce65("PRODUCAO_BLOQUEADA", "Emissão oficial em produção permanece bloqueada.");
@@ -97,13 +94,14 @@ export function validarPreEmissaoNfce65(pedido: PedidoEmissaoNfce65): {
   if (pedido.ambiente !== "homologacao") {
     throw new ErroNfce65("AMBIENTE_INVALIDO", "Ambiente oficial inválido.");
   }
-  exigirClassificacaoFiscalCompleta(pedido.crt, pedido.itens);
+  const crt = resolverCrtNfce65(pedido.crt);
+  exigirClassificacaoFiscalCompleta(crt, pedido.itens);
   const mapa = exigirMapaPagamentosAprovado(pedido.mapaPagamentos, pedido.pagamentos);
   const ibsCbs = avaliarRegraIbsCbsVigente({
     dataEmissao: pedido.dataEmissao,
-    crt: pedido.crt,
+    crt,
     opcaoRegimeRegularIbsCbs: pedido.opcaoRegimeRegularIbsCbs,
   });
   exigirIbsCbsConformeVigencia(ibsCbs, pedido.itens);
-  return { mapa, ibsCbs };
+  return { mapa, ibsCbs, crt };
 }

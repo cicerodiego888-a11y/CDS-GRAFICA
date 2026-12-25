@@ -68,6 +68,8 @@ test("valida formatos fiscais sem aceitar códigos presumidos", () => {
   assert.throws(() => normalizarOrigemMercadoria("9"), ErroClassificacaoFiscal);
   assert.throws(() => normalizarCest("123"), ErroClassificacaoFiscal);
   assert.equal(normalizarNcm("49011000"), "49011000");
+  assert.equal(normalizarNcm("84729040"), "84729040");
+  assert.equal(normalizarNcm("8472.90.40"), "84729040");
   assert.equal(normalizarCfop("5101"), "5101");
   assert.equal(normalizarCst("00"), "00");
   assert.equal(normalizarCsosn("102"), "102");
@@ -84,6 +86,20 @@ test("rejects alíquotas fora do intervalo", () => {
     () => montarClassificacaoFiscal({ aliquotaPis: "-1" }),
     ErroClassificacaoFiscal,
   );
+});
+
+test("formulários de NCM aceitam o formato pontuado e o compacto", async () => {
+  const arquivos = [
+    "../src/app/(app)/produtos-comerciais/form.tsx",
+    "../src/app/(app)/produtos-servicos-graficos/form.tsx",
+    "../src/app/(app)/insumos/form.tsx",
+    "../src/app/(app)/itens/form.tsx",
+  ];
+  for (const arquivo of arquivos) {
+    const fonte = await readFile(new URL(arquivo, import.meta.url), "utf8");
+    assert.match(fonte, /name="ncm"[^>]*maxLength=\{10\}/);
+    assert.match(fonte, /placeholder="84729040 ou 8472\.90\.40"/);
+  }
 });
 
 test("migration cria campos opcionais em itens e materiais sem backfill fiscal", async () => {

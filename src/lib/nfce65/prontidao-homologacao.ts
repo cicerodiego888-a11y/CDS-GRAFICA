@@ -1,9 +1,11 @@
 /**
  * Prontidão técnica para a primeira transmissão de homologação.
- * Não transmite, não infere CRT e não libera o gate.
+ * Não transmite e não libera o gate. CRT ausente resolve para 1 no backend.
  */
 
+import type { MapaPagamentoFiscalNfce65 } from "./contratos.ts";
 import { GATE_HOMOLOGACAO_NFCE65_ETAPA_A } from "./gate-homologacao.ts";
+import { mapaPagamentosEstaAprovadoNfce65 } from "./mapa-pagamentos.ts";
 import { CATALOGO_SVRS_NFCE65 } from "./soap-contratos.ts";
 
 export type BloqueioHomologacaoNfce65 = {
@@ -19,6 +21,7 @@ export type EntradaProntidaoHomologacaoNfce65 = {
   cscHomologacaoValidadoLocalmente: boolean;
   crtPersistido: boolean;
   mapaPagamentosAprovado: boolean;
+  mapaPagamentos?: MapaPagamentoFiscalNfce65 | null;
   itensComClassificacaoCompleta: boolean;
   schemaNumeracaoOficialPresente: boolean;
   endpointsHomologacaoPersistidos: boolean;
@@ -45,13 +48,10 @@ export function avaliarProntidaoHomologacaoNfce65(entrada: EntradaProntidaoHomol
   } else if (!entrada.cscHomologacaoValidadoLocalmente) {
     bloqueios.push({ codigo: "CSC_NAO_VALIDADO", detalhe: "CSC de homologação ainda não passou na validação local." });
   }
-  if (!entrada.crtPersistido) {
-    bloqueios.push({
-      codigo: "CRT_NAO_DETERMINADO",
-      detalhe: "CRT não está persistido. O regime cadastrado não autoriza inferir o código.",
-    });
-  }
-  if (!entrada.mapaPagamentosAprovado) {
+  const mapaAprovado = entrada.mapaPagamentos !== undefined
+    ? mapaPagamentosEstaAprovadoNfce65(entrada.mapaPagamentos)
+    : entrada.mapaPagamentosAprovado;
+  if (!mapaAprovado) {
     bloqueios.push({ codigo: "MAPA_PAGAMENTO_AUSENTE", detalhe: "Mapa fiscal de pagamentos ainda não foi aprovado pelo contador." });
   }
   if (!entrada.itensComClassificacaoCompleta) {

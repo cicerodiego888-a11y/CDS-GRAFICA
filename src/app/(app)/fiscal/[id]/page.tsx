@@ -23,7 +23,7 @@ export default async function DocumentoFiscalPage({ params, searchParams }: { pa
   const trib = d.detalheTributos ?? {};
   return (
     <>
-      <PageHeader titulo={`${nomeTipo} ${d.numero ? `nº ${d.numero}` : ""} ${d.serie ? `série ${d.serie}` : ""}`} subtitulo={`${cliente} • ${d.ambiente.toUpperCase()} • ${d.tipo === "nfe" ? "SEFAZ" : `Provedor ${d.provedor}`}`}
+      <PageHeader titulo={`${nomeTipo} ${d.numero ? `nº ${d.numero}` : ""} ${d.serie ? `série ${d.serie}` : ""}`} subtitulo={`${cliente ?? "—"} • ${d.ambiente.toUpperCase()} • ${d.tipo === "nfe" ? "SEFAZ" : `Provedor ${d.provedor}`}`}
         acoes={<>
           <Badge cor={STATUS_FISCAL[statusVisivel]?.cor}>{STATUS_FISCAL[statusVisivel]?.nome}</Badge>
           {d.pedidoId && <Link href={`/pedidos/${d.pedidoId}`} className={btn.secondary}>Pedido #{pedidoNumero}</Link>}

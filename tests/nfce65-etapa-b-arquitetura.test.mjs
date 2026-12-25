@@ -47,7 +47,8 @@ test("PDV, TEF e pagamentos continuam fora do motor oficial", async () => {
 
 test("migration 0030 continua ausente", async () => {
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
 });
 
 test("schemas oficiais PL 010i v1.03 estão no repositório", async () => {

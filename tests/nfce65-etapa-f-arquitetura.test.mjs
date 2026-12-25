@@ -28,5 +28,6 @@ test("PDV, TEF e pagamentos continuam separados e a 0030 não entrou no journal"
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
   assert.doesNotMatch(finalizar, /nfce65|emitirFluxoTesteNfce65/);
   assert.doesNotMatch(rota, /nfce65/);
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
 });

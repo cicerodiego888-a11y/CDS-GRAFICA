@@ -993,7 +993,7 @@ export const documentosFiscais = pgTable("documentos_fiscais", {
   tipo: text("tipo").notNull(), // nfe | nfce | nfse
   pedidoId: integer("pedido_id").references(() => pedidos.id),
   vendaId: integer("venda_id").references(() => vendas.id),
-  clienteId: integer("cliente_id").notNull().references(() => clientes.id),
+  clienteId: integer("cliente_id").references(() => clientes.id),
   serie: text("serie"),
   numero: integer("numero"),
   chaveAcesso: text("chave_acesso"),
@@ -1146,6 +1146,22 @@ export const documentosEntradaNfeEmpresaDiagnostico = pgTable("documentos_entrad
 // ---------------------------------------------------------------------------
 // Auditoria, notificações e integração
 // ---------------------------------------------------------------------------
+export const nfceMapaPagamentoAprovacoes = pgTable("nfce_mapa_pagamento_aprovacoes", {
+  id: serial("id").primaryKey(),
+  empresaId: integer("empresa_id").notNull().references(() => empresas.id),
+  aprovado: boolean("aprovado").notNull(),
+  aprovadoEm: timestamp("aprovado_em", { withTimezone: true }).notNull(),
+  fonteAprovacao: text("fonte_aprovacao").notNull(),
+  responsavelUsuarioId: integer("responsavel_usuario_id").notNull().references(() => usuarios.id),
+  responsavelIdentificacao: text("responsavel_identificacao").notNull(),
+  versaoMapa: text("versao_mapa").notNull(),
+  codigos: jsonb("codigos").$type<Record<string, string>>().notNull(),
+  vigente: boolean("vigente").notNull().default(true),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("nfce_mapa_pagamento_aprovacoes_empresa_idx").on(t.empresaId, t.id),
+]);
+
 export const auditoria = pgTable("auditoria", {
   id: serial("id").primaryKey(),
   empresaId: integer("empresa_id").notNull(),

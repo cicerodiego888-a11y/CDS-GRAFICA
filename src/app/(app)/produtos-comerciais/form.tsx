@@ -72,7 +72,7 @@ export function ProdutoComercialForm({
               <option value="servico">Serviço (NFS-e)</option>
             </select>
           </Field>
-          <Field rotulo="NCM"><input name="ncm" inputMode="numeric" maxLength={8} defaultValue={i?.ncm ?? ""} placeholder="8 dígitos" className={input} /></Field>
+          <Field rotulo="NCM"><input name="ncm" inputMode="text" maxLength={10} defaultValue={i?.ncm ?? ""} placeholder="84729040 ou 8472.90.40" className={input} /></Field>
           <Field rotulo="CFOP"><input name="cfop" inputMode="numeric" maxLength={4} defaultValue={i?.cfop ?? ""} placeholder="4 dígitos" className={input} /></Field>
           <Field rotulo="CST"><input name="cst" inputMode="numeric" maxLength={2} defaultValue={i?.cst ?? ""} placeholder="2 dígitos" className={input} /></Field>
           <Field rotulo="CSOSN"><input name="csosn" inputMode="numeric" maxLength={3} defaultValue={i?.csosn ?? ""} placeholder="3 dígitos" className={input} /></Field>

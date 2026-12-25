@@ -35,5 +35,6 @@ test("PDV continua separado, gate fechado e 0030 fora do journal", async () => {
   assert.match(contratos, /ETAPA_NFCE65_ATUAL = "G"/);
   assert.match(motor, /EMISSAO_OFICIAL_NAO_LIBERADA/);
   assert.match(gate, /comunicacaoHomologacaoLiberada: false/);
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
 });

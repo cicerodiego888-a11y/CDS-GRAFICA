@@ -1,5 +1,5 @@
 {
-  "banco": "cds_nfce65f_be369dd3d0f9",
+  "banco": "cds_nfce65f_9172876dd4f8",
   "documentos": [
     {
       "id": 1,
@@ -63,17 +63,17 @@
     },
     {
       "id": 7,
-      "venda_id": 8,
-      "status": "numeracao_reservada",
+      "venda_id": 7,
+      "status": "autorizada",
       "serie": "1",
       "numero": 7,
       "n_recibo": null,
-      "n_prot": null,
-      "tentativas": 0
+      "n_prot": "200071100000074",
+      "tentativas": 1
     },
     {
       "id": 8,
-      "venda_id": 9,
+      "venda_id": 8,
       "status": "numeracao_reservada",
       "serie": "1",
       "numero": 8,
@@ -83,7 +83,7 @@
     },
     {
       "id": 9,
-      "venda_id": 10,
+      "venda_id": 9,
       "status": "numeracao_reservada",
       "serie": "1",
       "numero": 9,
@@ -93,10 +93,20 @@
     },
     {
       "id": 10,
+      "venda_id": 10,
+      "status": "numeracao_reservada",
+      "serie": "1",
+      "numero": 10,
+      "n_recibo": null,
+      "n_prot": null,
+      "tentativas": 0
+    },
+    {
+      "id": 11,
       "venda_id": 11,
       "status": "reconciliacao",
       "serie": "1",
-      "numero": 10,
+      "numero": 11,
       "n_recibo": null,
       "n_prot": null,
       "tentativas": 1

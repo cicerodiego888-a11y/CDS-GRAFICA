@@ -240,6 +240,9 @@ export async function salvarFiscalAvancadaAction(fd: FormData) {
     const [empresa] = await db.select({ config: empresas.config }).from(empresas).where(eq(empresas.id, sessao.empresa.id));
     if (!empresa) throw new Error("Empresa da sessão não encontrada.");
     const atual: EmpresaConfig = empresa.config ?? {};
+    if (fd.get("mapaPagamentosAprovado") != null || fd.get("aprovarMapaPagamentos") != null) {
+      throw new Error("A aprovação do mapa de pagamentos não pode ser alterada pela configuração comum.");
+    }
     const ambienteSolicitado = str(fd.get("ambiente")) ?? "homologacao";
     if (ambienteSolicitado !== "homologacao") {
       throw new Error("Produção fiscal está desabilitada nesta versão. Nenhuma transmissão real é permitida.");

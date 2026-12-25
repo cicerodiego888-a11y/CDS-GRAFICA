@@ -1,0 +1,71 @@
+{
+  "oficialAntes": {
+    "banco": "cds_Grafica",
+    "vendas": 11,
+    "documentos": 0,
+    "journal": [
+      "0000_initial_schema.sql",
+      "0001_endereco_empresa.sql",
+      "0002_exigir_limite_credito.sql",
+      "0003_venda_importacao.sql",
+      "0004_recebimentos_transacionais.sql",
+      "0005_recebimentos_integridade.sql",
+      "0006_catalogo_produtos_papelaria.sql",
+      "0007_estoque_produtos_papelaria.sql",
+      "0008_central_entradas_nfe.sql",
+      "0009_nfe_itens_revisao.sql",
+      "0010_nfe_associacao_empresa_segura.sql",
+      "0011_estoque_contrato_operacional.sql",
+      "0012_estoque_movimentacoes_custo.sql",
+      "0013_estoque_gerencial_independente.sql",
+      "0014_fiscal_csc_segredos.sql",
+      "0015_fiscal_certificado_a1.sql",
+      "0016_fiscal_comunicacao_ambientes.sql",
+      "0017_classificacao_fiscal_legada.sql",
+      "0018_pdv_fundacao.sql",
+      "0019_f12_sessao_caixa.sql",
+      "0020_classificacao_ibs_cbs_itens.sql",
+      "0021_parametros_tributarios_rtc.sql",
+      "0022_snapshot_tributario_venda_itens.sql",
+      "0023_snapshot_emitente_venda.sql",
+      "0024_pagamento_recebido_troco_ordem.sql",
+      "0025_cg_estoque_10_requisicoes_reposicao.sql",
+      "0026_f12_persistencia_independente.sql",
+      "0027_cg_f12_06_item_elegibilidade_fiscal.sql",
+      "0028_cg_erp_caixa_04_estacao_terminal.sql",
+      "0029_cg_erp_caixa_07_estacao_solicitacoes.sql",
+      "0030_cg_pdv_g242_venda_sem_cliente.sql",
+      "0031_cg_pdv_pagamento_divisao_fiscal.sql",
+      "0032_cg_nfce65_oficial.sql",
+      "0033_cg_nfce_cliente_id_anulavel.sql"
+    ],
+    "tabelasNfce": [
+      "nfce_emissao_historico",
+      "nfce_emissao_tentativas",
+      "nfce_numeracao"
+    ]
+  },
+  "vendaIdNotNull": true,
+  "tentativaCorrespondenteAceita": {
+    "documento_id": 1,
+    "empresa_id": 1,
+    "venda_id": 1
+  },
+  "tentativaSemVendaRecusada": true,
+  "tentativaVendaOutraEmpresaRecusada": true,
+  "insertCorrespondenteAceito": {
+    "id": 4,
+    "documento_id": 1,
+    "empresa_id": 1,
+    "venda_id": 1
+  },
+  "nfceSemClienteApos0033": {
+    "cliente_id": null,
+    "venda_id": 2
+  },
+  "rollbackComMaterial": {
+    "recusado": true,
+    "documentosAntes": 2,
+    "documentosDepois": 2
+  }
+}

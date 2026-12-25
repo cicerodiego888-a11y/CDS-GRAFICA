@@ -17,6 +17,7 @@ import {
   mapaPagamentosNaoAprovadoNfce65,
   montarChaveAcessoNfce65,
   origemMercadoriaValidaNfce65,
+  resolverOrigemMercadoriaXmlNfce65,
   validarXsdEtapaBNfce65,
 } from "../src/lib/nfce65/index.ts";
 import { itemFixture, pedidoXmlFixture, reservaHomologacao } from "./fixtures/nfce65-etapa-b.mjs";
@@ -84,29 +85,37 @@ test("3. NFC-e com CNPJ inclui dest", async () => {
   assert.equal(xsd.ok, true, xsd.ok ? "" : xsd.erros.join(" | "));
 });
 
-test("4. CRT válido entra no XML; ausente e inválido bloqueiam sem inferir regime", () => {
+test("4. CRT válido entra no XML; ausente resolve para 1; inválido bloqueia", () => {
   const gerado = gerarXmlNfce65(pedido({ crt: "1" }), reservaHomologacao);
   assert.match(gerado.xml, /<CRT>1<\/CRT>/);
-  assert.throws(
-    () => gerarXmlNfce65(pedido({ crt: null }), reservaHomologacao),
-    (error) => error instanceof ErroNfce65 && error.codigo === "CLASSIFICACAO_FISCAL_INCOMPLETA",
-  );
+  const ausente = gerarXmlNfce65(pedido({ crt: null }), reservaHomologacao);
+  assert.match(ausente.xml, /<CRT>1<\/CRT>/);
   assert.throws(
     () => gerarXmlNfce65(pedido({ crt: "9" }), reservaHomologacao),
     (error) => error instanceof ErroNfce65 && error.codigo === "CLASSIFICACAO_FISCAL_INCOMPLETA",
   );
 });
 
-test("5. origem cadastrada entra no XML; ausente e inválida bloqueiam sem inventar 0", () => {
-  const gerado = gerarXmlNfce65(pedido(), reservaHomologacao);
-  assert.match(gerado.xml, /<orig>0<\/orig>/);
+test("5. origem vazia entra como 0; valor cadastrado é preservado; inválida bloqueia", async () => {
+  const cadastrada = gerarXmlNfce65(pedido({
+    itens: [{ ...itemFixture, origemMercadoria: "1" }],
+  }), reservaHomologacao);
+  await gravar("05-origem-cadastrada.xml", cadastrada.xml);
+  assert.match(cadastrada.xml, /<orig>1<\/orig>/);
+
+  const vazia = gerarXmlNfce65(pedido({
+    itens: [{ ...itemFixture, origemMercadoria: null }],
+  }), reservaHomologacao);
+  await gravar("05-origem-vazia.xml", vazia.xml);
+  assert.match(vazia.xml, /<orig>0<\/orig>/);
+  assert.equal(resolverOrigemMercadoriaXmlNfce65(null), "0");
+  assert.equal(resolverOrigemMercadoriaXmlNfce65(""), "0");
   assert.equal(origemMercadoriaValidaNfce65("0"), true);
-  assert.equal(origemMercadoriaValidaNfce65(null), false);
   assert.equal(origemMercadoriaValidaNfce65("9"), false);
-  assert.throws(
-    () => gerarXmlNfce65(pedido({ itens: [{ ...itemFixture, origemMercadoria: null }] }), reservaHomologacao),
-    (error) => error instanceof ErroNfce65 && error.codigo === "CLASSIFICACAO_FISCAL_INCOMPLETA",
-  );
+
+  const xsd = validarXsdEtapaBNfce65(vazia.xml);
+  assert.equal(xsd.ok, true, xsd.ok ? "" : xsd.erros.join(" | "));
+
   assert.throws(
     () => gerarXmlNfce65(pedido({ itens: [{ ...itemFixture, origemMercadoria: "9" }] }), reservaHomologacao),
     (error) => error instanceof ErroNfce65 && error.codigo === "CLASSIFICACAO_FISCAL_INCOMPLETA",
@@ -156,6 +165,30 @@ test("9. múltiplas formas fecham o total sem depender da ordem fiscal", async (
   assert.match(gerado.xml, /<tPag>17<\/tPag><vPag>6.00<\/vPag>/);
   assert.match(gerado.xml, /<tPag>01<\/tPag><vPag>4.00<\/vPag>/);
   assert.match(gerado.xml, /<vNF>10.00<\/vNF>/);
+});
+
+test("9b. CEST cadastrado entra no XML; CEST vazio é omitido", async () => {
+  const comCest = gerarXmlNfce65(pedido({
+    itens: [{ ...itemFixture, cest: "0100100" }],
+  }), reservaHomologacao);
+  await gravar("09b-cest.xml", comCest.xml);
+  assert.match(comCest.xml, /<NCM>49111090<\/NCM><CEST>0100100<\/CEST><CFOP>5102<\/CFOP>/);
+  const xsd = validarXsdEtapaBNfce65(comCest.xml);
+  assert.equal(xsd.ok, true, xsd.ok ? "" : xsd.erros.join(" | "));
+
+  const semCest = gerarXmlNfce65(pedido(), reservaHomologacao);
+  assert.equal(semCest.xml.includes("<CEST>"), false);
+});
+
+test("9c. pagamento acima do total fiscal gera vTroco como no CDS Sistemas", async () => {
+  const gerado = gerarXmlNfce65(pedido({
+    pagamentos: [{ formaPagamento: "Dinheiro", valor: "12.00" }],
+  }), reservaHomologacao);
+  await gravar("09c-troco.xml", gerado.xml);
+  assert.match(gerado.xml, /<vPag>12.00<\/vPag>/);
+  assert.match(gerado.xml, /<vTroco>2.00<\/vTroco>/);
+  const xsd = validarXsdEtapaBNfce65(gerado.xml);
+  assert.equal(xsd.ok, true, xsd.ok ? "" : xsd.erros.join(" | "));
 });
 
 test("10. valores e totais do XML conferem com o item e o pagamento", async () => {
@@ -227,6 +260,14 @@ test("14. RTC habilitado com dados incompletos bloqueia", () => {
     }), reservaHomologacao),
     (error) => error instanceof ErroNfce65 && error.codigo === "XML_IBS_CBS_VALORES_AUSENTES",
   );
+});
+
+test("14b. PIS/COFINS CST 07 do CDS Sistemas não é inventado no XML da Gráfica", () => {
+  const gerado = gerarXmlNfce65(pedido(), reservaHomologacao);
+  assert.equal(gerado.xml.includes("<PIS>"), false);
+  assert.equal(gerado.xml.includes("<COFINS>"), false);
+  assert.match(gerado.xml, /<vPIS>0.00<\/vPIS>/);
+  assert.match(gerado.xml, /<vCOFINS>0.00<\/vCOFINS>/);
 });
 
 test("15. mapa oficial continua não aprovado e o gate permanece fechado", () => {

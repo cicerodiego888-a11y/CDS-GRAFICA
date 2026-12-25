@@ -443,7 +443,7 @@ test("G2.3 classifica misto, completa unidade inteira e restringe o XML ao fisca
   const oficialDepois = await snapshotOficial();
   if (oficialAntes && oficialDepois) {
     assert.deepEqual(oficialDepois, oficialAntes);
-    assert.equal(oficialDepois.journal.at(-1), "0031_cg_pdv_pagamento_divisao_fiscal.sql");
-    assert.deepEqual(oficialDepois.tabelasNfce, []);
+    assert.equal(oficialDepois.journal.at(-1), "0033_cg_nfce_cliente_id_anulavel.sql");
+    assert.deepEqual([...oficialDepois.tabelasNfce].sort(), ["nfce_emissao_historico", "nfce_emissao_tentativas", "nfce_numeracao"]);
   }
 });

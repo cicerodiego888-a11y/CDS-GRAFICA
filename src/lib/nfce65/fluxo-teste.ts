@@ -306,7 +306,7 @@ export async function emitirFluxoTesteDaVendaNfce65(
     vendaId: input.vendaId,
     mapaPagamentos: input.mapaPagamentos,
     classificarVendaComoFiscal: input.classificarVendaComoFiscal,
-    crt: input.crt ?? null,
+    ...(input.crt !== undefined ? { crt: input.crt } : {}),
   });
   const resultado = await emitirFluxoTesteNfce65({
     ...input,

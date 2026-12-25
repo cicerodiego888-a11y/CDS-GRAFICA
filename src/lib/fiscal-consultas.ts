@@ -12,7 +12,7 @@ export function listarDocumentosFiscaisEmpresa(empresaId: number, tipo?: string)
       pedidoNumero: pedidos.numero,
     })
     .from(documentosFiscais)
-    .innerJoin(clientes, eq(documentosFiscais.clienteId, clientes.id))
+    .leftJoin(clientes, eq(documentosFiscais.clienteId, clientes.id))
     .leftJoin(pedidos, eq(documentosFiscais.pedidoId, pedidos.id))
     .where(and(
       eq(documentosFiscais.empresaId, empresaId),
@@ -30,7 +30,7 @@ export async function obterDocumentoFiscalEmpresa(id: number, empresaId: number)
       pedidoNumero: pedidos.numero,
     })
     .from(documentosFiscais)
-    .innerJoin(clientes, eq(documentosFiscais.clienteId, clientes.id))
+    .leftJoin(clientes, eq(documentosFiscais.clienteId, clientes.id))
     .leftJoin(pedidos, eq(documentosFiscais.pedidoId, pedidos.id))
     .where(and(
       eq(documentosFiscais.id, id),

@@ -1,8 +1,9 @@
 /**
  * Mapa fiscal de pagamentos do PDV.
- * Os códigos tPag só entram depois de aprovação formal. Esta sprint não aprova o mapa.
+ * Os códigos tPag só entram depois de aprovação formal persistida no backend.
  */
 
+import { createHash } from "node:crypto";
 import type { MapaPagamentoFiscalNfce65 } from "./contratos.ts";
 
 export const FORMAS_PAGAMENTO_MAPA_NFCE65 = [
@@ -53,4 +54,53 @@ export function mapaPagamentosEstaAprovadoNfce65(mapa: MapaPagamentoFiscalNfce65
     && mapa.aprovadoEm
     && FORMAS_PAGAMENTO_MAPA_NFCE65.every((forma) => /^\d{2}$/.test(mapa.codigos[forma] ?? "")),
   );
+}
+
+export function codigosMapaPagamentosCanonicosNfce65(): Record<FormaPagamentoMapaNfce65, string> {
+  return { ...MAPA_TPAG_CDS_SISTEMAS_NFCE65 };
+}
+
+export function versaoMapaPagamentosNfce65(
+  codigos: Readonly<Record<string, string>> = MAPA_TPAG_CDS_SISTEMAS_NFCE65,
+): string {
+  const canonico = FORMAS_PAGAMENTO_MAPA_NFCE65
+    .map((forma) => `${forma}=${String(codigos[forma] ?? "").trim()}`)
+    .join("|");
+  return createHash("sha256").update(canonico).digest("hex");
+}
+
+export const VERSAO_MAPA_PAGAMENTOS_NFCE65 = versaoMapaPagamentosNfce65();
+
+export function codigosMapaPagamentosConferemNfce65(
+  codigos: Readonly<Record<string, string>> | null | undefined,
+): boolean {
+  if (!codigos) return false;
+  return FORMAS_PAGAMENTO_MAPA_NFCE65.every(
+    (forma) => String(codigos[forma] ?? "").trim() === MAPA_TPAG_CDS_SISTEMAS_NFCE65[forma],
+  );
+}
+
+export function mapaPagamentosAprovadoDaPersistenciaNfce65(registro: {
+  aprovado: boolean;
+  aprovadoEm: string | null;
+  fonteAprovacao: string | null;
+  versaoMapa: string | null;
+  codigos: Readonly<Record<string, string>> | null;
+} | null): MapaPagamentoFiscalNfce65 {
+  if (
+    !registro
+    || registro.aprovado !== true
+    || !registro.aprovadoEm
+    || !registro.fonteAprovacao
+    || registro.versaoMapa !== VERSAO_MAPA_PAGAMENTOS_NFCE65
+    || !codigosMapaPagamentosConferemNfce65(registro.codigos)
+  ) {
+    return mapaPagamentosNaoAprovadoNfce65();
+  }
+  return {
+    aprovado: true,
+    aprovadoEm: registro.aprovadoEm,
+    fonteAprovacao: registro.fonteAprovacao,
+    codigos: codigosMapaPagamentosCanonicosNfce65(),
+  };
 }

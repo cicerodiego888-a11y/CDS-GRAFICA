@@ -70,16 +70,42 @@ export {
 } from "./ambiente-operacao.ts";
 export type { AmbienteOperacaoNfce65 } from "./ambiente-operacao.ts";
 export { avaliarProntidaoHomologacaoNfce65 } from "./prontidao-homologacao.ts";
-export { crtExplicitoNfce65, rotuloCrtNfce65, CRT_NFCE65_ROTULOS } from "./crt.ts";
+export {
+  CRT_NFCE65_ROTULOS,
+  CRT_PADRAO_NFCE65,
+  crtExplicitoNfce65,
+  resolverCrtNfce65,
+  rotuloCrtNfce65,
+} from "./crt.ts";
 export {
   CANDIDATOS_TPAG_CONFERENCIA_NFCE65,
   FORMAS_PAGAMENTO_MAPA_NFCE65,
   MAPA_TPAG_CDS_SISTEMAS_NFCE65,
+  VERSAO_MAPA_PAGAMENTOS_NFCE65,
+  codigosMapaPagamentosCanonicosNfce65,
+  codigosMapaPagamentosConferemNfce65,
+  mapaPagamentosAprovadoDaPersistenciaNfce65,
   mapaPagamentosEstaAprovadoNfce65,
   mapaPagamentosNaoAprovadoNfce65,
+  versaoMapaPagamentosNfce65,
 } from "./mapa-pagamentos.ts";
+export {
+  aprovarMapaPagamentosNfce65,
+  atorPodeAprovarMapaNfce65,
+  consultarHistoricoAprovacaoMapaNfce65,
+  consultarMapaPagamentosPersistidoNfce65,
+  exigirAutorizacaoAprovacaoMapaNfce65,
+} from "./mapa-pagamentos-aprovacao.ts";
+export type {
+  AtorAprovacaoMapaNfce65,
+  RegistroAprovacaoMapaNfce65,
+} from "./mapa-pagamentos-aprovacao.ts";
 export { destinatarioNfce65DeDocumento, montarXmlDestinatarioNfce65 } from "./destinatario.ts";
-export { origemMercadoriaValidaNfce65 } from "./origem.ts";
+export {
+  origemMercadoriaInformadaOuVaziaNfce65,
+  origemMercadoriaValidaNfce65,
+  resolverOrigemMercadoriaXmlNfce65,
+} from "./origem.ts";
 export {
   RTC_XML_NFCE_HABILITADO_PADRAO,
   montarXmlImpostoRtcItem,
@@ -155,10 +181,14 @@ export {
 } from "./cliente-soap.ts";
 export type { ResultadoComunicacaoNfce65 } from "./cliente-soap.ts";
 export {
+  BANCO_OFICIAL_NFCE65,
   criarRepositorioEmissaoNfce65,
   exigirBancoDescartavelNfce65,
+  exigirBancoOficialHomologacaoNfce65,
+  nomeBancoNfce65,
 } from "./persistencia.ts";
 export type { DocumentoPersistidoNfce65 } from "./persistencia.ts";
+export { criarRepositorioEmissaoOficialNfce65 } from "./persistencia-oficial.ts";
 export {
   consultarReciboFluxoTesteNfce65,
   emitirFluxoTesteNfce65,

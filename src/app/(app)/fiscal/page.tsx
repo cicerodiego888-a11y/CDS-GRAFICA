@@ -41,7 +41,7 @@ export default async function FiscalPage({ searchParams }: { searchParams: Promi
               <tr key={d.id} className="hover:bg-slate-50">
                 <td className="px-4 py-2"><Badge cor={d.tipo === "nfe" ? "bg-blue-100 text-blue-700" : d.tipo === "nfce" ? "bg-amber-100 text-amber-800" : "bg-purple-100 text-purple-700"}>{d.tipo === "nfe" ? "NF-e" : d.tipo === "nfce" ? "NFC-e SIMULADA" : "NFS-e"}</Badge></td>
                 <td className="px-4 py-2 text-sm"><Link href={`/fiscal/${d.id}`} className="font-semibold text-indigo-600 hover:underline">{d.numero ?? "—"}</Link> <span className="text-xs text-slate-400">/ {d.serie}</span></td>
-                <td className="px-4 py-2 text-sm">{cliente}</td>
+                <td className="px-4 py-2 text-sm">{cliente ?? "—"}</td>
                 <td className="px-4 py-2 text-xs">{d.pedidoId ? <Link href={`/pedidos/${d.pedidoId}`} className="text-indigo-600">#{pedidoNumero}</Link> : "—"}</td>
                 <td className="px-4 py-2 text-sm font-medium">{fmtMoeda(d.valorTotal)}</td>
                 <td className="px-4 py-2 text-xs">{d.ambiente}</td>

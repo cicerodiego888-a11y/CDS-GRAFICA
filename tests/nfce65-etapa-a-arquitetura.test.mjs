@@ -62,5 +62,6 @@ test("gate oficial não cadastra endpoint real nem transmite", async () => {
 
 test("migration 0030 não foi criada nem aplicada nesta etapa", async () => {
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
-  assert.equal(migrations.some((nome) => /nfce65/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
 });

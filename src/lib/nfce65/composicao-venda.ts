@@ -16,6 +16,7 @@ import type {
   PedidoXmlNfce65,
 } from "./contratos.ts";
 import { ErroNfce65 } from "./erros.ts";
+import { resolverCrtNfce65 } from "./crt.ts";
 import { exigirBancoDescartavelNfce65 } from "./persistencia.ts";
 import { destinatarioNfce65DeDocumento } from "./destinatario.ts";
 import { validarPreEmissaoNfce65 } from "./pre-emissao.ts";
@@ -98,6 +99,7 @@ type ItemRow = {
   cst_snapshot: string | null;
   csosn_snapshot: string | null;
   origem_mercadoria_snapshot: string | null;
+  cest_snapshot: string | null;
   cst_ibs_cbs_snapshot: string | null;
   c_class_trib_snapshot: string | null;
   detalhe_calculo_snapshot: { parcelaVenda?: { quantidadeFiscal?: string; quantidadeNaoFiscal?: string; valorFiscal?: string; valorNaoFiscal?: string } } | null;
@@ -115,17 +117,12 @@ function quantidadeXml(valor: string): string {
   return n.toFixed(4);
 }
 
-function crtExplicito(valor: unknown): PedidoXmlNfce65["crt"] {
-  if (valor === "1" || valor === "2" || valor === "3" || valor === "4") return valor;
-  return null;
-}
-
-async function crtPersistidoDaEmpresa(pool: Pool, empresaId: number): Promise<PedidoXmlNfce65["crt"]> {
+async function crtPersistidoDaEmpresa(pool: Pool, empresaId: number): Promise<unknown> {
   const resultado = await pool.query<{ config: { fiscal?: { crt?: unknown } } | null }>(
     `SELECT config FROM empresas WHERE id = $1`,
     [empresaId],
   );
-  return crtExplicito(resultado.rows[0]?.config?.fiscal?.crt);
+  return resultado.rows[0]?.config?.fiscal?.crt ?? null;
 }
 
 function emitenteDe(venda: VendaRow): EmitenteXmlNfce65 {
@@ -228,7 +225,7 @@ export async function classificarComposicaoVendaNfce65(input: {
   const itensResult = await input.pool.query<ItemRow>(
     `SELECT id, codigo_snapshot, descricao_snapshot, quantidade_snapshot, unidade_comercial_snapshot,
             preco_unitario_snapshot, total_snapshot, ncm_snapshot, cfop_snapshot, natureza_fiscal_snapshot,
-            cst_snapshot, csosn_snapshot, origem_mercadoria_snapshot, cst_ibs_cbs_snapshot, c_class_trib_snapshot,
+            cst_snapshot, csosn_snapshot, origem_mercadoria_snapshot, cest_snapshot, cst_ibs_cbs_snapshot, c_class_trib_snapshot,
             detalhe_calculo_snapshot
        FROM venda_itens
       WHERE venda_id = $1
@@ -333,6 +330,7 @@ export async function classificarComposicaoVendaNfce65(input: {
       codigo: item.codigo_snapshot,
       descricao: item.descricao_snapshot,
       gtin: null,
+      cest: item.cest_snapshot,
       unidadeComercial: item.unidade_comercial_snapshot,
       quantidade: quantidadeXml(parcela.quantidadeFiscal),
       valorUnitario: (Number(total) / qtdFiscal).toFixed(2),
@@ -444,8 +442,8 @@ export async function comporPedidoXmlDaVendaNfce65(input: {
   dataEmissao?: Date;
   classificarVendaComoFiscal?: boolean;
   permitirBancoOficial?: boolean;
-  /** CRT só entra quando informado de forma explícita. O regime cadastrado não define o código. */
-  crt?: PedidoXmlNfce65["crt"];
+  /** CRT explícito, quando informado. Ausente resolve para 1 no backend. */
+  crt?: PedidoXmlNfce65["crt"] | "";
 }): Promise<ComposicaoVendaNfce65> {
   const classificada = await classificarComposicaoVendaNfce65(input);
   const venda = classificada.venda;
@@ -479,7 +477,9 @@ export async function comporPedidoXmlDaVendaNfce65(input: {
     vendaId: venda.id,
     ambiente: "homologacao",
     dataEmissao: input.dataEmissao ?? new Date("2026-12-23T15:00:00-03:00"),
-    crt: input.crt !== undefined ? crtExplicito(input.crt) : await crtPersistidoDaEmpresa(input.pool, input.empresaId),
+    crt: resolverCrtNfce65(
+      input.crt !== undefined ? input.crt : await crtPersistidoDaEmpresa(input.pool, input.empresaId),
+    ),
     opcaoRegimeRegularIbsCbs: false,
     emitente: emitenteDe(venda),
     destinatario: destinatarioNfce65DeDocumento(venda.cliente_documento_snapshot, venda.cliente_nome_snapshot),

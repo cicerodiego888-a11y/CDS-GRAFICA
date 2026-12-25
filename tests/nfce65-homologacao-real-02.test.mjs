@@ -21,7 +21,7 @@ import { pedidoXmlFixture } from "./fixtures/nfce65-etapa-b.mjs";
 const raiz = process.cwd();
 const ler = (relativo) => readFile(path.resolve(raiz, relativo), "utf8");
 
-test("CRT só é aceito quando informado explicitamente", () => {
+test("CRT persistido continua explícito; ausência resolve no motor", () => {
   assert.equal(crtExplicitoNfce65(null), null);
   assert.equal(crtExplicitoNfce65("simples_nacional"), null);
   assert.equal(crtExplicitoNfce65("1"), "1");
@@ -48,9 +48,10 @@ test("proposta de homologação SVRS permanece distinta de simulação e produç
   assert.throws(() => emitirNfce65Oficial(pedidoXmlFixture()));
 });
 
-test("migration 0032 e endpoints ficam só como proposta", async () => {
+test("migration 0032 oficial está no diretório e endpoints ficam só como proposta", async () => {
   const migrations = await readdir(path.resolve(raiz, "src/db/migrations"));
-  assert.equal(migrations.some((nome) => /nfce65|0032/i.test(nome)), false);
+  assert.equal(migrations.includes("0032_cg_nfce65_oficial.sql"), true);
+  assert.equal(migrations.includes("0033_cg_nfce_cliente_id_anulavel.sql"), true);
   const proposta = await ler("docs/auditoria/nfce65-homologacao-real-02/0032_cg_nfce65_oficial.proposta.sql");
   const endpoints = await ler("docs/auditoria/nfce65-homologacao-real-02/endpoints-homologacao.proposta.sql");
   const composicao = await ler("src/lib/nfce65/composicao-venda.ts");

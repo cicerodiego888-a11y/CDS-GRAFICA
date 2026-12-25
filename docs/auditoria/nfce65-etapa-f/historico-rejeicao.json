@@ -8,8 +8,8 @@
       "n_recibo": null,
       "n_prot": null,
       "chave_acesso": "23261211222333000181650010000000021100000027",
-      "criado_em": "2026-12-25T04:11:47.125Z",
-      "atualizado_em": "2026-12-25T04:11:47.162Z"
+      "criado_em": "2026-12-25T12:36:01.345Z",
+      "atualizado_em": "2026-12-25T12:36:01.382Z"
     },
     {
       "id": 3,
@@ -19,8 +19,8 @@
       "n_recibo": null,
       "n_prot": "200021100000027",
       "chave_acesso": "23261211222333000181650010000000021100000027",
-      "criado_em": "2026-12-25T04:11:48.053Z",
-      "atualizado_em": "2026-12-25T04:11:48.073Z"
+      "criado_em": "2026-12-25T12:36:02.526Z",
+      "atualizado_em": "2026-12-25T12:36:02.561Z"
     }
   ],
   "historico": [
@@ -33,7 +33,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": "serie=1;numero=2",
-      "criado_em": "2026-12-25T04:11:46.171Z"
+      "criado_em": "2026-12-25T12:35:59.894Z"
     },
     {
       "id": 6,
@@ -44,7 +44,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:47.125Z"
+      "criado_em": "2026-12-25T12:36:01.345Z"
     },
     {
       "id": 7,
@@ -55,7 +55,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:47.134Z"
+      "criado_em": "2026-12-25T12:36:01.354Z"
     },
     {
       "id": 8,
@@ -66,7 +66,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:47.162Z"
+      "criado_em": "2026-12-25T12:36:01.382Z"
     },
     {
       "id": 9,
@@ -77,7 +77,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:48.053Z"
+      "criado_em": "2026-12-25T12:36:02.526Z"
     },
     {
       "id": 10,
@@ -88,7 +88,7 @@
       "n_recibo": null,
       "n_prot": null,
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:48.058Z"
+      "criado_em": "2026-12-25T12:36:02.535Z"
     },
     {
       "id": 11,
@@ -99,7 +99,7 @@
       "n_recibo": null,
       "n_prot": "200021100000027",
       "detalhe": null,
-      "criado_em": "2026-12-25T04:11:48.073Z"
+      "criado_em": "2026-12-25T12:36:02.561Z"
     }
   ]
 }

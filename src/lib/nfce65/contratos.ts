@@ -120,6 +120,7 @@ export type ItemXmlNfce65 = ItemClassificacaoNfce65 & {
   quantidade: string;
   valorUnitario: string;
   valorTotal: string;
+  cest?: string | null;
   tributosRtc?: TributosRtcXmlNfce65 | null;
 };
 

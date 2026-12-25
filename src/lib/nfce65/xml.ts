@@ -12,6 +12,7 @@ import type {
 import { LEIAUTE_NFCE65, MODELO_NFCE65 } from "./contratos.ts";
 import { montarChaveAcessoNfce65, somenteDigitosNfce65 } from "./chave.ts";
 import { montarXmlDestinatarioNfce65 } from "./destinatario.ts";
+import { resolverOrigemMercadoriaXmlNfce65 } from "./origem.ts";
 import { ErroNfce65 } from "./erros.ts";
 import { validarPreEmissaoNfce65 } from "./pre-emissao.ts";
 import {
@@ -86,7 +87,7 @@ function aamm(data: Date): string {
 }
 
 function icmsItem(item: ItemXmlNfce65, crt: string): string {
-  const orig = texto(item.origemMercadoria);
+  const orig = resolverOrigemMercadoriaXmlNfce65(item.origemMercadoria);
   if (crt === "1" || crt === "2" || crt === "4") {
     const csosn = texto(item.csosn);
     if (!CSOSN_SEM_VALOR.has(csosn)) {
@@ -172,7 +173,7 @@ export function gerarXmlNfce65(pedido: PedidoXmlNfce65, reserva: ReservaNumeraca
   exigir(texto(pedido.naturezaOperacao).length >= 1, "XML_DADOS_INCOMPLETOS", "Natureza da operação ausente.");
   exigir(/^\d{8}$/.test(pedido.codigoNumerico), "XML_DADOS_INCOMPLETOS", "cNF deve ter 8 dígitos informados.");
   exigir(pedido.tipoEmissao === "1", "XML_DADOS_INCOMPLETOS", "A Etapa B gera apenas emissão normal.");
-  exigir(pedido.crt, "XML_DADOS_INCOMPLETOS", "CRT histórico ausente.");
+  const crt = pre.crt;
 
   const chave = montarChaveAcessoNfce65({
     cUF,
@@ -206,12 +207,14 @@ export function gerarXmlNfce65(pedido: PedidoXmlNfce65, reserva: ReservaNumeraca
     const infAdProd = pedido.ambiente === "homologacao" && indice === 0
       ? `<infAdProd>${xml(descricao)}</infAdProd>`
       : "";
+    const cest = texto(item.cest).replace(/\D/g, "");
+    const tagCest = /^\d{7}$/.test(cest) ? `<CEST>${cest}</CEST>` : "";
     return `<det nItem="${indice + 1}"><prod>`
       + `<cProd>${xml(codigo)}</cProd><cEAN>${gtin}</cEAN><xProd>${xml(xProd)}</xProd>`
-      + `<NCM>${texto(item.ncm)}</NCM><CFOP>${texto(item.cfop)}</CFOP>`
+      + `<NCM>${texto(item.ncm)}</NCM>${tagCest}<CFOP>${texto(item.cfop)}</CFOP>`
       + `<uCom>${xml(unidade)}</uCom><qCom>${qCom}</qCom><vUnCom>${vUnCom}</vUnCom><vProd>${vItem}</vProd>`
       + `<cEANTrib>${gtin}</cEANTrib><uTrib>${xml(unidade)}</uTrib><qTrib>${qCom}</qTrib><vUnTrib>${vUnCom}</vUnTrib>`
-      + `<indTot>1</indTot></prod><imposto>${icmsItem(item, pedido.crt!)}${impostoRtcItem(item, rtcHabilitado, pre.ibsCbs.grupoObrigatorio)}</imposto>${infAdProd}</det>`;
+      + `<indTot>1</indTot></prod><imposto>${icmsItem(item, crt)}${impostoRtcItem(item, rtcHabilitado, pre.ibsCbs.grupoObrigatorio)}</imposto>${infAdProd}</det>`;
   });
   if (rtcHabilitado) {
     for (const item of pedido.itens) {
@@ -252,7 +255,7 @@ export function gerarXmlNfce65(pedido: PedidoXmlNfce65, reserva: ReservaNumeraca
     + `<enderEmit><xLgr>${xml(texto(emit.logradouro))}</xLgr><nro>${xml(texto(emit.numero))}</nro>${complemento}`
     + `<xBairro>${xml(texto(emit.bairro))}</xBairro><cMun>${texto(emit.codigoMunicipioIbge)}</cMun>`
     + `<xMun>${xml(texto(emit.municipio))}</xMun><UF>${uf}</UF><CEP>${cep}</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderEmit>`
-    + `<IE>${ie}</IE><CRT>${pedido.crt}</CRT></emit>${dest}${dets.join("")}`
+    + `<IE>${ie}</IE><CRT>${crt}</CRT></emit>${dest}${dets.join("")}`
     + `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP>`
     + `<vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>`
     + `<vProd>${vNF}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII>`

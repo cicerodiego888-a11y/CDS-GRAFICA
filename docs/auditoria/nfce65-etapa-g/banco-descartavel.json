@@ -1,5 +1,5 @@
 {
-  "banco": "cds_nfce65g_067cb3e16a98",
+  "banco": "cds_nfce65g_165d89c60be7",
   "documentos": [
     {
       "id": 1,
@@ -23,11 +23,21 @@
     },
     {
       "id": 3,
-      "venda_id": 10,
+      "venda_id": 9,
       "status": "autorizada",
       "serie": "1",
       "numero": 3,
-      "n_prot": "200031100000105",
+      "n_prot": "200031100000091",
+      "total_snapshot": "10.00",
+      "f12_ativo_snapshot": true
+    },
+    {
+      "id": 4,
+      "venda_id": 10,
+      "status": "autorizada",
+      "serie": "1",
+      "numero": 4,
+      "n_prot": "200041100000102",
       "total_snapshot": "10.00",
       "f12_ativo_snapshot": true
     }
